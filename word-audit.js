@@ -17,7 +17,7 @@
     dialog.setAttribute('aria-labelledby','waTitle');
     dialog.innerHTML=`<header class="wa-head"><div><div class="wa-eyebrow">ALL VOCABULARY</div><h2 id="waTitle">전체 단어장 점검</h2></div><button type="button" data-action="close" aria-label="단어장 점검 닫기">✕</button></header>
       <p class="wa-summary" id="waSummary"></p>
-      <div class="wa-tabs" role="tablist" aria-label="검사 종류"><button type="button" role="tab" id="waDupesTab" aria-controls="waResults" data-mode="duplicates">중복 단어</button><button type="button" role="tab" id="waSpellingTab" aria-controls="waResults" data-mode="spelling">오탈자 후보</button></div>
+      <div class="wa-tabs" role="tablist" aria-label="검사 종류"><button type="button" role="tab" id="waDupesTab" aria-controls="waResults" data-mode="duplicates">중복 단어</button><button type="button" role="tab" id="waSpellingTab" aria-controls="waResults" data-mode="spelling">오탈자·띄어쓰기</button></div>
       <form class="wa-editor" id="waEditor" hidden><h3>단어 수정</h3><label>영어<textarea id="waEnglish" rows="3" lang="en" spellcheck="true" required></textarea></label><label>뜻<textarea id="waKorean" rows="3" lang="ko" spellcheck="true" required></textarea></label><p id="waEditError" class="wa-error" role="alert"></p><div class="wa-actions"><button type="submit">변경 저장</button><button type="button" data-action="cancel-edit">취소</button></div><small>예문·메모·학습 기록은 그대로 유지됩니다.</small></form>
       <div class="wa-toolbar"><button type="button" data-action="scan" id="waScan">현재 단어 다시 검사</button><button type="button" data-action="cancel-scan" id="waCancelScan" hidden>검사 중단</button></div>
       <div id="waSpellingOptions" hidden><label class="wa-review-toggle"><input type="checkbox" id="waShowReview"> 추가 검토도 보기 <span id="waReviewCount"></span></label><details class="wa-accepted"><summary id="waAcceptedSummary">유지한 영어 표기</summary><div id="waAcceptedList"></div></details></div>
@@ -131,7 +131,7 @@
       ui.notice.textContent='일반 단어장끼리만 비교합니다. 모든 오답노트는 중복·오탈자 검사에서 제외합니다. 각 위치의 항목을 수정하거나 삭제할 수 있습니다.';
       ui.status.textContent=groups.length?groups.length+'개 단어가 중복되어 있습니다. 각 위치와 뜻을 비교해 주세요.':'현재 저장된 전체 단어장에서 중복된 영어 단어가 없습니다.';
     }else{
-      ui.notice.textContent='오답노트는 검사에서 제외합니다. 영어는 미국·영국 사전과 철자 유사도를 확인하고, 고유명사·전문용어·문맥이 필요한 표현은 추가 검토로 나눕니다. 한글은 흔한 오탈자 위주로 검사합니다.';
+      ui.notice.textContent='영어는 앱에 내장된 미국·영국 사전에 없는 표기만 후보로 표시합니다. 한글 뜻은 흔한 오탈자와 띄어쓰기를 검사합니다. 오답노트는 검사에서 제외합니다.';
       const statuses={idle:'영어 단어와 한글 뜻을 검사합니다. 예문·메모는 검사 대상에 포함하지 않습니다.',running:progress?progress+' / '+entries.length+'개 검사 중…':'영어 사전 준비 중…',done:entries.length+'개 검사 완료 · 수정 후보 '+likelyCount+'개 · 추가 검토 '+reviewCount+'개',stopped:progress+' / '+entries.length+'개를 확인했습니다. 아래는 일부 검사 결과입니다.',error:'검사를 모두 완료하지 못했습니다. '+scanError};
       ui.status.textContent=statuses[scanState]||'';
     }
@@ -142,13 +142,23 @@
     const html=[...accepted].sort().map(term=>`<div class="wa-accepted-term"><span>${esc(term)}</span><button type="button" data-action="unaccept" data-term="${esc(term)}"${busy||scanState==='running'?' disabled':''}>유지 해제</button></div>`).join('')||'<p>고유명사나 전문용어는 후보의 ‘이 표기 유지’를 누르면 다음 검사에서도 제외됩니다.</p>';
     if(html!==acceptedHTML){ui.acceptedList.innerHTML=html;acceptedHTML=html;}
   }
+  function dictionaryLink(term){
+    return `<a href="https://en.dict.naver.com/#/search?query=${encodeURIComponent(term)}" target="_blank" rel="noopener">사전에서 확인 ↗</a>`;
+  }
   function entryHtml(entry,details=''){
     const disabled=busy||scanState==='running'?' disabled':'';
     const examples=exList(entry.word),notes=noteList(entry.word);
     const meta=[examples.length?'예문 '+examples.length+'개':'',notes.length?'메모 '+notes.length+'개':'',entry.word.mastered?'학습 완료':''].filter(Boolean);
     const savedDetails=examples.length||notes.length?`<details class="wa-saved-details"><summary>예문·메모 보기</summary>${examples.map(example=>'<p>'+esc(example)+'</p>').join('')}${notes.map(note=>'<p>'+esc([note.eng,note.kor].filter(Boolean).join(' — '))+'</p>').join('')}</details>`:'';
     const confirmation=deleting?.word===entry.word?`<div class="wa-delete-confirm" role="group" aria-label="선택한 단어 삭제 확인"><b>${esc(entry.deckName)} · ${entry.number}번만 삭제할까요?</b><p>이 항목의 예문·메모·학습 기록도 함께 삭제됩니다. 다른 위치와 오답노트의 복사본은 유지됩니다.</p>${deleteError?'<p class="wa-error" role="alert">'+esc(deleteError)+'</p>':''}<div class="wa-actions"><button type="button" data-action="confirm-delete"${disabled}>이 항목 삭제</button><button type="button" data-action="cancel-delete"${disabled}>취소</button></div></div>`:'';
-    return `<article class="wa-entry" data-entry="${entry.auditIndex}"><div class="wa-location">${esc(entry.deckName)} · ${entry.number}번</div><div class="wa-word">${esc(entry.eng)}</div><div class="wa-meaning">${esc(entry.kor)}</div>${meta.length?'<div class="wa-meta">'+esc(meta.join(' · '))+'</div>':''}${savedDetails}${details}<div class="wa-entry-actions"><button type="button" data-action="edit" data-entry="${entry.auditIndex}"${disabled}>수정</button><button type="button" data-action="delete" data-entry="${entry.auditIndex}"${disabled}>삭제</button><a href="https://en.dict.naver.com/#/search?query=${encodeURIComponent(entry.eng)}" target="_blank" rel="noopener">사전에서 확인 ↗</a></div>${confirmation}</article>`;
+    return `<article class="wa-entry" data-entry="${entry.auditIndex}"><div class="wa-location">${esc(entry.deckName)} · ${entry.number}번</div><div class="wa-word">${esc(entry.eng)}</div><div class="wa-meaning">${esc(entry.kor)}</div>${meta.length?'<div class="wa-meta">'+esc(meta.join(' · '))+'</div>':''}${savedDetails}${details}<div class="wa-entry-actions"><button type="button" data-action="edit" data-entry="${entry.auditIndex}"${disabled}>수정</button><button type="button" data-action="delete" data-entry="${entry.auditIndex}"${disabled}>삭제</button>${mode==='duplicates'?dictionaryLink(entry.eng):''}</div>${confirmation}</article>`;
+  }
+  function findingHtml(entry,issue){
+    const english=issue.field==='eng';
+    const label=english?'영어':issue.kind==='spacing'?'한글 띄어쓰기':'한글 오탈자';
+    const suggestions=issue.suggestions.length?`<span class="wa-suggestion">확인할 표기 · ${issue.suggestions.map(esc).join(' · ')}</span>`:'';
+    const actions=english?`<div class="wa-entry-actions wa-finding-actions"><button type="button" class="wa-accept" data-action="accept" data-entry="${entry.auditIndex}" data-issue="${issue.issueIndex}"${busy||scanState==='running'?' disabled':''}>이 표기 유지</button>${dictionaryLink(issue.token)}</div>`:'';
+    return `<li><b>${label} · ${esc(issue.token)}</b><span>${esc(issue.message)}</span>${suggestions}${actions}</li>`;
   }
   function visibleFindings(){return findings.map(item=>({entry:item.entry,issues:item.issues.map((issue,index)=>({...issue,issueIndex:index})).filter(issue=>showReview||!review(issue))})).filter(item=>item.issues.length);}
   function renderResults(){
@@ -165,8 +175,8 @@
       html=sections.join('')||'<div class="wa-empty">겹치는 단어가 없습니다.</div>';
     }else{
       const visible=visibleFindings();count=visible.length;
-      html=visible.slice(0,limit).map(item=>entryHtml(item.entry,'<ul class="wa-findings">'+item.issues.map(issue=>`<li><b>${issue.field==='eng'?'영어':'한글 뜻'} · ${esc(issue.token)}</b><span>${esc(issue.message)}</span>${issue.suggestions.length?'<span class="wa-suggestion">확인할 표기: '+issue.suggestions.map(esc).join(' · ')+'</span>':''}${issue.field==='eng'?'<button type="button" class="wa-accept" data-action="accept" data-entry="'+item.entry.auditIndex+'" data-issue="'+issue.issueIndex+'"'+(busy||scanState==='running'?' disabled':'')+'>이 표기 유지</button>':''}</li>`).join('')+'</ul>')).join('');
-      if(!visible.length&&scanState==='done')html='<div class="wa-empty">철자 수정 후보가 없습니다.'+(findings.length?' 추가 검토도 보려면 위 항목을 켜 주세요.':'')+'</div>';
+      html=visible.slice(0,limit).map(({entry,issues})=>entryHtml(entry,'<ul class="wa-findings">'+issues.map(issue=>findingHtml(entry,issue)).join('')+'</ul>')).join('');
+      if(!visible.length&&scanState==='done')html='<div class="wa-empty">표시할 오탈자·띄어쓰기 후보가 없습니다.'+(findings.length?' 추가 검토도 보려면 위 항목을 켜 주세요.':'')+'</div>';
     }
     // Progress can change while every visible result stays the same. Keep those
     // controls and expanded details in place instead of rebuilding the page.

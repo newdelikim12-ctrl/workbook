@@ -28,6 +28,7 @@
 .wa-findings{list-style:none;padding:0!important;margin:12px 0 0!important;display:grid;gap:8px}
 .wa-findings li{display:block!important;padding:10px!important;margin:0!important;border-radius:10px;background:var(--h3-bg);font-size:13px;line-height:1.7;box-shadow:none;color:var(--text-main)!important}
 .wa-findings b,.wa-findings span{display:block}
+.wa-findings b{white-space:pre-wrap}
 .wa-suggestion{color:var(--accent);font-weight:700;margin-top:4px}
 .wa-editor{background:var(--h3-bg);border:1px solid var(--accent-soft);border-radius:16px;margin:16px 0;padding:16px;scroll-margin-top:12px}
 .wa-editor h3{margin:0 0 12px;background:none;box-shadow:none;padding:0;cursor:default;font-size:16px}
@@ -53,5 +54,6 @@ body.dark .wa-error{color:#ff9b9b}
 .wa-delete-confirm [data-action=confirm-delete]{background:#a94747;color:#fff}
 .wa-action-message{color:var(--accent);font-size:13px;line-height:1.7;margin:8px 0}
 .wa-action-message:empty{display:none}
-.wa-findings .wa-accept{margin-top:8px;padding:4px 10px;font-size:11px;min-height:30px;box-shadow:none;border:1px solid var(--input-border);border-radius:8px;background:var(--input-bg);color:var(--accent)}
+.wa-finding-actions{margin-top:8px}
+.wa-findings .wa-accept{padding:4px 10px;font-size:11px;min-height:30px;box-shadow:none;border:1px solid var(--input-border);border-radius:8px;background:var(--input-bg);color:var(--accent)}
 @media(max-width:480px){.wa-dialog{padding:18px 14px;border-radius:18px}.wa-head h2{font-size:21px}.wa-entry{padding:13px}.wa-notice{font-size:12px}.wa-toolbar>button{flex:1}}

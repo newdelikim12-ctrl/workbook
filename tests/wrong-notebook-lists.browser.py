@@ -20,7 +20,7 @@ def run(browser,base,width):
     fixture[0]['dupes']=[{'eng':'apple','sheets':['오답노트','옛 시트'],'n':3},
                          {'eng':'ghost','sheets':['삭제한 오답노트'],'n':1}]
     fixture[2]['words'] += [{'eng':'recieve','kor':'역활 복사본','note':'보존할 오답 메모'},
-                            {'eng':'definately','kor':'오답노트에만 있는 단어'}]
+                            {'eng':'definately','kor':'오답노트에서만 볼수있다'}]
     fixture += [
         {'id':'spaced','name':'📕 오\u3000답 노트 ２','words':[{'eng':'apple','kor':'사과 복사본'},{'eng':'recieve','kor':'역활'}],'stats':{},'dupes':[]},
         {'id':'deck_wrong_123','name':'다시 볼 단어','words':[{'eng':'apple','kor':'이름 바꾼 복사본'},{'eng':'adress','kor':'주소'}],'stats':{},'dupes':[]},
@@ -45,7 +45,8 @@ def run(browser,base,width):
     assert page.locator('.wa-group').count()==1 and page.locator('.wa-group .wa-entry').count()==2
     page.locator('#waSpellingTab').click();page.locator('#waScan').click()
     page.wait_for_function("document.getElementById('waStatus').textContent.includes('검사 완료')",timeout=90000)
-    assert sorted(page.locator('#waResults .wa-word').all_inner_texts())==['cat','recieve','seperate']
+    ordinary_findings=sorted(page.locator('#waResults .wa-word').all_inner_texts())
+    assert ordinary_findings==['cat','hello','recieve','seperate'],ordinary_findings
     page.locator('#waShowReview').check()
     locations=page.locator('#waResults .wa-location').all_inner_texts()
     assert all(location.startswith(('기초','심화')) for location in locations),locations
