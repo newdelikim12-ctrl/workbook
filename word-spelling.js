@@ -142,18 +142,19 @@
     }
     return results;
   }
-  // Korean checks intentionally cover selected common spellings only, not morphology,
-  // general spacing, grammar, or valid-word meaning confusions.
   const nounTail=/^(?:은|는|이|가|을|를|의|에|에서|에게|에게서|와|과|도|만|만을|만은|만이|만으로|로|으로|까지|부터|보다|처럼|마다|라고|라는|라도|라서|이라고|이라는|이라도|이라서|이란|이든|든|인가|인지|인|이다|입니다|이었다|였(?:다|어요)|이었(?:다|어요)|이어서|여서|이에요|예요|인데|이지만|임|임을|이라면|이면|일까|일까요|일지|일지도)?$/u;
   const adverbTail=/^(?:는|도|만)?$/u;
   const haTail=/^(?:하|한|할|해|했|합|함)[가-힣]*$/u;
-  const pastTail=/^(?:다|다고|다는|다며|다면서|다니|다니까|고|고서|거나|구나|군요|는데|지만|으면|더라|더라고|네요|네|나요|나|니|냐|습니까|습니다|어요|어|었다|었던|었으면|었는데)?$/u;
+  const pastTail=/^(?:다|다고|다는|다며|다면서|다니|다니까|고|고서|거나|구나|군요|는데|던|지|죠|지만|으면|더라|더라고|네요|네|나요|나|니|냐|습니까|습니다|어요|어|었다|었던|었으면|었는데)?$/u;
   const koreanRules=[
     {wrong:'오랫만',right:'오랜만',tail:nounTail,message:'‘오래간만’의 준말은 ‘오랜만’입니다.'},
     {wrong:'설겆이',right:'설거지',tail:tail=>nounTail.test(tail)||haTail.test(tail),message:'표준 표기는 ‘설거지’입니다.'},
     {wrong:'역활',right:'역할',tail:nounTail,message:'맡은 일을 뜻한다면 ‘역할’인지 확인해 주세요.'},
     {wrong:'왠일',right:'웬일',tail:nounTail,message:'예상하지 못한 일은 ‘웬일’로 적습니다.'},
     {wrong:'짜집기',right:'짜깁기',tail:tail=>nounTail.test(tail)||haTail.test(tail),message:'표준 표기는 ‘짜깁기’입니다.'},
+    {wrong:'뒤치닥거리',right:'뒤치다꺼리',tail:tail=>nounTail.test(tail)||haTail.test(tail),message:'표준 표기는 ‘뒤치다꺼리’입니다.'},
+    {wrong:'뒷치닥거리',right:'뒤치다꺼리',tail:tail=>nounTail.test(tail)||haTail.test(tail),message:'표준 표기는 ‘뒤치다꺼리’입니다.'},
+    {wrong:'갯수',right:'개수',tail:nounTail,message:'낱개의 수를 나타낼 때는 ‘개수’로 적습니다.'},
     {wrong:'한웅큼',right:'한 움큼',tail:nounTail,message:'한 손에 쥘 만한 양은 ‘한 움큼’으로 적습니다.'},
     {wrong:'깨끗히',right:'깨끗이',tail:adverbTail,message:'부사 표기는 ‘깨끗이’입니다.'},
     {wrong:'일일히',right:'일일이',tail:adverbTail,message:'‘하나하나’라는 뜻은 ‘일일이’입니다.'},
@@ -164,6 +165,65 @@
     {wrong:'희안',right:'희한',tail:haTail,message:'드물거나 신기하다는 뜻은 ‘희한하다’입니다.'},
     {wrong:'어의없',right:'어이없',tail:/^(?:다|는|고|게|이|음|어|어서|어도|어요|었[가-힣]*|으[가-힣]*|네[가-힣]*|지[가-힣]*|다면|다니|냐|나요|나|군[가-힣]*)?$/u,message:'황당하다는 뜻은 ‘어이없다’입니다.'}
   ];
+  const particles=new Set(['는','을','를','에','에게','에게서','에게는','에게도','한테','한테서','께서','에서','에서는','에서도','에서만','에도','에는','으로','으로는','으로도','으로부터','로부터','까지','까지는','까지도','부터','부터는','부터도','처럼','마다']);
+  const particlesWithContext=new Set(['은','이','가','의','로']);
+  const boundNounCompounds=new Set(['날것','단것','들것','별것','찬것','탈것','헌것','한때']);
+  const geotPredicate=/^같(?:다|다고|다는|아|아요|아서|아도|은|은데|네|네요|습니다|습니까|으면|았[가-힣]+|지|죠|지만)$/u;
+  function koreanCoda(word){
+    const last=word.charCodeAt(word.length-1);
+    return last>=0xac00&&last<=0xd7a3?(last-0xac00)%28:-1;
+  }
+  function checkKoreanSpacing(source,add){
+    const spacing=(index,wrong,right,message,confidence)=>add(index,wrong,right,message,confidence,'spacing');
+    for(const match of source.matchAll(/(^|[^\p{L}\p{N}_])([가-힣]+|[A-Za-z0-9]+)(?=([\p{Zs}\t]+)([가-힣]+)(?![\p{L}\p{N}_]))/gu)){
+      const [,boundary,word,gap,particle]=match,whole=word+gap+particle,index=match.index+boundary.length;
+      const coda=koreanCoda(word);
+      const contextual=particlesWithContext.has(particle)&&coda>=0&&word.length>1
+        &&/^[\p{Zs}\t]+[가-힣]/u.test(source.slice(index+whole.length));
+      if(!particles.has(particle)&&!contextual) continue;
+      if(coda>=0){
+        if(/^[은이을]$/u.test(particle)&&coda===0) continue;
+        if(/^[는가를]$/u.test(particle)&&coda!==0) continue;
+        if(particle.startsWith('으로')&&(coda===0||coda===8)) continue;
+        if(particle.startsWith('로')&&coda!==0&&coda!==8) continue;
+      }
+      spacing(index,whole,word+particle,'조사는 앞말에 붙여 씁니다.',contextual?'review':'likely');
+    }
+    for(const match of source.matchAll(/(^|[^\p{L}\p{N}_])([가-힣]+)([\p{Zs}\t]*)(수(?:밖에|조차|도|가|는)?)([\p{Zs}\t]*)([있없][가-힣]*)(?![\p{L}\p{N}_])/gu)){
+      const [whole,boundary,word,before,bound,after,predicate]=match;
+      if(koreanCoda(word)!==8||(before&&after)) continue;
+      const start=boundary.length+(before?word.length+before.length:0);
+      const wrong=after?word+bound:whole.slice(start);
+      const right=(before?'':word+' ')+bound+(after?'':' '+predicate);
+      spacing(match.index+start,wrong,right,'가능성이나 방법을 뜻하는 의존 명사 ‘수’는 앞뒤 말과 띄어 씁니다.');
+    }
+    for(const match of source.matchAll(/(^|[^\p{L}\p{N}_])([가-힣]+)([\p{Zs}\t]*)(것|때|거)([가-힣]*)(?![\p{L}\p{N}_])/gu)){
+      const [whole,boundary,word,gap,bound,tail]=match,joined=word+bound,coda=koreanCoda(word);
+      if(!gap&&boundNounCompounds.has(joined)) continue;
+      if(bound==='것'&&(coda===8||coda===4)&&geotPredicate.test(tail)){
+        const start=boundary.length+(gap?word.length+gap.length:0);
+        spacing(match.index+start,whole.slice(start),(gap?'':word+' ')+'것 '+tail,'‘것’과 뒤에 오는 ‘같다’는 띄어 씁니다.');
+        continue;
+      }
+      if(gap) continue;
+      if(bound==='거'){
+        if((coda!==8&&!word.endsWith('는'))||!/^(?:야|다|예요|예요만|라고|라서|지만|죠|지요|니까)$/u.test(tail)) continue;
+      }else if((coda!==8&&coda!==4)||!nounTail.test(tail)) continue;
+      spacing(match.index+boundary.length,joined,word+' '+bound,'‘'+bound+'’은 앞말과 띄어 씁니다.');
+    }
+    for(const match of source.matchAll(/(^|[^\p{L}\p{N}_])(얼마|며칠)(동안|전|후|뒤|만에)([가-힣]*)(?![\p{L}\p{N}_])/gu)){
+      const [,boundary,time,word,tail]=match;
+      if(nounTail.test(tail)) spacing(match.index+boundary.length,time+word,time+' '+word,'기간이나 시점을 나타내는 ‘'+word+'’는 앞말과 띄어 씁니다.');
+    }
+    for(const match of source.matchAll(/(^|[^\p{L}\p{N}_])한움큼([가-힣]*)(?![\p{L}\p{N}_])/gu)){
+      const [,boundary,tail]=match;
+      if(nounTail.test(tail)) spacing(match.index+boundary.length,'한움큼','한 움큼','수와 단위를 나타내는 말은 띄어 씁니다.');
+    }
+    for(const match of source.matchAll(/(^|[^\p{L}\p{N}_])(한번[\p{Zs}\t]*더|한[\p{Zs}\t]+번더)(?![\p{L}\p{N}_])/gu)){
+      const [,boundary,count]=match;
+      spacing(match.index+boundary.length,count,'한 번 더','횟수를 나타내는 ‘번’은 앞말과 띄어 씁니다.');
+    }
+  }
   function normalizedKorean(source){
     const segments=typeof Intl!=='undefined'&&Intl.Segmenter
       ?[...new Intl.Segmenter('ko',{granularity:'grapheme'}).segment(source)].map(part=>({text:part.segment,index:part.index}))
@@ -177,31 +237,40 @@
   }
   function checkKorean(text){
     const source=String(text||''),normalized=normalizedKorean(source),results=[],seen=new Set();
-    function add(word,offset,wrong,right,message,confidence='likely'){
-      const first=normalized.offsets[word.index+offset],last=normalized.offsets[word.index+offset+wrong.length-1];
+    function add(index,wrong,right,message,confidence='likely',kind='spelling'){
+      const first=normalized.offsets[index],last=normalized.offsets[index+wrong.length-1];
       if(!first||!last||seen.has(first.start+':'+last.end)) return;
       seen.add(first.start+':'+last.end);
-      results.push({start:first.start,end:last.end,token:source.slice(first.start,last.end),suggestions:[right],kind:'spelling',confidence,message});
+      results.push({start:first.start,end:last.end,token:source.slice(first.start,last.end),suggestions:[right],kind,confidence,message});
     }
     for(const word of normalized.text.matchAll(/\p{Script=Hangul}+/gu)){
-      const value=word[0],after=normalized.text.slice(word.index+value.length);
+      const value=word[0],index=word.index,after=normalized.text.slice(index+value.length);
       for(const rule of koreanRules){
         if(!value.startsWith(rule.wrong)) continue;
         const tail=value.slice(rule.wrong.length),allowed=typeof rule.tail==='function'?rule.tail(tail):rule.tail.test(tail);
-        if(allowed) add(word,0,rule.wrong,rule.right,rule.message);
+        if(allowed) add(index,rule.wrong,rule.right,rule.message);
       }
       const past=value.match(/^(안|못|잘|다|덜|더)?(됬)(.*)$/u);
-      if(past&&pastTail.test(past[3])) add(word,(past[1]||'').length,'됬','됐','‘되었’의 준말은 ‘됐’입니다.');
-      for(const [wrong,right,message] of [['되요','돼요','‘되어요’의 준말은 ‘돼요’입니다.'],['뵈요','봬요','‘뵈어요’의 준말은 ‘봬요’입니다.'],['됀','된','‘되다’의 관형형은 ‘된’입니다.'],['됄','될','‘되다’의 관형형은 ‘될’입니다.']]){
-        if(value===wrong) add(word,0,wrong,right,message);
+      if(past&&pastTail.test(past[3])) add(index+(past[1]||'').length,'됬','됐','‘되었’의 준말은 ‘됐’입니다.');
+      const polite=value.match(/^(안|못|잘|다|덜|더)?되요$/u);
+      if(polite) add(index+(polite[1]||'').length,'되요','돼요','‘되어요’의 준말은 ‘돼요’입니다.');
+      for(const [wrong,right,message] of [['뵈요','봬요','‘뵈어요’의 준말은 ‘봬요’입니다.'],['됀','된','‘되다’의 관형형은 ‘된’입니다.'],['됄','될','‘되다’의 관형형은 ‘될’입니다.']]){
+        if(value===wrong) add(index,wrong,right,message);
       }
-      if(/^어떻해(?:요)?$/u.test(value)) add(word,0,'어떻해','어떡해','‘어떻게 해’의 준말은 ‘어떡해’입니다.');
-      if(value==='꼼꼼이'&&/^\s+(?:살펴|살피|살폈|확인|검토|점검|읽|챙|보다|보고|보면|보니)/u.test(after)) add(word,0,'꼼꼼이','꼼꼼히','뒤의 동작을 꾸미는 부사는 ‘꼼꼼히’입니다.');
+      if(/^어떻해(?:요)?$/u.test(value)) add(index,'어떻해','어떡해','‘어떻게 해’의 준말은 ‘어떡해’입니다.');
+      if(value==='꼼꼼이'&&/^[\p{Zs}\t]+(?:살펴|살피|살폈|확인|검토|점검|읽|챙|보다|보고|보면|보니)/u.test(after)) add(index,'꼼꼼이','꼼꼼히','뒤의 동작을 꾸미는 부사는 ‘꼼꼼히’입니다.');
       if(value.startsWith('몇일')){
-        const tail=value.slice(2),dayContext=/^(?:간|째|만에|전|후|뒤|동안)$/u.test(tail)||(!tail&&/^\s+(?:동안|만에|전|후|뒤|정도|걸|남|지나)/u.test(after));
-        if(dayContext||nounTail.test(tail)) add(word,0,'몇일','며칠','날짜나 날의 수를 뜻한다면 ‘며칠’인지 확인해 주세요.',dayContext?'likely':'review');
+        const tail=value.slice(2),joinedContext=/^(?:만에|전|후|뒤|동안)$/u.test(tail);
+        const dayContext=joinedContext||/^(?:간|째)$/u.test(tail)||(!tail&&/^[\p{Zs}\t]+(?:동안|만에|전|후|뒤|정도|걸|남|지나)/u.test(after));
+        if(joinedContext) add(index,value,'며칠 '+tail,'날의 수는 ‘며칠’로 적고 뒤에 오는 말과 띄어 씁니다.');
+        else if(dayContext||nounTail.test(tail)) add(index,'몇일','며칠','날짜나 날의 수를 뜻한다면 ‘며칠’인지 확인해 주세요.',dayContext?'likely':'review');
       }
     }
+    for(const match of normalized.text.matchAll(/(^|[^\p{L}\p{N}_])(몇[\p{Zs}\t]+일)(?=[\p{Zs}\t]+(?:만에|전|후|뒤|동안)(?![\p{L}\p{N}_]))/gu)){
+      const [,boundary,wrong]=match;
+      add(match.index+boundary.length,wrong,'며칠','날의 수를 뜻할 때는 ‘며칠’로 적습니다.');
+    }
+    checkKoreanSpacing(normalized.text,add);
     return results.sort((a,b)=>a.start-b.start||a.end-b.end);
   }
   window.WordSpelling=Object.freeze({ready,checkEnglish,checkKorean});
