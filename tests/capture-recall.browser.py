@@ -197,17 +197,17 @@ def mask_drag(page, actual_touch):
         try:
             x,y=coordinate(page,.2,.2)
             session.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':x,'y':y,'id':1,'radiusX':2,'radiusY':2,'force':1}]})
-            poll(page,"()=>!document.querySelector('#cneLoupe').hidden")
+            poll(page,"()=>!document.querySelector('#cnePointer').hidden")
             assert draft(page)==before and action(page,'save').is_disabled()
             for n in range(1,11):
                 x,y=coordinate(page,.2+.6*n/10,.2+.5*n/10)
                 session.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[{'x':x,'y':y,'id':1,'radiusX':2,'radiusY':2,'force':1}]})
-            loupe=page.locator('#cneLoupe').bounding_box()
-            assert loupe and abs((loupe['y']+loupe['height']/2)-y)>25
+            poll(page,"([x,y])=>{const r=document.querySelector('#cnePointer').getBoundingClientRect();return Math.abs(r.x+r.width/2-x)<3&&Math.abs(r.y+r.height/2-y)<3;}",[x,y])
+            assert page.locator('#cneLoupe').count()==0
             session.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
         finally:session.detach()
         assert page.evaluate('recallTouchTypes')==['touch']
-        assert page.locator('#cneLoupe').evaluate('(e)=>e.hidden')
+        assert page.locator('#cnePointer').evaluate('(e)=>e.hidden')
     else:drag(page,(.2,.2),(.8,.7))
     masked=draft(page);assert masked['mask']>30000 and masked['opaque']==400*300
     inside=page.locator('#cneCanvas').evaluate("""c=>{const a=c.getContext('2d').getImageData(95,75,200,120).data;for(let i=0;i<a.length;i+=4)if(a[i]!==17||a[i+1]!==17||a[i+2]!==17||a[i+3]!==255)return false;return true;}""")
@@ -265,21 +265,22 @@ def run_width(browser, base, width, paths):
         assert page.evaluate('recallWrites')==0
         page.evaluate("()=>{for(const [name,original] of Object.entries(recallIDB))IDBObjectStore.prototype[name]=original;}")
 
-        card(page,first).locator('.cn-item-actions [data-action="zoom"]').click();page.wait_for_selector('#cnViewer[open]')
-        page.locator('#cnViewer [aria-label="확대"]').click()
-        zoom=page.locator('#cnViewer .cn-zoom-level').inner_text()
+        card(page,first).locator('.cn-item-actions [data-action="view"]').click();page.wait_for_selector('#cnViewer[open]')
         page.locator('#cnViewer [aria-label="오른쪽으로 회전"]').click()
         poll(page,"()=>document.querySelector('#cnViewer .cn-capture-image').style.transform.includes('rotate(90deg)')")
         transform=page.locator('#cnViewer .cn-capture-image').evaluate('(e)=>e.style.transform')
-        scroll=page.locator('#cnViewer .cn-viewer-scroll').evaluate('(e)=>{e.scrollLeft=25;e.scrollTop=20;return {left:e.scrollLeft,top:e.scrollTop};}')
+        surface=page.locator('#cnViewer .cn-media-surface')
+        surface_width=surface.evaluate('(e)=>e.offsetWidth')
+        scroll=page.locator('#cnViewer .cn-viewer-scroll').evaluate('(e)=>{e.scrollTop=20;return e.scrollTop;}')
         assert peek(page,first,True,viewer=True)['hash']==clean['hash']
-        assert page.locator('#cnViewer .cn-zoom-level').inner_text()==zoom
+        assert surface.evaluate('(e)=>e.offsetWidth')==surface_width
+        assert surface.evaluate('(e)=>e.offsetWidth===e.parentElement.clientWidth')
         assert page.locator('#cnViewer .cn-capture-image').evaluate('(e)=>e.style.transform')==transform
-        after_scroll=page.locator('#cnViewer .cn-viewer-scroll').evaluate('(e)=>({left:e.scrollLeft,top:e.scrollTop})')
-        assert abs(after_scroll['left']-scroll['left'])<2 and abs(after_scroll['top']-scroll['top'])<2
+        after_scroll=page.locator('#cnViewer .cn-viewer-scroll').evaluate('(e)=>e.scrollTop')
+        assert abs(after_scroll-scroll)<2
         assert card(page,first).locator('[data-action="reveal-image"]').get_attribute('aria-pressed')=='true'
         assert peek(page,first,False,viewer=True)['hash']==edited['hash']
-        page.locator('#cnViewer [aria-label="확대 보기 닫기"]').click()
+        page.locator('#cnViewer [aria-label="자료 보기 닫기"]').click()
         page.locator('#captureView [data-action="mode-list"]').click()
         assert peek(page,first,True)['hash']==clean['hash']
         assert card(page,second).locator('[data-action="reveal-image"]').get_attribute('aria-pressed')=='false'
@@ -314,7 +315,7 @@ def run_width(browser, base, width, paths):
 
     return {'width':width,'mouseAndPenHoverWithoutEdits':True,'actualTouchAim':width==320,
             'opaqueMask':True,'undoRedo':True,'cleanReopenedGeometry':True,'independentPhotoPeek':True,
-            'temporaryRevealNoWrites':True,'rapidToggle':True,'viewerZoomAndList':True,'maskedReload':True,
+            'temporaryRevealNoWrites':True,'rapidToggle':True,'fixedWidthViewerAndList':True,'maskedReload':True,
             'originalAndNotesPreserved':True,'twoBlobQuotaRollback':width==390}
 
 

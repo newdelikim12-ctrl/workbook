@@ -4,7 +4,6 @@
   const assetsURL=new URL('vendor/pdfjs/',scriptURL);
   let pdfPromise=null,manifestPromise=null;
   const chunks=new Map();
-  const clampZoom=value=>Math.max(.25,Math.min(6,Number(value)||1));
   const angle=value=>((Math.round((Number(value)||0)/90)*90)%360+360)%360;
   function node(tag,className,text){
     const el=document.createElement(tag);
@@ -41,7 +40,7 @@
   }
   async function mount(container,item,blob,options={}){
     if(!container||typeof container.appendChild!=='function') throw Error('자료를 표시할 영역이 없습니다.');
-    let destroyed=false,zoom=clampZoom(options.zoom),rotation=angle(item&&item.rotation);
+    let destroyed=false,rotation=angle(item&&item.rotation);
     let image=null,imageWidth=0,imageHeight=0,pdf=null,loadingTask=null,observer=null,resizeObserver=null;
     let lastWidth=0,activeJobs=0,pageCount=0,errorText=null;
     const urls=new Set(),records=[],queue=[];
@@ -57,7 +56,7 @@
       const url=URL.createObjectURL(blob);urls.add(url);return url;
     }
     function width(){
-      return Math.max(1,container.clientWidth||container.parentElement?.clientWidth||window.innerWidth-48)*zoom;
+      return Math.max(1,container.clientWidth||container.parentElement?.clientWidth||window.innerWidth-48);
     }
     function fail(error){
       if(destroyed) return;
@@ -173,7 +172,6 @@
         for(const url of urls) URL.revokeObjectURL(url);urls.clear();
         root.remove();
       },
-      setZoom(value){if(destroyed) return;zoom=clampZoom(value);layout();},
       rotate(value){if(destroyed) return;rotation=angle(value);layout();},
       get pageCount(){return pageCount;},
       get error(){return errorText;}

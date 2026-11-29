@@ -95,13 +95,18 @@ def tool(page, name):
 
 def open_editor(page, item_id, viewer=False):
     if viewer:
-        image_card(page, item_id).locator('.cn-item-actions [data-action="zoom"]').click()
+        image_card(page, item_id).locator('.cn-item-actions [data-action="view"]').click()
         page.wait_for_selector('#cnViewer[open]')
         page.locator('#cnViewer [data-action="viewer-edit-image"]').click()
     else:
         image_card(page, item_id).locator('.cn-item-actions [data-action="edit-image"]').click()
     page.wait_for_selector(f'{EDITOR}[open][data-state="ready"]')
-    assert page.locator('#cneOverlay').bounding_box()['width'] > 0
+    assert page.locator('#cneViewport').evaluate("""viewport=>{
+        const {width,height}=viewport.querySelector('#cneOverlay').getBoundingClientRect();
+        return width>0&&height>0&&width<=viewport.clientWidth&&height<=viewport.clientHeight;
+    }"""), 'Photo should fit the editor viewport'
+    assert page.locator(f'{EDITOR} [data-cne-action^="zoom"], {EDITOR} [data-cne-action="fit"]').count() == 0
+    assert page.locator('#cneOverlay').evaluate('el=>getComputedStyle(el).touchAction') == 'pan-x pan-y'
     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'), 'Editor causes page overflow'
 
 

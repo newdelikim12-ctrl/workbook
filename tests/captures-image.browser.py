@@ -420,14 +420,15 @@ def main():
                 page.wait_for_function("window.__pdfLifecycle.cleaned.includes(1)", timeout=3000)
                 page.wait_for_function("document.querySelectorAll('.cn-pdf-canvas')[19].dataset.rendered==='true'")
                 assert page.locator(".cn-pdf-canvas").first.evaluate("canvas=>canvas.width===1")
-                page.evaluate("handle.setZoom(2);handle.rotate(90);handle.setZoom(.75);handle.rotate(270);handle.setZoom(1)")
+                page.evaluate("handle.rotate(90);document.getElementById('scroll').style.width='310px';handle.rotate(270)")
                 page.locator(".cn-pdf-page").first.scroll_into_view_if_needed()
                 page.wait_for_function("document.querySelector('.cn-pdf-canvas').dataset.rendered==='true'")
+                assert page.locator(".cn-pdf-page-box").first.evaluate("e=>e.clientWidth===310&&e.clientHeight<e.clientWidth")
                 page.evaluate("handle.destroy();handle.destroy()")
                 assert page.locator(".cn-media-surface").count() == 0
                 assert page.evaluate("window.__pdfLifecycle.destroyed") == 1
                 result["pdfCancelledRenderCleanup"] = True
-                result["pdfZoomRotateDestroy"] = True
+                result["pdfResizeRotateDestroy"] = True
                 page.evaluate("""async()=>{
                   const assert=(value,message)=>{if(!value)throw Error(message);};
                   const host=document.getElementById('host');
@@ -439,7 +440,7 @@ def main():
                     const image=await(await fetch('/__image_test/original.png')).blob();
                     for(let index=0;index<10;index++){
                       const handle=await CaptureMedia.mount(host,{kind:'image',title:'Repeat image'},image);
-                      handle.setZoom(2);handle.rotate(90);handle.destroy();handle.destroy();
+                      handle.rotate(90);handle.destroy();handle.destroy();
                     }
                     const broken=await CaptureMedia.mount(host,{kind:'image',title:'Broken'},new Blob(['invalid image']));
                     assert(broken.error&&host.querySelector('a[download]'),'invalid image keeps download fallback');

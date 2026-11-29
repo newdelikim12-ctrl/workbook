@@ -3,7 +3,7 @@
 'use strict';
 const root=document.getElementById('captureView');
 if(!root) return;
-const state={mounted:false,visible:false,groups:[],items:[],groupId:null,mode:'feed',query:'',loadSeq:0,renderSeq:0,handles:new Set(),mediaHandles:new Map(),revealed:new Set(),revealTokens:new Map(),observer:null,busy:0,uploadTarget:null,viewerHandle:null,viewerSeq:0,viewerItem:null,viewerHost:null,viewerScroll:null,viewerAngle:0,zoom:1,editorBusy:false,imageEditorOpening:false,imageEditorSeq:0};
+const state={mounted:false,visible:false,groups:[],items:[],groupId:null,mode:'feed',query:'',loadSeq:0,renderSeq:0,handles:new Set(),mediaHandles:new Map(),revealed:new Set(),revealTokens:new Map(),observer:null,busy:0,uploadTarget:null,viewerHandle:null,viewerSeq:0,viewerItem:null,viewerHost:null,viewerScroll:null,viewerAngle:0,editorBusy:false,imageEditorOpening:false,imageEditorSeq:0};
 let ui={};
 const node=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
 const action=(label,name,cls='cn-button',id)=>{const b=node('button',cls,label);b.type='button';b.dataset.action=name;if(id)b.dataset.id=id;return b;};
@@ -70,8 +70,8 @@ function renderItems(){
   if(item.kind==='image')menuPanel.append(action('사진 편집','edit-image','cn-menu-button',item.id));
   if(item.kind!=='note')menuPanel.append(action('원본 저장','download','cn-menu-button',item.id));menuPanel.append(action('삭제','delete-item','cn-menu-button cn-danger',item.id));menu.append(summary,menuPanel);head.append(info,menu);card.append(head);
   if(item.kind==='note')card.append(node('div','cn-note-text',item.text||''));
-  else{const media=node('div','cn-media-host');media.dataset.mediaId=item.id;media.setAttribute('role','button');media.tabIndex=0;media.setAttribute('aria-label',(item.title||'자료')+' 확대 보기');media.addEventListener('click',e=>{if(e.target.closest('a,button'))return;openViewer(item);});media.addEventListener('keydown',e=>{if(e.target===media&&(e.key==='Enter'||e.key===' ')){e.preventDefault();openViewer(item);}});media.append(node('div','cn-media-loading',item.kind==='pdf'?'PDF를 준비하는 중…':'이미지를 준비하는 중…'));card.append(media);pending.push([media,item]);if(item.caption)card.append(node('p','cn-caption',item.caption));}
-  const foot=node('div','cn-item-foot');const detail=node('span','cn-item-detail',item.kind==='note'?'텍스트 메모':formatSize(item.size));const buttons=node('div','cn-item-actions');buttons.append(action(item.kind==='note'?'메모 편집':'제목·메모','edit-item','cn-button cn-small cn-quiet',item.id));if(item.kind==='image'){if(revealable(item))buttons.append(revealButton(item));buttons.append(action('사진 편집','edit-image','cn-button cn-small cn-outline',item.id));}if(item.kind!=='note')buttons.append(action('확대 ↗','zoom','cn-button cn-small cn-outline',item.id));foot.append(detail,buttons);card.append(foot);ui.items.append(card);
+  else{const media=node('div','cn-media-host');media.dataset.mediaId=item.id;media.setAttribute('role','button');media.tabIndex=0;media.setAttribute('aria-label',(item.title||'자료')+' 보기');media.addEventListener('click',e=>{if(e.target.closest('a,button'))return;openViewer(item);});media.addEventListener('keydown',e=>{if(e.target===media&&(e.key==='Enter'||e.key===' ')){e.preventDefault();openViewer(item);}});media.append(node('div','cn-media-loading',item.kind==='pdf'?'PDF를 준비하는 중…':'이미지를 준비하는 중…'));card.append(media);pending.push([media,item]);if(item.caption)card.append(node('p','cn-caption',item.caption));}
+  const foot=node('div','cn-item-foot');const detail=node('span','cn-item-detail',item.kind==='note'?'텍스트 메모':formatSize(item.size));const buttons=node('div','cn-item-actions');buttons.append(action(item.kind==='note'?'메모 편집':'제목·메모','edit-item','cn-button cn-small cn-quiet',item.id));if(item.kind==='image'){if(revealable(item))buttons.append(revealButton(item));buttons.append(action('사진 편집','edit-image','cn-button cn-small cn-outline',item.id));}if(item.kind!=='note')buttons.append(action('보기','view','cn-button cn-small cn-outline',item.id));foot.append(detail,buttons);card.append(foot);ui.items.append(card);
  });
  if('IntersectionObserver' in window){state.observer=new IntersectionObserver(entries=>{for(const entry of entries){if(!entry.isIntersecting)continue;state.observer?.unobserve(entry.target);const item=state.items.find(i=>i.id===entry.target.dataset.mediaId);if(item)mountMedia(entry.target,item,seq);}}, {rootMargin:'700px 0px'});pending.forEach(([host])=>state.observer.observe(host));}
  else pending.forEach(([host,item])=>mountMedia(host,item,seq));
@@ -98,7 +98,7 @@ async function mountMedia(host,item,seq){
   const blob=await window.CaptureStore.getFile(displayFileId(item));if(!current())return;
   const previous=state.mediaHandles.get(host);if(previous){previous.destroy();state.handles.delete(previous);state.mediaHandles.delete(host);}
   if(height>0)host.style.minHeight=height+'px';host.setAttribute('aria-busy','true');host.dataset.revealed=String(isRevealed(item));
-  const handle=await window.CaptureMedia.mount(host,displayItem(item),blob,{thumbnail:state.mode==='list',zoom:1});
+  const handle=await window.CaptureMedia.mount(host,displayItem(item),blob,{thumbnail:state.mode==='list'});
   if(!current()){handle?.destroy();return;}
   if(handle){state.handles.add(handle);state.mediaHandles.set(host,handle);}return !handle?.error;
  }catch(err){if(!current())return;status(errorText(err),true);if(!state.mediaHandles.has(host))host.replaceChildren(node('div','cn-media-error','미리보기를 열지 못했어요. 메뉴에서 원본을 저장할 수 있어요.'));return false;}
@@ -137,7 +137,7 @@ async function onClick(e){
   if(name==='edit-item'&&item){if(item.kind==='note')noteDialog(item);else fileDialog(item);return;}
   if(name==='reveal-image'&&item){await toggleReveal(item);return;}
   if(name==='edit-image'&&item){await editImage(item);return;}
-  if(name==='zoom'&&item){openViewer(item);return;}
+  if(name==='view'&&item){openViewer(item);return;}
   if((name==='up'||name==='down')&&item){await busy(async()=>{await window.CaptureStore.reorderItem(item.id,name==='up'?-1:1);await refresh();});return;}
   if(name==='move'&&item){moveDialog(item);return;}if(name==='delete-item'&&item){deleteItemDialog(item);return;}if(name==='download'&&item){await downloadItem(item);return;}
   if(name==='export'){await busy(async()=>{status('캡처 백업을 만드는 중…');const blob=await window.CaptureStore.exportArchive();downloadBlob(blob,'캡처노트-백업-'+new Date().toISOString().slice(0,10)+'.json');},'캡처 백업 파일을 저장했어요.');return;}
@@ -186,29 +186,26 @@ async function mountViewerMedia(item){
   const height=host.getBoundingClientRect().height,left=scroll.scrollLeft,top=scroll.scrollTop;
   if(height>0)host.style.minHeight=height+'px';host.setAttribute('aria-busy','true');host.dataset.revealed=String(isRevealed(item));
   try{state.viewerHandle?.destroy();}catch(e){}state.viewerHandle=null;
-  const angle=state.viewerAngle,handle=await window.CaptureMedia.mount(host,{...displayItem(item),rotation:angle},blob,{thumbnail:false,zoom:state.zoom});
+  const angle=state.viewerAngle,handle=await window.CaptureMedia.mount(host,{...displayItem(item),rotation:angle},blob);
   if(!current()){handle?.destroy();return;}
-  state.viewerHandle=handle;if(state.viewerAngle!==angle)handle?.rotate(state.viewerAngle);handle?.setZoom(state.zoom);
+  state.viewerHandle=handle;if(state.viewerAngle!==angle)handle?.rotate(state.viewerAngle);
   host.style.minHeight='';scroll.scrollTo({left,top});return !handle?.error;
  }catch(err){if(!current())return;status(errorText(err),true);if(!state.viewerHandle)host.replaceChildren(node('div','cn-media-error','자료를 열지 못했어요. 닫은 뒤 메뉴에서 원본을 저장해 주세요.'));return false;}
  finally{if(current()){host.style.minHeight='';host.removeAttribute('aria-busy');}}
 }
 async function openViewer(item){
- if(ui.viewer.open)return;disposeViewer();state.viewerItem=item;state.viewerAngle=item.rotation||0;state.zoom=1;
+ if(ui.viewer.open)return;disposeViewer();state.viewerItem=item;state.viewerAngle=item.rotation||0;
  ui.viewer.replaceChildren();const bar=node('div','cn-viewer-bar'),title=node('strong','cn-viewer-title',item.title||item.fileName||'자료 보기');title.id='cnViewerTitle';
- const controls=node('div','cn-viewer-controls'),minus=node('button','cn-button cn-icon','−');minus.type='button';minus.setAttribute('aria-label','축소');
- const plus=node('button','cn-button cn-icon','＋');plus.type='button';plus.setAttribute('aria-label','확대');const fit=node('button','cn-button cn-quiet','화면에 맞춤');fit.type='button';
+ const controls=node('div','cn-viewer-controls');
  const rotation=node('button','cn-button cn-icon','↻');rotation.type='button';rotation.setAttribute('aria-label','오른쪽으로 회전');
- const closeButton=node('button','cn-button cn-icon','✕');closeButton.type='button';closeButton.setAttribute('aria-label','확대 보기 닫기');
- const level=node('span','cn-zoom-level','100%');level.setAttribute('aria-live','polite');controls.append(minus,level,plus,fit,rotation);
+ const closeButton=node('button','cn-button cn-icon','✕');closeButton.type='button';closeButton.setAttribute('aria-label','자료 보기 닫기');
+ controls.append(rotation);
  if(item.kind==='image'){
   if(revealable(item))controls.append(revealButton(item));
   const edit=action('✎','viewer-edit-image','cn-button cn-icon',item.id);edit.setAttribute('aria-label','사진 편집');edit.addEventListener('click',()=>{ui.viewer.close();editImage(item);});controls.append(edit);
  }
  controls.append(closeButton);bar.append(title,controls);
  const scroll=node('div','cn-viewer-scroll'),host=node('div','cn-viewer-host');scroll.append(host);ui.viewer.append(bar,scroll);state.viewerHost=host;state.viewerScroll=scroll;host.append(node('div','cn-media-loading','자료를 여는 중…'));
- function setZoom(value){state.zoom=Math.max(.5,Math.min(3,value));level.textContent=Math.round(state.zoom*100)+'%';minus.disabled=state.zoom<=.5;plus.disabled=state.zoom>=3;state.viewerHandle?.setZoom(state.zoom);}
- minus.addEventListener('click',()=>setZoom(state.zoom-.25));plus.addEventListener('click',()=>setZoom(state.zoom+.25));fit.addEventListener('click',()=>{setZoom(1);scroll.scrollTo({top:0,left:0});});
  rotation.addEventListener('click',()=>{state.viewerAngle=(state.viewerAngle+90)%360;state.viewerHandle?.rotate(state.viewerAngle);});closeButton.addEventListener('click',()=>ui.viewer.close());
  ui.viewer.showModal();closeButton.focus();await mountViewerMedia(item);
 }

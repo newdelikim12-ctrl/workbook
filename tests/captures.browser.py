@@ -177,10 +177,18 @@ def run():
                 page.wait_for_function("document.querySelectorAll('#cnItems .cn-item').length===3",timeout=20000)
                 pdf_card=page.locator('#cnItems .cn-item').nth(2);pdf_card.scroll_into_view_if_needed()
                 page.wait_for_function("document.querySelectorAll('#cnItems .cn-pdf-page').length===3",timeout=20000)
-                pdf_card.locator('[data-action=zoom]').click();page.wait_for_selector('#cnViewer .cn-pdf-page')
-                assert page.locator('#cnViewer .cn-pdf-page').count()==3
-                page.locator('#cnViewer button[aria-label="확대"]').click();assert page.locator('.cn-zoom-level').inner_text()=='125%'
-                page.locator('#cnViewer button[aria-label="오른쪽으로 회전"]').click();page.locator('#cnViewer button[aria-label="확대 보기 닫기"]').click()
+                pdf_card.locator('[data-action=view]').click();page.wait_for_selector('#cnViewer .cn-pdf-page')
+                viewer=page.locator('#cnViewer')
+                assert viewer.locator('.cn-pdf-page').count()==3
+                assert viewer.get_by_role('button',name='확대',exact=True).count()==0
+                assert viewer.get_by_role('button',name='축소',exact=True).count()==0
+                scroll=viewer.locator('.cn-viewer-scroll')
+                assert scroll.evaluate('(e)=>{e.scrollTop=100;return e.scrollTop>0&&e.scrollWidth<=e.clientWidth;}')
+                first_page=viewer.locator('.cn-pdf-page-box').first
+                assert first_page.evaluate('(e)=>e.clientHeight>e.clientWidth')
+                viewer.get_by_role('button',name='오른쪽으로 회전').click()
+                assert first_page.evaluate('(e)=>e.clientHeight<e.clientWidth')
+                viewer.get_by_role('button',name='자료 보기 닫기').click()
                 first=page.locator('#cnItems .cn-item').first;first.locator('summary').click();first.locator('[data-action=insert-note]').click()
                 page.locator('#cnField-text').fill('핵심 첫 줄');page.locator('#cnField-text').press('Enter');page.keyboard.insert_text('둘째 줄 with W and P')
                 assert page.locator('#cnEditor').evaluate('(e)=>e.open')
@@ -232,7 +240,7 @@ def run():
                 page.locator('#tabList').click();assert page.locator('#listStudyView').is_visible()
                 page.locator('#tabStudy').click();assert page.locator('#studyView').is_visible()
                 assert not errors,errors
-                reports.append({'width':width,'multiFilePDFNotesZoom':True,'reload':True,'wordDataUnchanged':True,'offlineBackup':width==390,'errors':errors})
+                reports.append({'width':width,'multiFilePDFNotesAndFixedWidthViewer':True,'reload':True,'wordDataUnchanged':True,'offlineBackup':width==390,'errors':errors})
                 context.close()
             reports.append(dialog_regressions(browser,base,one))
             browser.close()
