@@ -31,6 +31,7 @@ DECKS = [
         {"eng": "banana", "kor": "바나나"},
         {"eng": "don't", "kor": "하지 않다"},
         {"eng": "Xylophonix", "kor": "브랜드"},
+        {"eng": "acedia", "kor": "무기력"},
     ], "stats": {}, "dupes": []},
     {"id": "wrong", "name": "오답노트", "words": [{"eng": "APPLE", "kor": "사과"}], "stats": {}, "dupes": []},
     {"id": "empty", "name": "빈 단어장", "words": [], "stats": {}, "dupes": []},
@@ -101,8 +102,9 @@ def exercise(browser, base, width):
     english = entries.filter(has=page.get_by_text('recieve', exact=True))
     assert english.get_by_role('link', name='사전에서 확인 ↗').get_attribute('href').endswith('query=recieve')
     page.locator('#waShowReview').check()
-    assert 'Xylophonix' in page.locator('#waResults .wa-word').all_inner_texts()
-    assert not any(word in words for word in ['apple', 'colour', 'responsibilities', "don't", 'take care']), words
+    all_words = page.locator('#waResults .wa-word').all_inner_texts()
+    assert 'Xylophonix' in all_words
+    assert not any(word in all_words for word in ['apple', 'colour', 'responsibilities', "don't", 'take care', 'acedia']), all_words
     assert spelling.get_by_role('link').count() == spacing.get_by_role('link').count() == 0
     direct = page.evaluate("""async()=>({
       valid:await WordSpelling.checkEnglish('colour responsibilities don’t take care ＡＰＰＬＥ'),
@@ -137,6 +139,12 @@ def exercise(browser, base, width):
     assert saved['kor'] == '받다\n수령하다'
     assert saved['example'] == DECKS[0]['words'][1]['example'] and saved['note'] == DECKS[0]['words'][1]['note']
     assert saved['mastered'] and saved['wrong'] and saved['custom'] == 7
+    spacing.locator('[data-action=edit]').click()
+    page.locator('#waKorean').fill('인사할 수 있다')
+    page.locator('#waEditor button[type=submit]').click()
+    page.wait_for_function("document.getElementById('waActionMessage').textContent.includes('나머지 검사 결과')")
+    assert spacing.count() == 0
+    assert page.evaluate("decks[0].words.find(w=>w.eng==='hello').kor") == '인사할 수 있다'
     page.locator('#waDupesTab').click()
     page.locator('.wa-group .wa-entry').first.locator('[data-action=edit]').click()
     page.locator('#waKorean').fill('보존할 입력\n둘째 줄')
@@ -189,7 +197,7 @@ def resilience(browser,base):
       localStorage.setItem('activeTab','decks');localStorage.setItem('soundOn','0');}""",DECKS)
     page.reload(wait_until='domcontentloaded')
     page.evaluate('()=>navigator.serviceWorker.ready')
-    page.wait_for_function("async()=>!!(await caches.match('./vendor/word-check/en-GB.dic'))",timeout=60000)
+    page.wait_for_function("async()=>!!(await caches.match('./vendor/word-check/en-extra.txt'))",timeout=60000)
     context.set_offline(True)
     page.reload(wait_until='domcontentloaded')
     page.locator('#wordAuditOpen').click();page.locator('#waSpellingTab').click();page.locator('#waScan').click()
@@ -227,6 +235,8 @@ def resilience(browser,base):
     page.locator('#waScan').click()
     page.wait_for_function("document.getElementById('waStatus').textContent.includes('검사 완료')",timeout=90000)
     assert 'recieve' in page.locator('#waResults').inner_text()
+    page.locator('#waShowReview').check()
+    assert 'acedia' not in page.locator('#waResults').inner_text()
     context.close()
     return {'offlineEnglishAndKorean':True,'dictionaryFailureAndRetry':True,'obsoleteCachedModulesBypassed':True}
 

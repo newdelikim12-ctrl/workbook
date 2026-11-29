@@ -23,7 +23,7 @@ const plain=value=>JSON.parse(JSON.stringify(value));
 test('local US/GB dictionaries load once and concurrent readiness shares the result',async()=>{
   const [first,second]=await Promise.all([shared.api.ready(),shared.api.ready()]);
   assert.strictEqual(first,second);assert.equal(first.length,2);
-  assert.equal(shared.requests.length,4);
+  assert.equal(shared.requests.length,5);
   assert.ok(shared.requests.every(file=>file.startsWith(path.join(__dirname,'../vendor/word-check/'))));
 });
 test('valid US/GB variants, inflections and contractions are not spelling findings',async()=>{
@@ -37,11 +37,12 @@ test('known English words skip suggestion generation and use only the local dict
     const suggest=dictionary.suggest.bind(dictionary);
     dictionary.suggest=word=>{suggestions++;return suggest(word);};
   }
-  assert.deepEqual(plain(await s.api.checkEnglish('colour color centre center')),[]);
+  assert.ok(dictionaries.every(dictionary=>!dictionary.correct('acedia')));
+  assert.deepEqual(plain(await s.api.checkEnglish('colour color centre center AcEdIa cleptomania neologist’s mentation synecdoches tmesis netizen')),[]);
   assert.equal(suggestions,0);
   assert.equal((await s.api.checkEnglish('recieve'))[0].suggestions[0],'receive');
   assert.ok(suggestions>0);
-  assert.equal(s.requests.length,4);
+  assert.equal(s.requests.length,5);
 });
 test('accented Latin loanwords, decomposed accents and compatibility letters remain valid',async()=>{
   assert.deepEqual(plain(await shared.api.checkEnglish('café naïve résumé façade déjà vu garçon jalapeño fiancée crème brûlée cafe\u0301 ＣＡＴ ﬁnal')),[]);
@@ -155,4 +156,24 @@ test('Korean spacing suggestions map decomposed text back to original UTF-16 off
   assert.deepEqual(results.map(result=>result.token.normalize('NFC')),['할수있다','사과 를']);
   assert.deepEqual(results.map(result=>result.suggestions[0]),['할 수 있다','사과를']);
   for(const result of results) assert.equal(text.slice(result.start,result.end),result.token);
+});
+test('Korean auditing catches additional common misspellings and leaves grammatical endings in place',()=>{
+  const text='댓가와 눈쌀, 통채로. 도데체 왜?';
+  const results=plain(shared.api.checkKorean(text));
+  assert.deepEqual(results.map(result=>[result.token,result.suggestions[0]]),[
+    ['댓가','대가'],['눈쌀','눈살'],['통채','통째'],['도데체','도대체']
+  ]);
+  assert.ok(results.every(result=>result.kind==='spelling'&&result.confidence==='likely'));
+  assert.deepEqual(plain(shared.api.checkKorean('대가와 눈살, 통째로. 도대체 왜?')),[]);
+});
+test('Korean spacing separates selected counters and the bound nouns 줄 and 지 in context',()=>{
+  const text='할줄안다. 올줄 몰랐다. 읽을 줄알아요. 보는줄도몰랐다. 만난지 3년이 됐다. 떠난지가 오래 됐다. 한명씩 두마리 세가지 열살';
+  const results=plain(shared.api.checkKorean(text));
+  assert.deepEqual(results.map(result=>[result.token,result.suggestions[0]]),[
+    ['할줄안다','할 줄 안다'],['올줄','올 줄'],['줄알아요','줄 알아요'],['보는줄도몰랐다','보는 줄도 몰랐다'],
+    ['만난지','만난 지'],['떠난지','떠난 지'],['한명','한 명'],['두마리','두 마리'],['세가지','세 가지'],['열살','열 살']
+  ]);
+  assert.ok(results.every(result=>result.kind==='spacing'&&result.confidence==='likely'));
+  for(const result of results) assert.equal(text.slice(result.start,result.end),result.token);
+  assert.deepEqual(plain(shared.api.checkKorean('참고할 문장, 외줄, 볍씨, 한가지, 세장, 두개를 검사할 때. 사진을 봤는지 한 달이 지난 뒤 물었다. 언제 떠난지도 3일 뒤 알게 됐다. 할 줄 알다. 만난 지 3년. 한지 공예.')),[]);
 });

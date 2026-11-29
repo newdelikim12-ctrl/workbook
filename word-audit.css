@@ -28,6 +28,7 @@
 .wa-findings{list-style:none;padding:0!important;margin:12px 0 0!important;display:grid;gap:8px}
 .wa-findings li{display:block!important;padding:10px!important;margin:0!important;border-radius:10px;background:var(--h3-bg);font-size:13px;line-height:1.7;box-shadow:none;color:var(--text-main)!important}
 .wa-findings b,.wa-findings span{display:block}
+.wa-findings b{white-space:pre-wrap}
 .wa-suggestion{color:var(--accent);font-weight:700;margin-top:4px}
 .wa-editor{background:var(--h3-bg);border:1px solid var(--accent-soft);border-radius:16px;margin:16px 0;padding:16px;scroll-margin-top:12px}
 .wa-editor h3{margin:0 0 12px;background:none;box-shadow:none;padding:0;cursor:default;font-size:16px}
