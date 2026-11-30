@@ -136,8 +136,56 @@ def dialog_regressions(browser,base,image_path):
         page.evaluate("showTab('captures')");page.wait_for_selector('#cnItems .cn-item')
         page.locator('[data-action=new-note]').click();assert page.locator('#cnField-text').input_value()==''
         page.locator('#cnEditor button[type=button]').click()
+
+        peer=context.new_page()
+        peer.goto(base+'/manifest.json')
+        peer.add_script_tag(url=base+'/captures-store.js')
+        group=page.evaluate("""async()=>{
+          const group=await CaptureStore.createGroup('Concurrent capture list');
+          await CaptureStore.addNote(group.id,'First confirmed note');
+          await CaptureNotebook.open();
+          return group;
+        }""")
+        page.locator('#cnGroupChips button').filter(has_text='Concurrent capture list').click()
+        page.wait_for_selector('#cnItems .cn-note-text:text("First confirmed note")')
+        dialog=page.locator('#cnEditor')
+        submit=dialog.locator('button[type=submit]')
+        cancel=dialog.locator('button[type=button]')
+        page.locator('[data-action=delete-group]').click()
+        assert '1개' in dialog.locator('.cn-dialog-description').inner_text()
+        late=peer.evaluate("id=>CaptureStore.addNote(id,'Added in another window')",group['id'])
+        submit.click()
+        dialog.locator('.cn-dialog-error:text("다른 창에서")').wait_for()
+        assert page.evaluate("id=>CaptureStore.listItems(id).then(items=>items.map(i=>i.text))",group['id'])==['First confirmed note','Added in another window']
+        cancel.click()
+        page.locator('[data-action=delete-group]').click()
+        assert '2개' in dialog.locator('.cn-dialog-description').inner_text()
+        peer.evaluate("id=>CaptureStore.updateItem(id,{text:'Edited in another window'})",late['id'])
+        submit.click()
+        dialog.locator('.cn-dialog-error:text("다른 창에서")').wait_for()
+        assert page.evaluate("id=>CaptureStore.listItems(id).then(items=>items.map(i=>i.text))",group['id'])==['First confirmed note','Edited in another window']
+        cancel.click()
+        late_row=page.locator(f'.cn-item[data-item-id="{late["id"]}"]')
+        late_row.locator('summary').click()
+        late_row.locator('[data-action=delete-item]').press('Enter')
+        peer.evaluate("id=>CaptureStore.updateItem(id,{text:'Edited again in another window'})",late['id'])
+        submit.click()
+        dialog.locator('.cn-dialog-error:text("다른 창에서")').wait_for()
+        assert page.evaluate("id=>CaptureStore.listItems(id).then(items=>items.map(i=>i.text))",group['id'])==['First confirmed note','Edited again in another window']
+        cancel.click()
+        late_row.locator('summary').click()
+        late_row.locator('[data-action=delete-item]').press('Enter')
+        submit.click()
+        late_row.wait_for(state='detached')
+        page.locator('[data-action=delete-group]').click()
+        assert '1개' in dialog.locator('.cn-dialog-description').inner_text()
+        submit.click()
+        page.locator('#cnGroupChips button').filter(has_text='Concurrent capture list').wait_for(state='detached')
+        assert not page.evaluate('id=>CaptureStore.listGroups().then(groups=>groups.some(g=>g.id===id))',group['id'])
+        peer.close()
+
         assert not errors,errors
-        return {'case':'capture edit dialogs','staleNoteAndCaptionDraftsPreserved':True,'pendingSaveFieldsLocked':True,'failedSaveRetry':True,'leavingClosesUnsavedDialog':True,'errors':errors}
+        return {'case':'capture edit dialogs','staleNoteAndCaptionDraftsPreserved':True,'pendingSaveFieldsLocked':True,'failedSaveRetry':True,'leavingClosesUnsavedDialog':True,'concurrentDeletionRequiresNewConfirmation':True,'errors':errors}
     finally:context.close()
 
 

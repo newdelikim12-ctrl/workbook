@@ -4,7 +4,7 @@ Run with Python Playwright and a system Chromium. All storage is temporary.
 from collections import Counter
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from threading import Thread
+from threading import Event, Thread
 from urllib.parse import urlsplit
 import json
 import re
@@ -14,21 +14,30 @@ from playwright.sync_api import Error as PlaywrightError, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = (ROOT / 'sw.js').read_text()
+INDEX = (ROOT / 'index.html').read_text()
+UPDATER = INDEX.rsplit('<script>', 1)[1].split('</script>', 1)[0]
 SHELL = ['./', './index.html', './app.js', './lazy.js']
 
 
-def worker(name, shell=None):
+def worker(name, shell=None, release=''):
     source = re.sub(r"const CACHE='[^']+';", 'const CACHE=' + repr(name) + ';', SOURCE, count=1)
+    source = re.sub(r"const RELEASE='[^']+';", 'const RELEASE=' + repr(release) + ';', source, count=1)
     return re.sub(r'const SHELL=.+?;\n', 'const SHELL=' + json.dumps(shell or SHELL) + ';\n', source, count=1)
 
 
 class Fixture:
-    def __init__(self, upgrade=False, versioned=False):
+    def __init__(self, upgrade=False, versioned=False, updater=False):
         self.upgrade = upgrade
         self.versioned = versioned
+        self.updater = updater
         self.new_worker = False
+        self.network_version = None
         self.bad_asset = False
         self.bad_html = False
+        self.stale_install_page = False
+        self.pause_install = False
+        self.install_paused = Event()
+        self.resume_install = Event()
         self.lazy_delay = 0
         self.requests = Counter()
         fixture = self
@@ -38,38 +47,59 @@ class Fixture:
                 pass
 
             def do_GET(self):
-                path = urlsplit(self.path).path
+                target = urlsplit(self.path)
+                path, query = target.path, target.query
                 fixture.requests[path] += 1
                 status, kind, body = 200, 'text/javascript', ''
                 if path == '/sw.js':
                     name = 'wordbook-pwa-old' if fixture.upgrade and not fixture.new_worker else 'wordbook-pwa-current'
                     shell = list(SHELL)
+                    release = ''
                     if fixture.versioned:
-                        shell[2] += '?v=' + ('2' if fixture.new_worker else '1')
-                    body = worker(name, shell)
+                        installed_version = '2' if fixture.upgrade and fixture.new_worker else '1'
+                        shell[2] += '?v=' + installed_version
+                        release = 'fixture-' + installed_version
+                    body = worker(name, shell, release)
                 elif path in ['/', '/index.html']:
                     kind = 'text/html; charset=utf-8'
-                    version = '2' if fixture.new_worker else '1'
+                    version = fixture.network_version or ('2' if fixture.new_worker else '1')
+                    if fixture.stale_install_page and query == '_release=fixture-2':
+                        version = '1'
                     stamp = "const APP_VERSION='fixture-" + version + "';" if fixture.versioned else ''
                     script = 'app.js?v=' + version if fixture.versioned else 'app.js'
                     body = '<!doctype html><title>working shell</title><body><script>' + stamp + '</script><script src="' + script + '"></script>'
+                    if fixture.updater:
+                        body += """<style>button:not(.show){display:none}</style>
+                        <button id="updateBanner" onclick="applyUpdate()">Update</button>
+                        <script>
+                        function anyDialogOpen(){return false;}
+                        function flushDecks(){localStorage.setItem('pwa-flushed', 'yes');return true;}
+                        </script>""" + '<script>' + UPDATER + '</script>'
                     if fixture.bad_html:
                         status, body = 503, '<!doctype html><title>outage</title><div id="error">TEMPORARY_503</div>'
                 elif path == '/app.js':
                     body = 'window.pwaReady=true;document.body.insertAdjacentHTML("beforeend",\'<div id="app">WORKING_APP</div>\');'
+                    body += 'window.assetRelease=' + ('2' if fixture.new_worker else '1') + ';'
                     if fixture.bad_asset:
                         status, body = 503, 'asset temporarily unavailable'
                 elif path == '/lazy.js':
+                    if fixture.new_worker and fixture.pause_install:
+                        fixture.install_paused.set()
+                        fixture.resume_install.wait(10)
                     time.sleep(fixture.lazy_delay)
                     body = 'lazy asset available'
                 elif path == '/dynamic.js':
                     body = 'fresh dynamic asset'
                 else:
                     status, body = 404, 'not found'
+                if query == 'slow-navigation-headers':
+                    time.sleep(4)
                 self.send_response(status)
                 self.send_header('Content-Type', kind)
                 self.send_header('Cache-Control', 'no-store')
                 self.end_headers()
+                if query == 'slow-navigation-body':
+                    time.sleep(4)
                 try:
                     self.wfile.write(body.encode())
                 except (BrokenPipeError, ConnectionResetError):
@@ -80,13 +110,16 @@ class Fixture:
         self.url = f'http://127.0.0.1:{self.server.server_address[1]}/'
 
     def close(self):
+        self.resume_install.set()
         self.server.shutdown()
         self.server.server_close()
 
 
-def start(browser, fixture):
+def start(browser, fixture, *, control_time=False):
     context = browser.new_context()
     page = context.new_page()
+    if control_time:
+        page.clock.install()
     page.goto(fixture.url, wait_until='load')
     assert page.locator('#app').count() == 1
     page.evaluate("""async()=>{
@@ -192,6 +225,113 @@ def cold_boot_case(browser):
         fixture.close()
 
 
+def staged_page_case(browser):
+    fixture = Fixture(upgrade=True, versioned=True)
+    try:
+        context, page = start(browser, fixture)
+        page.evaluate('window.originalController=navigator.serviceWorker.controller')
+        asset_requests = fixture.requests['/app.js']
+        fixture.new_worker = fixture.stale_install_page = True
+        page.evaluate('async()=>{await(await navigator.serviceWorker.getRegistration()).update();}')
+        assert idle_registration(page)
+        retained = page.evaluate('navigator.serviceWorker.controller===window.originalController')
+        # Fetching the online HTML as a resource must not replace the retained app page.
+        fetched = page.evaluate("async()=> (await (await fetch('index.html')).text()).includes('fixture-2')")
+        page.goto(fixture.url + 'index.html', wait_until='load')
+        gated = page.evaluate('APP_VERSION') == 'fixture-1'
+        context.set_offline(True)
+        page.reload(wait_until='load')
+        offline = page.evaluate("APP_VERSION==='fixture-1'&&window.assetRelease===1")
+        assets_retained = fixture.requests['/app.js'] == asset_requests
+        context.close()
+        return {'checksExpectedInstallPage': retained, 'onlineDocumentIsNewer': fetched,
+                'navigationKeepsRetainedPage': gated, 'retainedAssetsNotRefetched': assets_retained,
+                'retainedPageWorksOffline': offline}
+    finally:
+        fixture.close()
+
+
+def update_button_case(browser, pending):
+    fixture = Fixture(upgrade=True, versioned=True, updater=True)
+    try:
+        context, page = start(browser, fixture)
+        fixture.pause_install = pending
+        fixture.new_worker = True
+        button = page.locator('#updateBanner')
+        if pending:
+            page.evaluate('checkForUpdate(true)')
+            button.wait_for()
+            assert fixture.install_paused.wait(5), 'The update must be installing before the tap'
+            button.click()
+            page.wait_for_function("document.getElementById('updateBanner').disabled")
+            assert page.evaluate('APP_VERSION') == 'fixture-1'
+            fixture.resume_install.set()
+        else:
+            # An active replacement should announce itself even if the old page never
+            # reads the new network HTML, then reload successfully with no network.
+            page.evaluate('async()=>{await(await navigator.serviceWorker.getRegistration()).update();}')
+            button.wait_for()
+            fixture.network_version = '1'
+            page.evaluate('checkForUpdate(true)')
+            page.wait_for_function('updateCheck===null')
+            assert button.evaluate("element=>element.classList.contains('show')")
+            context.set_offline(True)
+            button.click()
+        page.wait_for_function("typeof APP_VERSION!=='undefined'&&APP_VERSION==='fixture-2'")
+        updated = page.locator('#app').count() == 1
+        flushed = page.evaluate("localStorage.getItem('pwa-flushed')") == 'yes'
+        retained = page.evaluate("localStorage.getItem('pwa-user-sentinel')") == 'keep-me'
+        context.close()
+        return {'singleTapLoadsNewPage': updated, 'pendingEditsFlushed': flushed, 'userDataPreserved': retained}
+    finally:
+        fixture.close()
+
+
+def update_discovery_case(browser):
+    fixture = Fixture(versioned=True, updater=True)
+    try:
+        context, page = start(browser, fixture, control_time=True)
+        page.clock.fast_forward(1600)
+        page.wait_for_function('lastUpdateCheck>0&&updateCheck===null')
+        fixture.network_version = '10'
+        page.clock.fast_forward(60000)
+        page.wait_for_function("advertisedUpdate==='fixture-10'")
+        fixture.network_version = '2'
+        page.evaluate('checkForUpdate(true)')
+        page.wait_for_function('updateCheck===null')
+        kept_latest = page.evaluate("advertisedUpdate==='fixture-10'")
+        fixture.network_version = '1'
+        page.clock.fast_forward(60000)
+        page.wait_for_function("advertisedUpdate.length === 0")
+        fixture.network_version = '0'
+        page.evaluate('checkForUpdate(true)')
+        page.wait_for_function('updateCheck===null')
+        no_stale_banner = page.locator('#updateBanner.show').count() == 0
+        context.close()
+        return {'visiblePageDiscoversUpdates': True, 'keepsLatestAdvertisedVersion': kept_latest,
+                'currentReleaseClearsWithdrawnUpdate': True, 'ignoresOlderRelease': no_stale_banner}
+    finally:
+        fixture.close()
+
+
+def slow_navigation_case(browser):
+    fixture = Fixture(versioned=True)
+    try:
+        context, page = start(browser, fixture)
+        result = {}
+        for delay in ('headers', 'body'):
+            page.goto(fixture.url + '?slow-navigation-' + delay, wait_until='load', timeout=3000)
+            result[delay + 'Fallback'] = page.locator('#app').count() == 1 and page.evaluate('APP_VERSION') == 'fixture-1'
+        context.set_offline(True)
+        page.reload(wait_until='load', timeout=3000)
+        result['offlinePageStillStored'] = page.locator('#app').count() == 1
+        result['userDataPreserved'] = page.evaluate("localStorage.getItem('pwa-user-sentinel')") == 'keep-me'
+        context.close()
+        return result
+    finally:
+        fixture.close()
+
+
 def html_case(browser):
     fixture = Fixture()
     try:
@@ -269,10 +409,15 @@ def no_store_case(browser):
 
 
 def main():
+    assert re.search(r"const RELEASE='([^']+)'", SOURCE)[1] == re.search(r"const APP_VERSION='([^']+)'", INDEX)[1]
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path='/usr/bin/chromium', headless=True,
                                               args=['--no-sandbox', '--disable-dev-shm-usage'])
         results = {'failedUpgrade': upgrade_case(browser), 'versionedUpgrade': versioned_upgrade_case(browser),
+                   'stagedPage': staged_page_case(browser), 'clickBeforeActivation': update_button_case(browser, True),
+                   'clickAfterActivationOffline': update_button_case(browser, False),
+                   'updateDiscovery': update_discovery_case(browser),
+                   'slowNavigation': slow_navigation_case(browser),
                    'coldVersionedBoot': cold_boot_case(browser), 'temporary503': html_case(browser),
                    'cacheRecovery': recovery_case(browser), 'cacheScope': scope_case(browser),
                    'requestPolicy': no_store_case(browser)}

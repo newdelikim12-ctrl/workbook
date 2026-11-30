@@ -229,12 +229,23 @@
       stores.groups.put(updated); return updated;
     });
   }
-  async function deleteGroup(groupId){
+  function deletionConflict(){
+    const conflict=error('다른 창에서 목록이나 자료가 변경되었어요. 확인창을 닫고 변경된 내용을 확인한 뒤 다시 삭제해 주세요.');
+    conflict.name='CaptureDeleteConflict';
+    return conflict;
+  }
+  function sameCaptureRecord(record,expected){
+    return JSON.stringify(record)===JSON.stringify(expected);
+  }
+  async function deleteGroup(groupId,{expected}={}){
     return transaction(STORE_NAMES,'readwrite',async stores=>{
       const groups=await request(stores.groups.getAll());
-      if(!groups.some(group=>group.id===groupId)) return false;
+      const group=groups.find(group=>group.id===groupId);
+      if(expected!==undefined&&(!group||!expected||!sameCaptureRecord(group,expected.group)||!Array.isArray(expected.items))) throw deletionConflict();
+      if(!group) return false;
       if(groups.length<=1) throw error('마지막 분류는 삭제할 수 없어요. 새 분류를 만든 뒤 옮겨 주세요.');
       const items=await groupItems(stores,groupId);
+      if(expected!==undefined&&(items.length!==expected.items.length||items.some((item,index)=>!sameCaptureRecord(item,expected.items[index])))) throw deletionConflict();
       items.forEach(item=>{
         stores.items.delete(item.id);
         if(item.fileId) stores.files.delete(item.fileId);
@@ -365,9 +376,10 @@
       return updated;
     });
   }
-  async function removeItem(itemId){
+  async function removeItem(itemId,{expected}={}){
     return transaction(STORE_NAMES,'readwrite',async stores=>{
       const item=await request(stores.items.get(itemId));
+      if(expected!==undefined&&(!item||!sameCaptureRecord(item,expected))) throw deletionConflict();
       if(!item) return false;
       const group=await requireGroup(stores,item.groupId),items=await groupItems(stores,item.groupId),now=Date.now();
       stores.items.delete(item.id);if(item.fileId) stores.files.delete(item.fileId);

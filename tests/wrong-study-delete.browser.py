@@ -90,12 +90,81 @@ def run(browser,base,width):
       'onlySelectedWrongNotebook':True,'originalNotesAndExamplesPreserved':True,'reload':True,'errors':errors}
 
 
+def keyboard_and_swipes(browser,base):
+    with browser.new_context(viewport={'width':390,'height':844},has_touch=True,service_workers='block') as context:
+        page=context.new_page();errors=[]
+        page.on('pageerror',lambda error:errors.append(str(error)))
+        page.on('dialog',lambda dialog:dialog.dismiss())
+        page.add_init_script("""if (!localStorage.getItem('decks')) {
+          const word=(eng)=>({eng,kor:'뜻',wrongResult:null});
+          localStorage.setItem('soundOn','0');
+          localStorage.setItem('activeDeckId','ordinary');
+          localStorage.setItem('decks',JSON.stringify([
+            {id:'ordinary',name:'일반',words:[word('constructor')]},
+            {id:'review',kind:'wrong',name:'오답',words:['alpha','beta','gamma','delta','epsilon','zeta'].map(word)},
+            {id:'another',kind:'wrong',name:'다른 오답',words:[word('other')]}
+          ]));
+        }""")
+        page.goto(base,wait_until='domcontentloaded')
+        page.evaluate("randomMode('all');randomMode('wrong')")
+        assert page.evaluate("lastMode==='all'&&localStorage.getItem('lastMode')==='all'&&currentIndex===0")
+        direction=page.locator('#cardDirBtn')
+        direction.focus();page.keyboard.press('Enter')
+        assert page.evaluate("cardDir==='k2e'&&currentIndex===0&&!document.getElementById('card').classList.contains('revealed')")
+        page.keyboard.press('Space')
+        assert page.evaluate("cardDir==='e2k'&&currentIndex===0")
+        page.evaluate('document.activeElement.blur()');page.keyboard.press('Enter')
+        assert page.locator('#card').evaluate("el=>el.classList.contains('revealed')")
+
+        page.evaluate("getExamples=async ()=>[{en:'First example.'},{en:'Second example.'}];openWordEditor()")
+        example=page.locator('#wordEditExRows textarea')
+        fill=page.locator('#wordEditExRows button[title="예문 자동으로 가져오기"]')
+        fill.click();assert example.input_value()=='First example.'
+        fill.click();assert example.input_value()=='Second example.'
+        page.evaluate('closeWordEditor(false);cardCompleteOrDelete();del(0)')
+        assert page.evaluate("words[0].mastered&&words[0].wrongResult===null")
+        page.locator('#confirmBack.show .cf-cancel').focus();page.keyboard.press('Enter')
+        assert_no_confirmation(page)
+        assert page.evaluate('words.length')==1
+
+        page.evaluate("""()=>{
+          window.testSwipe=(selector)=>{
+            const element=document.querySelector(selector);
+            for (const [type,x] of [['touchstart',225],['touchmove',65],['touchend',65]]) {
+              const coordinates=[{clientX:x,clientY:120}];
+              const event=new Event(type,{bubbles:true,cancelable:true});
+              Object.defineProperties(event,{touches:{value:coordinates},changedTouches:{value:coordinates}});
+              element.dispatchEvent(event);
+            }
+          };
+          switchDeck('review','study');lsOpenInStudy(0);document.activeElement.blur();
+        }""")
+        page.keyboard.press('ArrowRight')
+        assert page.locator('#front').inner_text()=='beta'
+        page.evaluate("testSwipe('#card')")
+        assert page.locator('#front').inner_text()=='gamma'
+        assert page.evaluate('getWrongArchiveEntries().map(e=>e.word.eng).sort()')==['alpha','beta']
+
+        page.evaluate("""showTab('list');testSwipe('.ls-row[data-i="0"]');testSwipe('.ls-row[data-i="1"]')""")
+        page.wait_for_function('words.length===2')
+        assert page.evaluate('words.map(w=>w.eng)')==['epsilon','zeta']
+        assert page.evaluate('getWrongArchiveEntries().map(e=>e.word.eng).sort()')==['alpha','beta','delta','gamma']
+        page.evaluate("""testSwipe('.ls-row[data-i="0"]');switchDeck('another','list')""")
+        page.wait_for_timeout(200)
+        assert page.evaluate("words.map(w=>w.eng).join()==='other'&&decks.find(d=>d.id==='review').words.length===2")
+        assert not errors,errors
+    return {'focusedControls':True,'cancelWithEnter':True,'emptyWrongMode':True,'exampleCycle':True,
+            'completionShortcutsArchive':True,'swipeTargetsSurviveReordering':True,'swipeIgnoresDeckSwitch':True}
+
+
 def main():
     server=ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=str(ROOT)));Thread(target=server.serve_forever,daemon=True).start()
     try:
         with sync_playwright() as p:
             browser=p.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox','--disable-dev-shm-usage'])
-            result=[run(browser,f'http://127.0.0.1:{server.server_address[1]}/',width) for width in [320,390,1280]];browser.close()
+            base=f'http://127.0.0.1:{server.server_address[1]}/'
+            result=[run(browser,base,width) for width in [320,390,1280]]
+            result.append(keyboard_and_swipes(browser,base));browser.close()
         print(json.dumps(result,ensure_ascii=False))
     finally:server.shutdown();server.server_close()
 

@@ -16,7 +16,7 @@ function networkSetup(fetch){
     setTimeout(callback){const id=++nextId;timers.set(id,callback);return id;},
     clearTimeout(id){timers.delete(id);}
   });
-  vm.runInContext(sourceBetween('async function tryFetch(','// 직접 먼저 경쟁'),context);
+  vm.runInContext(sourceBetween('async function tryFetch(','async function fetchFirstOk('),context);
   return {timers,request:(url,validate,timeout=10)=>context.tryFetch(url,validate,timeout)};
 }
 
@@ -101,11 +101,59 @@ test('HTTP, body, validation and network failures all release the sheet timeout'
 });
 
 const sheetUrl=(id,gid='0')=>'https://docs.google.com/spreadsheets/d/'+id+'/edit#gid='+gid;
+function fallbackSetup({checked=false}={}){
+  const input={value:sheetUrl('BOOK_A')},option={checked},requests=[];
+  const context=vm.createContext({AbortController,setTimeout,clearTimeout,
+    document:{getElementById:id=>id==='sheetUrl'?input:option},
+    fetch(url){return new Promise((resolve,reject)=>requests.push({url:new URL(url),resolve,reject}));}
+  });
+  vm.runInContext(sourceBetween('function bustUrl(','// 시트 안에 들어있는 탭'),context);
+  const endpoints=['https://docs.google.com/spreadsheets/d/BOOK_A/gviz/tq?sheet=Animals',
+    'https://docs.google.com/spreadsheets/d/BOOK_A/export?format=csv'];
+  return {input,option,requests,
+    request:isCurrent=>context.fetchFirstOk(endpoints,text=>{assert.match(text,/,/);},isCurrent||(()=>true))};
+}
+const validCsv={ok:true,text:async()=>'Animals,동물'};
+
+test('a successful direct sheet request avoids proxies even while another endpoint is pending',async()=>{
+  const s=fallbackSetup({checked:true}),pending=s.request();
+  s.requests[0].reject(Error('direct 1 unavailable'));
+  await tick();
+  assert.deepEqual(s.requests.map(({url})=>url.hostname),['docs.google.com','docs.google.com']);
+  s.requests[1].resolve(validCsv);
+  assert.equal(await pending,'Animals,동물');
+  assert.equal(s.requests.length,2);
+});
+
+test('sheet failures with no consent, revoked consent, a changed link, or a stale request never use proxies',async()=>{
+  for(const reason of ['default','late consent','revoked','link changed','stale']){
+    const s=fallbackSetup({checked:!['default','late consent'].includes(reason)});
+    const pending=s.request(()=>reason!=='stale');
+    const rejected=assert.rejects(pending,{name:'AggregateError'});
+    if(reason==='late consent') s.option.checked=true;
+    if(reason==='revoked') s.option.checked=false;
+    if(reason==='link changed') s.input.value=sheetUrl('BOOK_B');
+    for(const request of s.requests) request.reject(Error('direct unavailable'));
+    await rejected;
+    assert.equal(s.requests.length,2,reason);
+  }
+});
+
+test('consenting to sheet fallback sends the original Google URLs only after all direct attempts fail',async()=>{
+  const s=fallbackSetup({checked:true}),pending=s.request();
+  for(const request of s.requests) request.reject(Error('direct unavailable'));
+  await tick();
+  const fallback=s.requests.slice(2);
+  assert.deepEqual(fallback.map(({url})=>url.hostname),['corsproxy.io','api.allorigins.win','corsproxy.io','api.allorigins.win']);
+  assert.deepEqual(fallback.map(({url})=>url.searchParams.get('url')),s.requests.slice(0,2).flatMap(({url})=>[url.href,url.href]));
+  for(const request of fallback) request.resolve(validCsv);
+  assert.equal(await pending,'Animals,동물');
+});
+
 function tabsSetup(){
   const url={value:sheetUrl('BOOK_A')},box={innerHTML:''},pending=[],renders=[],imports=[],messages=[],alerts=[];
   const context=vm.createContext({document:{getElementById:id=>id==='sheetUrl'?url:box},
     alert:message=>alerts.push(message),showToast:message=>messages.push(message),
-    withProxies:urls=>urls,
     fetchFirstOk:()=>new Promise((resolve,reject)=>pending.push({resolve,reject})),
     parseSheetTabs:text=>JSON.parse(text),captureRender:tabs=>renders.push(plain(tabs)),
     importGoogleSheet:options=>{imports.push(plain(options));return {saved:true};}

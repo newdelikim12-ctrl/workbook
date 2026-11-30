@@ -237,6 +237,7 @@ function installEditHelpers(s){
   s.context.render=()=>{};
   vm.runInContext(app.slice(app.indexOf('function saveOnly('),app.indexOf('function duplicate(')),s.context);
   vm.runInContext(app.slice(app.indexOf('function exList('),app.indexOf('function showExample(')),s.context);
+  vm.runInContext(app.slice(app.indexOf('function noteList('),app.indexOf('function addNoteRow(')),s.context);
 }
 test('failed word edits restore all fields including multiple examples and missing properties',()=>{
   const s=setup();installEditHelpers(s);
@@ -888,13 +889,13 @@ test('legacy text notes remain visible in the editor and survive saving and relo
 
 function registrationSetup(initial={}){
   const s=setup(initial),rows=[],toasts=[],sounds=[];
-  let renders=0,searchRenders=0;
+  let renders=0;
   installEditHelpers(s);
   const elements={eng:{value:''},kor:{value:''},exampleInput:{value:''},
     sheetUrl:{value:'https://docs.google.com/spreadsheets/d/saved-sheet/edit#gid=0'},
     bulkRows:{get innerHTML(){return '';},set innerHTML(value){rows.length=0;}}};
   Object.assign(s.context,{showToast:message=>toasts.push(message),playSound:name=>sounds.push(name),
-    render:()=>renders++,renderGlobalSearch:()=>searchRenders++,
+    render:()=>renders++,
     addBulkRow(eng='',kor='',example=''){
       const inputs={'.bulkEng':{value:eng},'.bulkKor':{value:kor},'.bulkEx':{value:example}};
       rows.push({inputs,querySelector:selector=>inputs[selector]});
@@ -903,8 +904,7 @@ function registrationSetup(initial={}){
   s.context.document.querySelectorAll=()=>rows;
   vm.runInContext(app.slice(app.indexOf('function duplicate('),app.indexOf('function addBulkRow(')),s.context);
   vm.runInContext(app.slice(app.indexOf('function bulkAdd('),app.indexOf('// ===== 중복 단어 기록')),s.context);
-  vm.runInContext(app.slice(app.indexOf('function dictAddWord('),app.indexOf('// 통일된 단어 행 카드')),s.context);
-  return {...s,rows,toasts,sounds,elements,get renders(){return renders;},get searchRenders(){return searchRenders;}};
+  return {...s,rows,toasts,sounds,elements,get renders(){return renders;}};
 }
 function failRegistrationStorage(s,failure){
   if(failure==='quota'){
@@ -932,28 +932,16 @@ test('failed bulk registration preserves every input and never claims that unsav
     assert.equal(s.toasts.some(message=>message.includes('추가했어요')),false);
   }
 });
-test('failed dictionary registration leaves the lookup available and does not report success',()=>{
-  for(const failure of ['quota','conflict']){
-    const s=registrationSetup();s.context._dictLast={eng:'cat',kor:'고양이'};
-    const lookup=s.context._dictLast,disk=failRegistrationStorage(s,failure);
-    assert.equal(s.run('dictAddWord()'),false);
-    assert.equal(s.run('words.length'),0);assert.equal(s.context._dictLast,lookup);
-    assert.equal(s.data.get('decks'),disk);assert.equal(s.renders,0);assert.equal(s.searchRenders,0);
-    assert.deepEqual(s.sounds,[]);assert.equal(s.toasts.some(message=>message.includes('추가했어요')),false);
-    assert.ok(s.toasts.some(message=>message.includes('저장하지 못했습니다')));
-  }
-});
-test('bulk and dictionary registration persist immediately and can be retried after a quota error',()=>{
+test('bulk registration persists immediately and can be retried after a quota error',()=>{
   const s=registrationSetup();s.context.addBulkRow('cat','고양이','Saved example.');
   const write=s.context.localStorage.setItem;s.context.localStorage.setItem=()=>{throw Error('quota');};
   assert.equal(s.run('bulkAdd()'),false);
   s.context.localStorage.setItem=write;s.run('bulkAdd()');
   assert.equal(s.rows.length,3);assert.ok(s.rows.every(row=>Object.values(row.inputs).every(input=>input.value==='')));
-  s.context._dictLast={eng:'dog',kor:'개'};s.run('dictAddWord()');
-  assert.deepEqual(JSON.parse(s.data.get('decks'))[0].words.map(word=>word.eng),['cat','dog']);
+  assert.deepEqual(JSON.parse(s.data.get('decks'))[0].words.map(word=>word.eng),['cat']);
   const again=setup(Object.fromEntries(s.data));
-  assert.equal(again.run('words[0].example'),'Saved example.');assert.equal(again.run('words[1].kor'),'개');
-  assert.deepEqual(s.sounds,['add','add']);assert.equal(s.searchRenders,1);
+  assert.equal(again.run('words[0].example'),'Saved example.');assert.equal(again.run('words[0].kor'),'고양이');
+  assert.deepEqual(s.sounds,['add']);
 });
 test('failed CSV imports restore exact existing fields and references, including absent source and examples',()=>{
   for(const failure of ['quota','conflict']){
@@ -1015,20 +1003,21 @@ function sheetImportSetup(){
     {id:'b',name:'B',words:[{eng:'dog',kor:'개'}],stats:{},dupes:[]}
   ]),activeDeckId:'a'}),requests=[],dialogs={word:false,note:false,confirm:false,move:false};
   Object.assign(s.context,{lsEditIndex:-1,wordEditorOpen:()=>dialogs.word,noteEditorOpen:()=>dialogs.note,
-    confirmOpen:()=>dialogs.confirm,moveWordsOpen:()=>dialogs.move,withProxies:urls=>({direct:urls,proxied:[]}),
+    confirmOpen:()=>dialogs.confirm,moveWordsOpen:()=>dialogs.move,
     fetchFirstOk(urls,validate){
       return new Promise((resolve,reject)=>requests.push({urls,resolve(text){try{validate(text);resolve(text);}catch(error){reject(error);}},reject}));
     }});
   vm.runInContext(app.slice(app.indexOf('function saveDupes('),app.indexOf('function removeDupe(')),s.context);
   vm.runInContext(app.slice(app.indexOf('let _sheetImportSeq='),app.indexOf('let currentIndex=')),s.context);
-  return {...s,requests,dialogs,get renders(){return s.renders;},get searchRenders(){return s.searchRenders;}};
+  return {...s,requests,dialogs,get renders(){return s.renders;}};
 }
-test('pending sheet imports cannot modify another deck or a replaced array in the same deck',async()=>{
-  for(const replacement of ['deck','array']){
+test('pending sheet imports cannot modify another deck, a replaced array, or a changed source link',async()=>{
+  for(const replacement of ['deck','array','source']){
     const s=sheetImportSetup(),pending=s.run('importGoogleSheet({sheet:"Sheet"})');
     assert.ok(pending&&typeof pending.then==='function');
     if(replacement==='deck')s.run('activeDeckId="b";words=decks[1].words;stats=decks[1].stats;dupes=decks[1].dupes');
-    else s.run('words=words.slice();decks[0].words=words');
+    if(replacement==='array')s.run('words=words.slice();decks[0].words=words');
+    if(replacement==='source')s.elements.sheetUrl.value='https://docs.google.com/spreadsheets/d/other-sheet/edit#gid=0';
     const memory=s.run('JSON.stringify(decks)'),disk=s.data.get('decks');
     s.requests[0].resolve('cat,새 뜻,Remote example.\nbird,새,Bird example.');
     const result=await pending;
@@ -1100,7 +1089,7 @@ function wordEditorSetup(){
     showExample(){},fitCardExample(){}});
   vm.runInContext(app.slice(app.indexOf('function wordEditorOpen('),app.indexOf('function noteEditorOpen(')),s.context);
   s.run('openWordEditor(false)');s.sounds.length=0;
-  return {...s,examples,modal,get renders(){return s.renders;},get searchRenders(){return s.searchRenders;}};
+  return {...s,examples,modal,get renders(){return s.renders;}};
 }
 test('failed card example edits keep the modal and all typed examples available',()=>{
   for(const failure of ['quota','conflict']){
@@ -1267,14 +1256,27 @@ test('a move opened before a word is removed, a deck switches or the source arra
   ];
   for(const [label,change,expression] of cases){const s=moveSetup();s.run(change);assertMoveRejected(s,expression,label);}
 });
-test('case and whitespace duplicates in the target or the selection reject the whole move',()=>{
+test('normalized duplicates in the target or the selection reject the whole move',()=>{
   for(const duplicate of ['target','selection']){
     const s=moveSetup();
-    s.run(duplicate==='target'?'decks[1].words.push({eng:"  DOG ",kor:"이미 있는 단어"});saveDecks()':'words.push({eng:"  DOG ",kor:"중복 단어"});saveDecks()');
+    s.run(duplicate==='target'?'decks[1].words.push({eng:"  ＤＯＧ ",kor:"이미 있는 단어"});saveDecks()':'words.push({eng:"  ＤＯＧ ",kor:"중복 단어"});saveDecks()');
     assertMoveRejected(s,duplicate==='target'
       ?'moveWordsToDeck("week5","week7",[words[0],words[1]],moveSourceWords)'
       :'moveWordsToDeck("week5","week7",[words[1],words[3]],moveSourceWords)',duplicate);
   }
+});
+test('moving from the wrong notebook to an ordinary deck checks other ordinary decks',()=>{
+  const s=moveSetup();
+  s.run(String.raw`decks[0].kind='wrong';decks.push({id:'week8',name:'8주차',words:[{eng:'Take  Care',kor:'돌보다'}]});
+    words.push({eng:'ＴＡＫＥ\nCARE',kor:'돌봐 주다'});saveDecks()`);
+  assertMoveRejected(s,'moveWordsToDeck("week5","week7",[words[1],words[3]],moveSourceWords)');
+  assert.equal(s.run('moveWordsToDeck("week5","week7",[words[1]],moveSourceWords).ok'),true);
+});
+test('moving to a wrong notebook only screens the destination and selected words',()=>{
+  const s=moveSetup();
+  s.run(`decks[1].kind='wrong';decks.push({id:'week8',name:'8주차',words:[{eng:'ＤＯＧ',kor:'개'}]});saveDecks()`);
+  assert.equal(s.run('moveWordsToDeck("week5","week7",[words[1]],moveSourceWords).ok'),true);
+  assert.equal(s.run('decks[1].words.at(-1).eng'), 'dog');
 });
 test('quota errors and conflicting external saves roll back both deck arrays and protect disk data',()=>{
   for(const failure of ['quota','conflict']){
@@ -1334,29 +1336,24 @@ test('headword screening normalizes NFKC case and whitespace and reads the activ
   const entry=JSON.parse(s.run('JSON.stringify(findWordDuplicates("cat nap")[0],(key,value)=>key==="word"?undefined:value)'));
   assert.deepEqual(entry,{deckId:'a',deckName:'기본 단어장',index:0,number:1,eng:' Cat\nnap ',kor:'선택한 단어장의 최신 배열',key:'cat nap',isActive:true,isWrongDeck:false});
 });
-test('manual and dictionary registration block ordinary-deck English but allow words found only in wrong notes',()=>{
-  for(const source of ['manual','dictionary']){
-    const s=registrationSetup(globalRegistrationInitial()),disk=s.data.get('decks'),before=s.run('JSON.stringify(decks)'),writes=s.writes.length;
-    const register=(eng,kor)=>{
-      if(source==='manual'){
-        s.elements.eng.value=eng;s.elements.kor.value=kor;s.elements.exampleInput.value='Keep draft.';
-        return s.run('addWord()');
-      }
-      s.context._dictLast={eng,kor};return s.run('dictAddWord()');
-    };
-    register(' ＤＯＧ ','입력한 뜻');
-    assert.equal(s.run('words.length'),1);assert.equal(s.run('JSON.stringify(decks)'),before);
-    assert.equal(s.data.get('decks'),disk);assert.equal(s.writes.length,writes);
-    assert.ok([...s.alerts,...s.toasts].some(message=>message.includes('다른 단어장 1번')));
-    if(source==='manual'){assert.equal(s.elements.eng.value,' ＤＯＧ ');assert.equal(s.elements.exampleInput.value,'Keep draft.');}
-    assert.deepEqual(s.sounds,[]);assert.equal(s.renders,0);assert.equal(s.searchRenders,0);
-    const wrong=s.run('JSON.stringify(decks[2])');
-    register('LOOK\n  AFTER','새로 등록한 뜻');
-    assert.equal(s.run('words.length'),2);assert.equal(s.run('normalizeHeadword(words[1].eng)'),'look after');
-    assert.equal(s.run('words[1].kor'),'새로 등록한 뜻');assert.equal(s.run('JSON.stringify(decks[2])'),wrong);
-    const again=setup(Object.fromEntries(s.data));assert.equal(again.run('words.length'),2);
-    assert.equal(again.run('decks[2].words[1].kor'),'보살피다');
-  }
+test('manual registration blocks ordinary-deck English but allows words found only in wrong notes',()=>{
+  const s=registrationSetup(globalRegistrationInitial()),disk=s.data.get('decks'),before=s.run('JSON.stringify(decks)'),writes=s.writes.length;
+  const register=(eng,kor)=>{
+    s.elements.eng.value=eng;s.elements.kor.value=kor;s.elements.exampleInput.value='Keep draft.';
+    s.run('addWord()');
+  };
+  register(' ＤＯＧ ','입력한 뜻');
+  assert.equal(s.run('words.length'),1);assert.equal(s.run('JSON.stringify(decks)'),before);
+  assert.equal(s.data.get('decks'),disk);assert.equal(s.writes.length,writes);
+  assert.ok([...s.alerts,...s.toasts].some(message=>message.includes('다른 단어장 1번')));
+  assert.equal(s.elements.eng.value,' ＤＯＧ ');assert.equal(s.elements.exampleInput.value,'Keep draft.');
+  assert.deepEqual(s.sounds,[]);assert.equal(s.renders,0);
+  const wrong=s.run('JSON.stringify(decks[2])');
+  register('LOOK\n  AFTER','새로 등록한 뜻');
+  assert.equal(s.run('words.length'),2);assert.equal(s.run('normalizeHeadword(words[1].eng)'),'look after');
+  assert.equal(s.run('words[1].kor'),'새로 등록한 뜻');assert.equal(s.run('JSON.stringify(decks[2])'),wrong);
+  const again=setup(Object.fromEntries(s.data));assert.equal(again.run('words.length'),2);
+  assert.equal(again.run('decks[2].words[1].kor'),'보살피다');
 });
 test('bulk registration screens ordinary decks and same-batch entries while allowing wrong-note copies',()=>{
   const s=registrationSetup(globalRegistrationInitial()),foreign=s.run('JSON.stringify(decks.slice(1))');
@@ -1397,6 +1394,16 @@ test('CSV import skips ordinary-deck and same-batch English but allows wrong-not
   const again=setup(Object.fromEntries(s.data));assert.equal(again.run('words[1].kor'),'새');
   assert.equal(again.run('words[0].note[0].eng'),'kitten');
   assert.equal(again.run('decks[2].words[0].kor'),'독립 복사본');
+});
+test('CSV import keeps vocabulary matching its tab name and ignores one-cell titles and headers',()=>{
+  const s=registrationSetup();
+  s.context.importCsv='Animals,,\nEnglish,Meaning,Example\nAnimals,동물,Animals need water.\nDog,개';
+  const result=s.run('addFromCsvText(importCsv,"Animals")');
+  assert.equal(result.saved,true);
+  assert.equal(result.added,2);
+  const storedWords=JSON.parse(s.data.get('decks'))[0].words;
+  assert.deepEqual(storedWords.map(({eng,kor})=>[eng,kor]),[['Animals','동물'],['Dog','개']]);
+  assert.equal(storedWords[0].example,'Animals need water.');
 });
 test('word edits block ordinary-deck English collisions while unchanged normalized names remain editable',()=>{
   const s=registrationSetup(globalRegistrationInitial()),before=s.run('JSON.stringify(decks)'),disk=s.data.get('decks'),writes=s.writes.length;
@@ -1465,13 +1472,11 @@ test('wrong-notebook identification prefers its saved ID, supports renaming, and
   assert.equal(f.run('findWordDuplicates("look after").length'),0);
 });
 test('registration inside the wrong notebook accepts ordinary-deck words and prevents its own normalized duplicates',()=>{
-  for(const source of ['manual','dictionary','bulk','csv']){
+  for(const source of ['manual','bulk','csv']){
     const initial=globalRegistrationInitial();initial.activeDeckId='wrong';
     const s=registrationSetup(initial),ordinary=s.run('JSON.stringify(decks.slice(0,2))');
     if(source==='manual'){
       s.elements.eng.value='dog';s.elements.kor.value='오답노트에 따로 등록';s.run('addWord()');
-    }else if(source==='dictionary'){
-      s.context._dictLast={eng:'dog',kor:'오답노트에 따로 등록'};s.run('dictAddWord()');
     }else if(source==='bulk'){
       s.context.addBulkRow('dog','오답노트에 따로 등록','원래 예문');
       s.context.addBulkRow('ＤＯＧ','반복 입력은 제외','보존할 초안');s.run('bulkAdd()');
@@ -2063,6 +2068,20 @@ test('weekly word edits follow the original into the wrong notebook and preserve
   assert.deepEqual(JSON.parse(s.run('JSON.stringify(review.words[0].note)')),copy.note);
   s.run('markWrong(0)');assert.equal(s.run('review.words.length'),1);
 });
+test('original example and note edits merge without deleting locally added review content',()=>{
+  const s=learningMutationSetup();installEditHelpers(s);
+  s.run(`markWrong(0);var originalDeck=decks[0],review=decks.find(d=>d.kind==='wrong');
+    function selectTestDeck(deck){activeDeckId=deck.id;words=deck.words;stats=deck.stats;dupes=deck.dupes;}
+    selectTestDeck(review);`);
+  assert.equal(s.run(`persistWordEdit(words[0],'cat','고양이',['Keep.','Review example.','Shared example.'])`),true);
+  assert.equal(s.run(`persistNoteEdit(words[0],[{eng:'kitten',kor:'메모'},{eng:'',kor:'오답노트 메모'},{eng:'feline',kor:'공유 메모'}])`),true);
+  s.run('selectTestDeck(originalDeck)');
+  assert.equal(s.run(`persistWordEdit(words[0],'cat','고양이',['Shared example.','New example.'])`),true);
+  assert.equal(s.run(`persistNoteEdit(words[0],[{eng:'feline',kor:'공유 메모'},{eng:'',kor:'새 원본 메모'}])`),true);
+  const stored=JSON.parse(s.data.get('decks')).find(deck=>deck.kind==='wrong').words[0];
+  assert.deepEqual(stored.example,['Review example.','Shared example.','New example.']);
+  assert.deepEqual(stored.note,[{eng:'',kor:'오답노트 메모'},{eng:'feline',kor:'공유 메모'},{eng:'',kor:'새 원본 메모'}]);
+});
 test('existing wrong copies follow their weekly word edits and survive deletion of the source',()=>{
   const s=learningMutationSetup();installEditHelpers(s);
   s.run(`decks.push({id:'review',name:'오답노트',kind:'wrong',stats:{},dupes:[],words:[
@@ -2071,7 +2090,7 @@ test('existing wrong copies follow their weekly word edits and survive deletion 
   assert.equal(s.run('persistWordEdit(words[0],"kitty","새끼 고양이",["New example."])'),true);
   const saved=JSON.parse(s.data.get('decks')),review=saved.find(d=>d.id==='review');
   assert.equal(review.words[0].eng,'kitty');assert.equal(review.words[0].kor,'새끼 고양이');
-  assert.deepEqual([].concat(review.words[0].example),['New example.']);assert.equal(review.words[0].lastResult,'correct');
+  assert.deepEqual(review.words[0].example,['Old.','New example.']);assert.equal(review.words[0].lastResult,'correct');
   assert.equal(review.words[1].kor,'별도 복습 단어');
   assert.deepEqual(review.wrongArchive[0].word,{eng:'cat',kor:'고양이',example:['Archived.']});
   s.run('del(0)');assert.equal(s.confirm(),true);

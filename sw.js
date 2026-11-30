@@ -1,19 +1,24 @@
 // 단어 연습장 서비스워커
-const CACHE='wordbook-v54';
-const SHELL=["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png", "./captures-store.js?v=2026-11-17.106", "./captures-media.js?v=2026-11-29.112", "./captures.js?v=2026-11-29.112", "./captures.css?v=2026-11-29.112", "./captures-image.js?v=2026-11-17.106", "./captures-editor.js?v=2026-11-29.112", "./captures-editor.css?v=2026-11-29.112", "./vendor/pdfjs/font-assets-01.json", "./vendor/pdfjs/font-assets-02.json", "./vendor/pdfjs/font-assets-03.json", "./vendor/pdfjs/font-assets-04.json", "./vendor/pdfjs/font-assets-05.json", "./vendor/pdfjs/font-assets-06.json", "./vendor/pdfjs/font-assets-07.json", "./vendor/pdfjs/font-assets.json", "./vendor/pdfjs/jbig2_nowasm_fallback.js", "./vendor/pdfjs/openjpeg_nowasm_fallback.js", "./vendor/pdfjs/pdf.min.mjs", "./vendor/pdfjs/pdf.worker.min.mjs", "./word-audit.js?v=2026-11-29.114", "./word-audit.css?v=2026-11-29.114", "./word-spelling.js?v=2026-11-29.114", "./vendor/word-check/nspell.mjs", "./vendor/word-check/en-US.aff", "./vendor/word-check/en-US.dic", "./vendor/word-check/en-GB.aff", "./vendor/word-check/en-GB.dic", "./vendor/word-check/en-extra.txt", "./wrong-archive.js?v=2026-11-29.111", "./wrong-archive.css?v=2026-11-15.102"];
+const CACHE='wordbook-v55';
+const RELEASE='2026-11-30.115';
+const SHELL=["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png", "./captures-store.js?v=2026-11-30.115", "./captures-media.js?v=2026-11-29.112", "./captures.js?v=2026-11-30.115", "./captures.css?v=2026-11-29.112", "./captures-image.js?v=2026-11-17.106", "./captures-editor.js?v=2026-11-29.112", "./captures-editor.css?v=2026-11-29.112", "./vendor/pdfjs/font-assets-01.json", "./vendor/pdfjs/font-assets-02.json", "./vendor/pdfjs/font-assets-03.json", "./vendor/pdfjs/font-assets-04.json", "./vendor/pdfjs/font-assets-05.json", "./vendor/pdfjs/font-assets-06.json", "./vendor/pdfjs/font-assets-07.json", "./vendor/pdfjs/font-assets.json", "./vendor/pdfjs/jbig2_nowasm_fallback.js", "./vendor/pdfjs/openjpeg_nowasm_fallback.js", "./vendor/pdfjs/pdf.min.mjs", "./vendor/pdfjs/pdf.worker.min.mjs", "./word-audit.js?v=2026-11-29.114", "./word-audit.css?v=2026-11-29.114", "./word-spelling.js?v=2026-11-29.114", "./vendor/word-check/nspell.mjs", "./vendor/word-check/en-US.aff", "./vendor/word-check/en-US.dic", "./vendor/word-check/en-GB.aff", "./vendor/word-check/en-GB.dic", "./vendor/word-check/en-extra.txt", "./wrong-archive.js?v=2026-11-29.111", "./wrong-archive.css?v=2026-11-15.102"];
 
 const ROOT_URL=new URL('./',self.registration.scope).href;
 const ENTRY_URL=new URL('./index.html',self.registration.scope).href;
 const SHELL_URLS=SHELL.map(path=>new URL(path,self.registration.scope).href);
+const SHELL_ASSETS=SHELL_URLS.filter(url=>url!==ROOT_URL&&url!==ENTRY_URL);
 let shellRepair=null;
 const html=response=>response&&response.status===200&&/\btext\/html\b/i.test(response.headers.get('content-type')||'');
 async function currentCache(){try{return await caches.open(CACHE);}catch(_error){return null;}}
 async function match(cache,request){try{return cache?await cache.match(request):null;}catch(_error){return null;}}
-async function storedPage(cache,request){
-  for(const key of [request,ENTRY_URL,ROOT_URL]){const response=await match(cache,key);if(html(response))return response;}
+async function storedPage(cache){
+  for(const key of [ENTRY_URL,ROOT_URL]){const response=await match(cache,key);if(html(response))return response;}
   return null;
 }
 function releaseOf(text){return /\bAPP_VERSION\s*=\s*['"]([^'"]+)['"]/.exec(text)?.[1]||'';}
+function cachePage(cache,response){
+  return Promise.all([cache.put(ENTRY_URL,response.clone()),cache.put(ROOT_URL,response.clone())]);
+}
 async function stagePageDependencies(cache,text){
   if(!cache)return false;
   const urls=new Set();
@@ -39,16 +44,25 @@ function repairShell(){
     const cache=await currentCache();if(!cache)return;
     const present=new Set((await cache.keys()).map(request=>request.url));
     // Navigation commits HTML only after its boot dependencies are available.
-    const missing=SHELL_URLS.filter(url=>url!==ROOT_URL&&url!==ENTRY_URL&&!present.has(url));
+    const missing=SHELL_ASSETS.filter(url=>!present.has(url));
     if(missing.length)await cache.addAll(missing.map(url=>new Request(url,{cache:'reload'})));
   })().finally(()=>{shellRepair=null;});
   return shellRepair;
 }
 self.addEventListener('install',event=>{
   // A partial update must leave the previous worker and its offline files usable.
-  event.waitUntil(caches.open(CACHE)
-    .then(cache=>cache.addAll(SHELL_URLS.map(url=>new Request(url,{cache:'reload'}))))
-    .then(()=>self.skipWaiting()));
+  event.waitUntil((async()=>{
+    const cache=await caches.open(CACHE);
+    const entry=new URL(ENTRY_URL);
+    entry.searchParams.set('_release',RELEASE);
+    const page=await fetch(entry,{cache:'reload'});
+    if(!html(page)||(RELEASE&&releaseOf(await page.clone().text())!==RELEASE)){
+      throw new Error('The application page for this release is not available yet.');
+    }
+    await cache.addAll(SHELL_ASSETS.map(url=>new Request(url,{cache:'reload'})));
+    await cachePage(cache,page);
+    await self.skipWaiting();
+  })());
 });
 self.addEventListener('activate',event=>{
   event.waitUntil(
@@ -56,18 +70,36 @@ self.addEventListener('activate',event=>{
       .then(()=>self.clients.claim())
   );
 });
+self.addEventListener('message',event=>{
+  const port=event.ports[0];
+  if(event.data!=='get-app-version'||!port)return;
+  event.waitUntil((async()=>{
+    try{
+      const page=await storedPage(await currentCache());
+      port.postMessage(page?releaseOf(await page.text()):'');
+    }catch(_error){port.postMessage('');}
+  })());
+});
 self.addEventListener('fetch',event=>{
   const request=event.request;
   if(request.method!=='GET'||request.cache==='no-store')return;
   const url=new URL(request.url);
   if(url.hostname==='api.dictionaryapi.dev')return;
+  const shellAsset=SHELL_ASSETS.includes(url.href)||(url.href.startsWith(ROOT_URL)&&url.searchParams.has('v'));
+  url.search='';
+  const appPage=url.href===ROOT_URL||url.href===ENTRY_URL;
   if(request.mode==='navigate'||request.destination==='document'){
+    if(!appPage)return;
     const response=(async()=>{
-      const cache=await currentCache();
+      const cache=await currentCache(),saved=await storedPage(cache);
+      // A slow connection should not keep an already cached app from opening.
+      const controller=saved?new AbortController():null;
+      const timeout=controller?setTimeout(()=>controller.abort(),1500):null;
       try{
-        const online=await fetch(request);
+        const online=await fetch(request,controller?{signal:controller.signal}:undefined);
         if(html(online)){
-          const text=await online.clone().text(),saved=await storedPage(cache,request);
+          const text=await online.clone().text();
+          clearTimeout(timeout);
           // A newer page may refer to scripts whose update is still installing.
           // Keep this worker's complete release until the new worker is ready.
           const incoming=releaseOf(text),retained=saved?releaseOf(await saved.clone().text()):'';
@@ -75,12 +107,13 @@ self.addEventListener('fetch',event=>{
           // After complete cache eviction, stage the page's actual versioned boot
           // assets before committing HTML; old SHELL URLs alone are insufficient.
           if(cache&&(saved||await stagePageDependencies(cache,text))){
-            try{await Promise.all([cache.put(ENTRY_URL,online.clone()),cache.put(ROOT_URL,online.clone())]);}catch(_error){}
+            try{await cachePage(cache,online);}catch(_error){}
           }
           return online;
         }
-        return await storedPage(cache,request)||online;
-      }catch(error){const saved=await storedPage(cache,request);if(saved)return saved;throw error;}
+        return saved||online;
+      }catch(error){if(saved)return saved;throw error;}
+      finally{clearTimeout(timeout);}
     })();
     event.respondWith(response);
     // CacheStorage can be evicted independently of the installed worker. Rebuild
@@ -88,8 +121,11 @@ self.addEventListener('fetch',event=>{
     event.waitUntil(response.then(page=>html(page)?repairShell():undefined).catch(()=>{}));
     return;
   }
+  if(appPage)return;
   const prepared=(async()=>{
     const cache=await currentCache(),saved=await match(cache,request);
+    // A newer deployment can return new bytes even for an old query version.
+    if(saved&&shellAsset)return {saved,network:saved};
     const network=fetch(request).then(async response=>{
       if(cache&&response.status===200){try{await cache.put(request,response.clone());}catch(_error){}}
       return response;

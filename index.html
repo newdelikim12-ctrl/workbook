@@ -45,12 +45,12 @@ for(const type of ['gesturestart','gesturechange']){
 <script defer src="word-audit.js?v=2026-11-29.114"></script>
 <link rel="stylesheet" href="wrong-archive.css?v=2026-11-15.102">
 <script defer src="wrong-archive.js?v=2026-11-29.111"></script>
-<script defer src="captures-store.js?v=2026-11-17.106"></script>
+<script defer src="captures-store.js?v=2026-11-30.115"></script>
 <script defer src="captures-media.js?v=2026-11-29.112"></script>
 <link rel="stylesheet" href="captures-editor.css?v=2026-11-29.112">
 <script defer src="captures-image.js?v=2026-11-17.106"></script>
 <script defer src="captures-editor.js?v=2026-11-29.112"></script>
-<script defer src="captures.js?v=2026-11-29.112"></script>
+<script defer src="captures.js?v=2026-11-30.115"></script>
 <title>오늘 하루도 화이팅!</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
@@ -569,9 +569,6 @@ textarea.note-in{height:auto;min-height:56px;line-height:1.45;resize:none}
 .rs-menu button:hover{filter:none;background:var(--input-border)}
 .rs-menu button.on:hover{background:linear-gradient(135deg,var(--on-1),var(--on-2))}
 .gs-none{color:var(--muted);font-size:var(--fs-md);padding:10px;text-align:center}
-.dict-card{margin:6px;padding:12px 14px;border:1.5px solid var(--input-border);border-radius:12px;background:var(--container-bg)}
-.dict-word{font-size:var(--fs-xl);font-weight:700;min-width:0}
-.dict-translation{display:block;margin-top:6px;font-size:var(--fs-lg);font-weight:700;color:var(--accent);text-align:left}
 .gs-links{display:flex;gap:6px;padding:4px 6px 6px}
 .gs-links a{flex:1;text-align:center;font-size:var(--fs-sm);font-weight:700;color:var(--accent);text-decoration:none;padding:7px 4px;border:1.5px solid var(--input-border);border-radius:10px;background:var(--container-bg);white-space:nowrap}
 .gs-links a:active{background:var(--h3-bg)}
@@ -655,6 +652,8 @@ body.hide-mean .wl-kor.peek,#lsList.ls-hideMean .kor-mean.peek{white-space:pre-w
 .source-panel[open] .source-chevron{transform:rotate(45deg)}
 .source-body{padding:0 10px 10px}
 .source-body .row{margin:8px 0}
+.sheet-proxy-option{display:flex;align-items:flex-start;gap:6px;color:var(--muted);font-size:var(--fs-sm)}
+.sheet-proxy-option input{flex:none;margin:3px 0 0;accent-color:var(--accent)}
 .study-range{margin-top:12px;padding:12px;border:1px solid var(--input-border);border-radius:16px;background:var(--h3-bg)}
 #rangeWrap{margin-top:0!important}
 #rangeWrap input{background:var(--container-bg);border-width:1px;border-radius:9px}
@@ -747,14 +746,15 @@ body.capture-open #tabBar{position:fixed;left:50%;bottom:max(10px,env(safe-area-
 <div class="source-body">
 <div class="row">
 <div class="input-clear">
-<input type="text" id="sheetUrl" placeholder="구글 시트 공유 링크를 붙여넣으세요">
-<button class="clear-x" onclick="clearInputOff('sheetUrl')" aria-label="지우기">✕</button>
+<input type="text" id="sheetUrl" placeholder="구글 시트 공유 링크를 붙여넣으세요" oninput="resetSheetProxyConsent()">
+<button class="clear-x" onclick="clearInputOff('sheetUrl',resetSheetProxyConsent)" aria-label="지우기">✕</button>
 </div>
 </div>
 <div class="row" style="flex-wrap:nowrap">
 <button style="flex:1;min-width:0;padding:11px 6px;font-size:var(--fs-md);white-space:nowrap;letter-spacing:-.3px" onclick="loadSheetTabs()">📑 시트 목록 불러오기</button>
 <button class="danger" style="flex:1;min-width:0;padding:11px 6px;font-size:var(--fs-md);white-space:nowrap;letter-spacing:-.3px" onclick="clearAll()">🗑 전체 초기화</button>
 </div>
+<label class="sheet-proxy-option"><input type="checkbox" id="sheetProxyOptIn" autocomplete="off"> <span>직접 연결 실패 시 외부 프록시 사용. 시트 공유 링크와 탭 이름이 corsproxy.io와 allorigins.win으로 전송됩니다.</span></label>
 <div id="sheetTabs" style="margin-top:8px"></div>
 </div>
 </details>
@@ -1133,7 +1133,7 @@ body.capture-open #tabBar{position:fixed;left:50%;bottom:max(10px,env(safe-area-
 <button id="updateBanner" onclick="applyUpdate()">🔄 새 버전이 있어요! 탭하여 업데이트</button>
 
 <script>
-const APP_VERSION='2026-11-29.114'; // 배포할 때마다 올려주세요
+const APP_VERSION='2026-11-30.115'; // 배포할 때마다 올려주세요
 const _ICONS={book:'<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',list:'<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>',layers:'<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',shuffle:'<polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/>',xcircle:'<circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/>',eye:'<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',eyeoff:'<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>',check:'<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>',plus:'<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/>',repeat:'<polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>',save:'<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>',circle:'<circle cx="12" cy="12" r="10"/>',refresh:'<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>',vol:'<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/>',volx:'<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>',moon:'<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>',edit:'<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/>',branch:'<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>',msg:'<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>',sun:'<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>'};
 function icon(n){return '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+(_ICONS[n]||'')+'</svg>';}
 // Storage access can throw even on reads (private mode / browser policy).
@@ -1359,10 +1359,25 @@ function legacyWrongWordKey(word){
   return JSON.stringify([normalizeHeadword(word.eng),normalizeHeadword(word.kor)]);
 }
 
-function hasAddedWordContent(value,previous,normalize){
-  const entries=content=>[normalize(content)].flat().filter(Boolean).map(entry=>JSON.stringify(entry));
-  const old=new Set(entries(previous));
-  return entries(value).some(entry=>!old.has(entry));
+function wrongWordContentChanges(previous,current){
+  const oldKeys=new Set(previous.map(entry=>JSON.stringify(entry)));
+  const newKeys=new Set(current.map(entry=>JSON.stringify(entry)));
+  return {
+    added:current.filter(entry=>!oldKeys.has(JSON.stringify(entry))),
+    removed:new Set([...oldKeys].filter(key=>!newKeys.has(key)))
+  };
+}
+
+function mergeWrongWordContent(entries,{added,removed}){
+  const merged=entries.filter(entry=>!removed.has(JSON.stringify(entry)));
+  const seen=new Set(merged.map(entry=>JSON.stringify(entry)));
+  for(const entry of added){
+    const key=JSON.stringify(entry);
+    if(seen.has(key)) continue;
+    merged.push(entry);
+    seen.add(key);
+  }
+  return merged;
 }
 
 function syncWrongWordEdits(edits,rollback){
@@ -1397,17 +1412,18 @@ function syncWrongWordEdits(edits,rollback){
     const oldCopies=originalCounts.get(key)===1?(legacy.get(key)||[]):[];
     if(!linked.length&&!oldCopies.length) continue;
     const textFields=['eng','kor'].filter(field=>word[field]!==value[field]);
-    // An example or note removal on its own belongs to the deck where it was made.
-    const updateExamples=hasAddedWordContent(word.example,value.example,normalizeExamples);
-    const updateNotes=hasAddedWordContent(word.note,value.note,normalizeNotes);
-    if(!textFields.length&&!updateExamples&&!updateNotes) continue;
+    // Sync additions and replacements while keeping entries added to the review copy.
+    // A removal on its own stays in the deck where it was made.
+    const examples=wrongWordContentChanges(exList(value),exList(word));
+    const notes=wrongWordContentChanges(noteList(value),noteList(word));
+    if(!textFields.length&&!examples.added.length&&!notes.added.length) continue;
     word.wrongLinkId ||= newWrongLinkId();
     for(const copy of [...linked,...oldCopies]){
       rollback.push({word:copy,value:{...copy}});
       copy.wrongLinkId=word.wrongLinkId;
       for(const field of textFields) copy[field]=word[field];
-      if(updateExamples) copy.example=normalizeExamples(word.example);
-      if(updateNotes) copy.note=normalizeNotes(word.note);
+      if(examples.added.length) setExList(copy,mergeWrongWordContent(exList(copy),examples));
+      if(notes.added.length) copy.note=mergeWrongWordContent(noteList(copy),notes);
     }
   }
 }
@@ -1499,7 +1515,7 @@ function openConfirm(msg,onOk){
   if(!b){ if(window.confirm(msg)) onOk(); return; }
   document.getElementById('confirmMsg').textContent=msg;
   _cfCb=onOk; b.classList.add('show');
-  setTimeout(function(){ let ok=b.querySelector('.cf-ok'); if(ok) ok.focus(); },30);
+  b.querySelector('.cf-ok')?.focus({preventScroll:true});
 }
 function closeConfirm(ok){
   let b=document.getElementById('confirmBack');
@@ -1517,7 +1533,7 @@ function needConfirm(msg,again){
 }
 document.addEventListener('keydown',function(e){
   if(!confirmOpen()) return;
-  if(e.key==='Enter'){ e.preventDefault(); e.stopPropagation(); closeConfirm(true); }
+  if(e.key==='Enter'&&!e.target.closest?.('#confirmBack button')){ e.preventDefault(); e.stopPropagation(); closeConfirm(true); }
   else if(e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); closeConfirm(false); }
 },true);
 const praises=['잘했어요! 🎉','최고예요! ⭐','멋져요! 💪','완벽해요! ✨','대단해요! 🌟'];
@@ -2139,8 +2155,6 @@ let engL=normalizeHeadword(eng), korL=normalizeHeadword(kor);
 let engHeaders=['영어','단어','english','word','vocabulary','vocab','no','번호','index','단어장'];
 let korHeaders=['뜻','한글','의미','meaning','korean','definition','해석'];
 if(engHeaders.includes(engL) && korHeaders.includes(korL)) return;
-// 시트명이 그대로 단어로 들어오는 제목 행 걸러내기
-if(engL===normalizeHeadword(label)) return;
 let ex=wordMap.get(engL);
 const matches=globalIndex.get(engL)||[];
 if(seen.has(engL)){
@@ -2239,15 +2253,8 @@ function escapeHtml(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;
 function speakAttr(s){return escapeHtml(String(s).replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/\r/g,'\\r').replace(/\n/g,'\\n').replace(/\u2028/g,'\\u2028').replace(/\u2029/g,'\\u2029'));}
 // 캐시 무효화 파라미터 추가
 function bustUrl(u){return u+(u.includes('?')?'&':'?')+'_cb='+Date.now()+'x'+Math.floor(Math.random()*1e6);}
-// 직접 URL + 프록시 URL 목록 생성 (직접/프록시 분리 반환)
-function withProxies(urls){
-let bust=urls.map(bustUrl);
-let proxied=[];
-bust.forEach(u=>{
-proxied.push('https://corsproxy.io/?url='+encodeURIComponent(u));
-proxied.push('https://api.allorigins.win/raw?url='+encodeURIComponent(u));
-});
-return {direct:bust, proxied};
+function resetSheetProxyConsent(){
+  document.getElementById('sheetProxyOptIn').checked=false;
 }
 // 단일 URL fetch 시도 (타임아웃 포함)
 async function tryFetch(u,validate,timeoutMs){
@@ -2261,27 +2268,20 @@ if(validate) validate(text);
 return text;
 }finally{clearTimeout(tid);}
 }
-// 직접 먼저 경쟁, 600ms 후 프록시도 병렬 합류 → 가장 빠른 성공 반환
-async function fetchFirstOk(urlsOrObj,validate){
-let direct,proxied;
-if(urlsOrObj && typeof urlsOrObj==='object' && !Array.isArray(urlsOrObj)){
-direct=urlsOrObj.direct; proxied=urlsOrObj.proxied;
-} else {
-// 이전 방식 호환: 배열이면 전부 직접으로 처리
-direct=urlsOrObj; proxied=[];
-}
-return new Promise((resolve,reject)=>{
-let done=false;
-let errors=[];
-let total=direct.length+proxied.length;
-function onOk(text){if(!done){done=true;resolve(text);}}
-function onErr(e){errors.push(e);if(errors.length>=total&&!done){done=true;reject(errors[errors.length-1]||new Error('all failed'));}}
-direct.forEach(u=>tryFetch(u,validate,8000).then(onOk).catch(onErr));
-// 직접 실패 가능성이 높을 때를 위해 프록시는 600ms 후 병렬 시작
-setTimeout(()=>{
-if(!done) proxied.forEach(u=>tryFetch(u,validate,12000).then(onOk).catch(onErr));
-},600);
-});
+async function fetchFirstOk(urls,validate,isCurrent){
+  const direct=urls.map(bustUrl);
+  const proxyOption=document.getElementById('sheetProxyOptIn');
+  const optedIn=proxyOption.checked;
+  const input=document.getElementById('sheetUrl');
+  const shareUrl=input.value.trim();
+  try{
+    return await Promise.any(direct.map(url=>tryFetch(url,validate,8000)));
+  }catch(error){
+    if(!optedIn||!proxyOption.checked||input.value.trim()!==shareUrl||!isCurrent()) throw error;
+    const proxyPrefixes=['https://corsproxy.io/?url=','https://api.allorigins.win/raw?url='];
+    const proxied=direct.flatMap(url=>proxyPrefixes.map(prefix=>prefix+encodeURIComponent(url)));
+    return Promise.any(proxied.map(url=>tryFetch(url,validate,12000)));
+  }
 }
 
 // 시트 안에 들어있는 탭(세부 시트) 목록 불러오기
@@ -2303,9 +2303,9 @@ let htmlEndpoints=[
 ];
 let tabs=[];
 try{
-let html=await fetchFirstOk(withProxies(htmlEndpoints),function(text){
+let html=await fetchFirstOk(htmlEndpoints,function(text){
 if(!/sheet-button-/.test(text)) throw new Error('no tabs');
-});
+},()=>seq===_sheetTabsSeq);
 tabs=parseSheetTabs(html);
 }catch(e){tabs=[];}
 if(seq!==_sheetTabsSeq||parseSheetId(document.getElementById('sheetUrl').value.trim())!==id)return;
@@ -2386,6 +2386,8 @@ let gm=url.match(/[#&?]gid=([0-9]+)/);
 let gid=opts.gid||(gm?gm[1]:null)||'0';
 let sheetName=opts.sheet||null;
 const targetDeckId=activeDeckId,targetWords=words,seq=++_sheetImportSeq;
+const isCurrent=()=>seq===_sheetImportSeq&&activeDeckId===targetDeckId&&words===targetWords
+  &&document.getElementById('sheetUrl').value.trim()===url;
 // 구글 직접 엔드포인트들
 let directUrls=[];
 // 수동으로 시트 이름만 입력한 경우(gid 없음): 이름 기반 URL만 사용 → 틀린 이름이면 폴백으로 엉뚱한 시트를 불러오지 않도록
@@ -2398,19 +2400,18 @@ directUrls.push(`https://docs.google.com/spreadsheets/d/${id}/gviz/tq?tqx=out:cs
 directUrls.push(`https://docs.google.com/spreadsheets/d/${id}/export?format=csv&gid=${gid}`);
 directUrls.push(`https://docs.google.com/spreadsheets/d/${id}/pub?gid=${gid}&single=true&output=csv`);
 }
-let urls=withProxies(directUrls);
 let label=sheetName?('"'+sheetName+'" 시트를'):'구글 시트를';
 showToast(label+' 불러오는 중... ⏳');
 return (async()=>{
 try{
-let text=await fetchFirstOk(urls,function(t){
+let text=await fetchFirstOk(directUrls,function(t){
 if(/^\s*</.test(t)||/<!DOCTYPE|<html/i.test(t.slice(0,200))) throw new Error('html returned');
 // gviz가 잘못된 시트 이름 등으로 오류를 반환한 경우(JS 콜백/에러 응답)는 CSV가 아니므로 거름
 if(/google\.visualization\.Query|\/\*O_o\*\/|"status"\s*:\s*"error"/.test(t.slice(0,400))) throw new Error('gviz error');
 if(!t.trim()) throw new Error('empty');
-});
+},isCurrent);
 let srcLabel=sheetName||('시트(gid '+gid+')');
-if(seq!==_sheetImportSeq||activeDeckId!==targetDeckId||words!==targetWords||moveWordsOpen()||wordEditorOpen()||noteEditorOpen()||confirmOpen()||editIndex>=0||lsEditIndex>=0){
+if(!isCurrent()||moveWordsOpen()||wordEditorOpen()||noteEditorOpen()||confirmOpen()||editIndex>=0||lsEditIndex>=0){
   showToast('단어장이나 수정 화면이 바뀌어 시트 불러오기를 취소했습니다. 원하는 단어장에서 다시 불러와 주세요.');
   return {saved:false,cancelled:true};
 }
@@ -2438,7 +2439,7 @@ alert('변경된 내용이 없습니다. (시트가 이미 반영돼 있거나, 
 }
 return res;
 }catch(e){
-alert('불러오기 실패! 다음을 확인해 주세요.\n\n① 시트 공유 설정이 "링크가 있는 모든 사용자(뷰어)"인지\n② 첫 번째 열은 영어, 두 번째 열은 뜻인지\n\n그래도 안 되면 [파일 → 공유 → 웹에 게시]로 게시한 링크를 사용해 보세요.');
+if(isCurrent()) alert('시트를 불러오지 못했어요.\n\n시트 공유 설정이 "링크가 있는 모든 사용자(뷰어)"인지, 첫 번째 열은 영어이고 두 번째 열은 뜻인지 확인해 주세요.\n\n직접 연결이 계속 실패하면 공유 링크 전송에 동의할 경우 외부 프록시 사용을 선택하고 다시 시도할 수 있어요.');
 }
 })();
 }
@@ -3254,14 +3255,14 @@ return arr.filter(x=>!x.w.mastered);
 }
 
 function randomMode(mode){
-lastMode=mode;
-try{ safeStorage.setItem('lastMode',mode); }catch(e){}
 let arr=getDeck(mode);
 if(!arr.length){
 if(mode==='wrong') return alert('복습할 오답노트 단어가 없어요! 👍');
 if(words.length===0) return alert('먼저 단어를 추가해 주세요');
 return alert('학습할 단어가 없어요. 모두 학습 완료했어요! 🎉');
 }
+lastMode=mode;
+try{ safeStorage.setItem('lastMode',mode); }catch(e){}
 // 새 학습 세션 시작: 이전 세션의 네비게이션 기록 초기화
 cardHistory=[]; recentSeen=[]; currentIndex=-1;
 playSound('start');
@@ -3523,7 +3524,7 @@ async function getExamples(word){
   });
 }
 // 수정 폼: 버튼 한 번으로 예문 채우기(반복 클릭 시 다음 예문)
-let _exFillIdx={};
+let _exFillIdx=Object.create(null);
 let _exFillSeq=0;
 async function exampleFill(inputId,word){
   let inp=document.getElementById(inputId);
@@ -3652,7 +3653,7 @@ function afterWrongArchiveChange(result){
   render();renderDeckPanel();renderRecentDecks();
 }
 function cardCompleteOrDelete(){
-  if(isWrongNotebookDeck(decks.find(deck=>deck.id===activeDeckId))) return deleteWrongStudyWord();
+  if(currentIndex>=0&&isWrongNotebookDeck(decks.find(deck=>deck.id===activeDeckId))) return deleteWrongStudyWord();
   return nextCard();
 }
 function markCorrect(i){if(commitLearningChange([words[i]],{lastResult:'correct',mastered:true}))render();}
@@ -4069,39 +4070,46 @@ async function copySearchText(text){
 function searchCopyButton(text,className,label){
   return `<button type="button" class="gs-copy ${className}" title="${label}" onclick="copySearchText(this.textContent)" onkeydown="if(event.key==='Enter'||event.key===' ')event.stopPropagation()">${escapeHtml(text)}</button>`;
 }
-function gsResultRow({w,deck,deckId}){
+function gsResultRow({w,deck}){
   return '<div class="gs-row">'
-    +'<button class="gs-deck" onclick="gsOpenWord(\''+deckId+'\',\''+speakAttr(w.eng)+'\')" title="이 단어장으로 이동해 단어장에 띄우기">'+escapeHtml(deck)+'</button>'
+    +'<button type="button" class="gs-deck" title="이 단어장으로 이동해 단어장에 띄우기">'+escapeHtml(deck)+'</button>'
     +searchCopyButton(w.eng,'gs-eng','영어 단어 복사')
     +'<button class="gs-spk" onclick="event.preventDefault();event.stopPropagation();speakText(\''+speakAttr(w.eng)+'\')" title="발음 듣기" aria-label="발음 듣기">🔊</button>'
     +'<a class="gs-example" href="https://en.dict.naver.com/#/search?query='+encodeURIComponent(w.eng)+'&range=example" target="_blank" rel="noopener" title="네이버 예문 보기" aria-label="네이버 예문 보기" onkeydown="if(event.key===\'Enter\')event.stopPropagation()">📖</a>'
     +searchCopyButton(w.kor,'gs-kor','뜻 복사')+'</div>';
 }
+function externalSearchLinks(query){
+  return '<div class="gs-links">'
+    +'<a href="https://en.dict.naver.com/#/search?query='+encodeURIComponent(query)+'" target="_blank" rel="noopener">네이버 사전</a>'
+    +'<a href="https://www.google.com/search?q='+encodeURIComponent(query+' 뜻')+'" target="_blank" rel="noopener">구글 검색</a>'
+    +'</div>';
+}
 
 // 모든 단어장 통합 검색 (현재 단어장은 실시간 words 사용)
-function renderGlobalSearch(){
-let box=document.getElementById('gSearchResults');
-if(!box) return;
-let q=searchVal('gSearch');
-if(!q){ box.style.display='none'; box.innerHTML=''; return; }
-let out=[];
-decks.forEach(d=>{
-let list=(d.id===activeDeckId)?words:(d.words||[]);
-list.forEach(w=>{
-if(out.length>=30) return;
-if(w.eng.toLowerCase().includes(q)||w.kor.toLowerCase().includes(q)) out.push({w,deck:d.name,deckId:d.id});
-});
-});
-box.style.display='';
-let extRow='<div class="gs-links">'
-+'<a href="https://en.dict.naver.com/#/search?query='+encodeURIComponent(q)+'" target="_blank" rel="noopener">네이버 사전</a>'
-+'<a href="https://papago.naver.com/?sk=en&tk=ko&st='+encodeURIComponent(q)+'" target="_blank" rel="noopener">파파고</a>'
-+'<a href="https://www.google.com/search?q='+encodeURIComponent(q+' 뜻')+'" target="_blank" rel="noopener">구글 검색</a>'
-+'</div>';
-let dictBtn=(/^[a-z][a-z\s'-]*$/i.test(q)?('<div style="padding:6px"><button class="small" style="width:100%" onclick="dictLookup()">📖 사전에서 찾기</button></div>'):'')+extRow;
-if(!out.length){ box.innerHTML='<div class="gs-none">모든 단어장에서 찾지 못했어요 🔍</div>'+dictBtn; return; }
-box.innerHTML=out.map(gsResultRow).join('')+(out.length>=30?'<div class="gs-none">결과가 많아 30개까지만 표시해요</div>':'')+dictBtn;
+function renderWordSearch(inputId,resultsId){
+  const box=document.getElementById(resultsId);
+  if(!box) return;
+  const query=searchVal(inputId);
+  if(!query){ box.style.display='none'; box.innerHTML=''; return; }
+  const results=[];
+  for(const deck of decks){
+    const list=deck.id===activeDeckId?words:(deck.words||[]);
+    for(const w of list){
+      if(matchQ(w,query)) results.push({w,deck:deck.name,deckId:deck.id});
+      if(results.length===30) break;
+    }
+    if(results.length===30) break;
+  }
+  box.style.display='';
+  const links=externalSearchLinks(query);
+  if(!results.length){ box.innerHTML='<div class="gs-none">모든 단어장에서 찾지 못했어요 🔍</div>'+links; return; }
+  box.innerHTML=results.map(gsResultRow).join('')+(results.length===30?'<div class="gs-none">결과가 많아 30개까지만 표시해요</div>':'')+links;
+  box.querySelectorAll('.gs-deck').forEach((button,index)=>{
+    const {w,deckId}=results[index];
+    button.addEventListener('click',()=>gsOpenWord(deckId,w));
+  });
 }
+function renderGlobalSearch(){renderWordSearch('gSearch','gSearchResults');}
 
 // ===== 목록학습: 플로팅 전체 검색 =====
 function lsToggleSearch(show){
@@ -4111,97 +4119,7 @@ function lsToggleSearch(show){
   p.style.display=open?'block':'none';
   if(open){ let inp=document.getElementById('lsGSearch'); if(inp){ inp.focus(); } renderLsSearch(); }
 }
-function renderLsSearch(){
-  let box=document.getElementById('lsSearchResults');
-  if(!box) return;
-  let q=searchVal('lsGSearch');
-  if(!q){ box.style.display='none'; box.innerHTML=''; return; }
-  let out=[];
-  decks.forEach(d=>{
-    let list=(d.id===activeDeckId)?words:(d.words||[]);
-    for(let w of list){
-      if(out.length>=30) break;
-      if(w.eng.toLowerCase().includes(q)||w.kor.toLowerCase().includes(q)) out.push({w,deck:d.name,deckId:d.id});
-    }
-  });
-  box.style.display='';
-  let extRow='<div class="gs-links">'
-  +'<a href="https://en.dict.naver.com/#/search?query='+encodeURIComponent(q)+'" target="_blank" rel="noopener">네이버 사전</a>'
-  +'<a href="https://papago.naver.com/?sk=en&tk=ko&st='+encodeURIComponent(q)+'" target="_blank" rel="noopener">파파고</a>'
-  +'<a href="https://www.google.com/search?q='+encodeURIComponent(q+' 뜻')+'" target="_blank" rel="noopener">구글 검색</a>'
-  +'</div>';
-  if(!out.length){ box.innerHTML='<div class="gs-none">모든 단어장에서 찾지 못했어요 🔍</div>'+extRow; return; }
-  box.innerHTML=out.map(gsResultRow).join('')+(out.length>=30?'<div class="gs-none">결과가 많아 30개까지만 표시해요</div>':'')+extRow;
-}
-
-// ===== 외부 사전 조회 (MyMemory 번역 + Free Dictionary) =====
-let _dictLast=null; // {eng,kor}
-let _dictSeq=0;      // 동시 조회 경합 방지 토큰
-async function dictLookup(){
-let q=(document.getElementById('gSearch')?.value||'').trim();
-if(!q) return;
-let box=document.getElementById('gSearchResults');
-let area=document.getElementById('dictResult');
-if(!area){ area=document.createElement('div'); area.id='dictResult'; box.appendChild(area); }
-area.innerHTML='<div class="gs-none">사전에서 찾는 중... ⏳</div>';
-let word=q.toLowerCase();
-let myseq=++_dictSeq;
-try{
-let [tr,dic]=await Promise.allSettled([
-fetch('https://api.mymemory.translated.net/get?q='+encodeURIComponent(word)+'&langpair=en|ko').then(r=>r.json()),
-fetch('https://api.dictionaryapi.dev/api/v2/entries/en/'+encodeURIComponent(word)).then(r=>r.ok?r.json():null)
-]);
-if(myseq!==_dictSeq) return; // 더 최근 조회가 시작됐으면 이 결과는 버림
-let kor=(tr.status==='fulfilled'&&tr.value&&tr.value.responseData&&tr.value.responseData.translatedText)?tr.value.responseData.translatedText.trim():'';
-if(/^[a-z\s'-]+$/i.test(kor)) kor=''; // 번역 실패로 영어가 그대로 돌아온 경우
-let d=(dic.status==='fulfilled'&&Array.isArray(dic.value))?dic.value[0]:null;
-let phon=d&&(d.phonetic||((d.phonetics||[]).find(x=>x.text)||{}).text)||'';
-let audio=d&&(((d.phonetics||[]).find(x=>x.audio)||{}).audio)||'';
-let mean=d&&d.meanings&&d.meanings[0];
-let defObj=mean&&mean.definitions&&mean.definitions[0];
-let def=defObj?defObj.definition:'';
-let exam=defObj&&defObj.example?defObj.example:'';
-let pos=mean?mean.partOfSpeech:'';
-if(!kor&&!def){ area.innerHTML='<div class="gs-none">사전에서 찾지 못했어요 😥 철자를 확인해 주세요</div>'; return; }
-_dictLast={eng:word,kor:kor||def};
-let h='<div class="dict-card">';
-h+='<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">';
-h+=searchCopyButton(word,'dict-word','영어 단어 복사');
-if(phon) h+='<span style="color:var(--muted);font-size:var(--fs-md)">'+escapeHtml(phon)+'</span>';
-h+='<button class="small" style="box-shadow:none;padding:4px 10px" onclick="'+(audio?('new Audio(\''+speakAttr(audio)+'\').play()'):('speakText(\''+speakAttr(word)+'\')'))+'">🔊 발음</button>';
-h+='</div>';
-if(kor) h+=searchCopyButton(kor,'dict-translation','뜻 복사');
-if(def) h+='<div style="margin-top:6px;font-size:var(--fs-md);color:var(--muted);line-height:1.5">'+(pos?('<i>'+escapeHtml(pos)+'</i> · '):'')+searchCopyButton(def,'dict-definition','뜻 복사')+'</div>';
-if(exam) h+='<div style="margin-top:4px;font-size:var(--fs-md);color:var(--muted);font-style:italic">"'+escapeHtml(exam)+'"</div>';
-h+='<button class="small" style="width:100%;margin-top:10px" onclick="dictAddWord()">➕ 현재 단어장에 추가</button>';
-h+='<div class="gs-links" style="margin-top:8px">'
-+'<a href="https://en.dict.naver.com/#/search?query='+encodeURIComponent(word)+'" target="_blank" rel="noopener">네이버 사전</a>'
-+'<a href="https://papago.naver.com/?sk=en&tk=ko&st='+encodeURIComponent(word)+'" target="_blank" rel="noopener">파파고</a>'
-+'<a href="https://www.google.com/search?q='+encodeURIComponent(word+' 뜻')+'" target="_blank" rel="noopener">구글 검색</a>'
-+'</div>';
-h+='<div style="margin-top:6px;font-size:var(--fs-xs);color:var(--muted);text-align:center">무료 사전이라 번역이 어색할 수 있어요 · 뜻은 추가 후 수정 가능</div>';
-h+='</div>';
-area.innerHTML=h;
-}catch(e){
-if(myseq===_dictSeq) area.innerHTML='<div class="gs-none">사전 연결에 실패했어요. 인터넷 연결을 확인하고 다시 시도해 주세요 📶</div>';
-}
-}
-function dictAddWord(){
-if(!_dictLast) return;
-let {eng,kor}=_dictLast;
-const matches=findWordDuplicates(eng);
-if(matches.length) return showToast(wordDuplicateMessage(eng,matches));
-words.push({eng:eng,kor:kor,example:'',wrong:false,mastered:false,wrongResult:null});
-if(!saveOnly()){
-  words.pop();
-  showToast('저장하지 못했습니다. 사전 검색 결과는 유지되니 다시 시도해 주세요.');
-  return false;
-}
-render();
-playSound('add');
-showToast('"'+eng+'" 단어를 추가했어요! ➕');
-renderGlobalSearch();
-}
+function renderLsSearch(){renderWordSearch('lsGSearch','lsSearchResults');}
 
 // 통일된 단어 행 카드 (전체단어/오답노트/학습완료 공용)
 function wordRowHtml(i,eng,kor,tint,btns,sel){
@@ -4295,15 +4213,17 @@ function moveWordsToDeck(sourceDeckId,targetDeckId,selectedWords,sourceWords){
   if([...selected].some(w=>!sourceWords.includes(w))) return {ok:false,error:'선택한 단어가 변경되었습니다. 다시 선택해 주세요.'};
   // Preserve source order and every field, including examples, notes and learning state.
   const moving=sourceWords.filter(w=>selected.has(w));
-  const seen=new Set(target.words.map(w=>w.eng.trim().toLowerCase()));
+  const seen=new Set(getDuplicateWordEntries(targetDeckId)
+    .filter(entry=>entry.deckId!==sourceDeckId||!selected.has(entry.word))
+    .map(entry=>entry.key));
   const duplicates=[];
   for(const w of moving){
-    const key=w.eng.trim().toLowerCase();
+    const key=normalizeHeadword(w.eng);
     if(seen.has(key)) duplicates.push(w.eng);
     seen.add(key);
   }
   if(duplicates.length){
-    return {ok:false,error:'같은 영어 단어가 겹쳐 이동하지 않았습니다: '+duplicates.slice(0,3).join(', ')+(duplicates.length>3?' 외 '+(duplicates.length-3)+'개':'')+'\n겹치는 단어를 선택에서 빼거나 다른 단어장을 골라 주세요.'};
+    return {ok:false,error:'같은 영어 단어가 겹쳐 이동하지 않았습니다: '+duplicates.slice(0,3).join(', ')+(duplicates.length>3?' 외 '+(duplicates.length-3)+'개':'')+'\n겹치는 단어를 선택에서 빼거나 기존 단어를 먼저 확인해 주세요.'};
   }
   const targetWords=target.words;
   source.words=words=sourceWords.filter(w=>!selected.has(w));
@@ -4921,7 +4841,7 @@ card.addEventListener('touchend',e=>{
 let dx=e.changedTouches[0].clientX-sx;
 let dy=e.changedTouches[0].clientY-sy;
 if(Math.abs(dx)>40 && Math.abs(dx)>Math.abs(dy)){
-if(dx<0) nextCard();   // ← 왼쪽 스와이프: 다음 단어
+if(dx<0) cardCompleteOrDelete(); // ← 왼쪽 스와이프: 학습완료 또는 보관
 else prevCard();       // → 오른쪽 스와이프: 이전 단어
 }
 });
@@ -4993,16 +4913,15 @@ function lsOpenInStudy(i){
   if(!scrollStudySession()) window.scrollTo({top:0,behavior:'smooth'});
 }
 // 검색 결과의 주차 배지를 누르면: 그 단어장으로 바꾸고 학습 카드에 그 단어를 띄운다
-function gsOpenWord(deckId,eng){
-  let target=String(eng||'').toLowerCase();
-  if(deckId&&deckId!==activeDeckId){
-    let d=decks.find(x=>x.id===deckId);
-    if(!d) return showToast('단어장을 찾지 못했어요');
-    switchDeck(deckId,'study');
-  }
-  showTab('study');
-  let i=words.findIndex(w=>(w.eng||'').toLowerCase()===target);
+function gsOpenWord(deckId,word){
+  const deck=decks.find(d=>d.id===deckId);
+  if(!deck) return showToast('단어장을 찾지 못했어요');
+  const list=deckId===activeDeckId?words:(deck.words||[]);
+  const i=list.indexOf(word);
   if(i<0) return showToast('그 단어장에서 단어를 찾지 못했어요');
+  if(deckId!==activeDeckId){
+    if(!switchDeck(deckId,'study')) return;
+  }else showTab('study');
   // 범위 설정 때문에 안 보이는 경우 범위 해제
   if((rangeFrom&&i+1<rangeFrom)||(rangeTo&&i+1>rangeTo)){
     rangeFrom=null; rangeTo=null;
@@ -5011,11 +4930,11 @@ function gsOpenWord(deckId,eng){
     updateRangeCnt();
   }
   cardHistory=[]; recentSeen=[];
-  showWord(words[i],i,true);
+  showWord(word,i,true);
   playSound('start');
   let card=document.getElementById('card');
   if(!scrollStudySession()&&card) card.scrollIntoView({block:'center',behavior:'smooth'});
-  showToast('"'+words[i].eng+'" 단어장에 띄웠어요');
+  showToast('"'+word.eng+'" 단어장에 띄웠어요');
 }
 function cardOpenInList(){
   if(currentIndex<0||!words[currentIndex]) return showToast('먼저 단어를 선택해 주세요');
@@ -5061,13 +4980,16 @@ let lsRowSwiping=false; // 목록 행 가로 스와이프 진행 중 → 탭 전
 (function(){
   let list=document.getElementById('lsList');
   if(!list) return;
-  let row=null,sx=0,sy=0,dx=0,locked=0; // 0=미정, 1=가로 스와이프, -1=세로 스크롤
+  let row=null,target=null,sx=0,sy=0,dx=0,locked=0; // 0=미정, 1=가로 스와이프, -1=세로 스크롤
   list.addEventListener('touchstart',function(e){
-    row=null; locked=0; dx=0;
+    row=null; target=null; locked=0; dx=0;
     if(!lsIsWrongDeck()||lsSelMode) return;
     if(e.touches[0].clientX<18||e.touches[0].clientX>window.innerWidth-18) return; // 가장자리는 탭 전환 제스처에 양보
     let r=e.target.closest('.ls-row');
     if(!r||r.querySelector('input')) return; // 수정 중인 행 제외
+    const word=words[Number(r.dataset.i)];
+    if(!word) return;
+    target={deckId:activeDeckId,word,eng:word.eng,kor:word.kor};
     row=r; sx=e.touches[0].clientX; sy=e.touches[0].clientY;
   },{passive:true});
   list.addEventListener('touchmove',function(e){
@@ -5086,18 +5008,27 @@ let lsRowSwiping=false; // 목록 행 가로 스와이프 진행 중 → 탭 전
       row.style.opacity=String(Math.max(.35,1-Math.max(0,-dx)/240));
     }
   },{passive:false});
-  list.addEventListener('touchend',function(){
+  function finishSwipe(e){
     if(!row) return;
-    let r=row; row=null;
+    const r=row,swiped=target;
+    row=null; target=null;
     r.classList.remove('swiping');
-    if(locked===1&&dx<-80){
-      let i=parseInt(r.dataset.i,10);
+    if(e.type==='touchend'&&locked===1&&dx<-80){
       r.style.transform='translateX(-110%)'; r.style.opacity='0';
-      setTimeout(function(){ lsSwipeDelete(i); },160);
+      setTimeout(function(){
+        const {deckId,word,eng,kor}=swiped;
+        if(deckId===activeDeckId&&word.eng===eng&&word.kor===kor){
+          const index=words.indexOf(word);
+          if(index>=0) lsSwipeDelete(index);
+        }
+        r.style.transform=''; r.style.opacity='';
+      },160);
     } else { r.style.transform=''; r.style.opacity=''; }
     locked=0; dx=0;
     setTimeout(function(){ lsRowSwiping=false; },0); // 탭 전환 핸들러가 확인한 뒤 해제
-  });
+  }
+  list.addEventListener('touchend',finishSwipe);
+  list.addEventListener('touchcancel',finishSwipe);
 })();
 
 // ===== 세로 화면 고정 =====
@@ -5153,8 +5084,6 @@ function resetStudySearch(){
     archiveSearch.value='';
     archiveSearch.dispatchEvent(new Event('input'));
   }
-  _dictSeq++;
-  _dictLast=null;
   lsToggleSearch(false);
   renderGlobalSearch();
   renderLsSearch();
@@ -5230,6 +5159,7 @@ document.addEventListener('keydown',function(e){
   if((safeStorage.getItem('activeTab')||'study')!=='study') return;
   let k=e.key;
   if(!k) return;
+  if((k==='Enter'||k===' ')&&el.closest?.('button,a[href],summary,[role="button"],[role="checkbox"]')) return;
   // 범위·진도 단축키는 퀴즈 중에도 동작
   switch(k){
     case 'a': case 'A': case 'ㅁ': e.preventDefault(); playSound('navDown'); rangeStep(-1); return;
@@ -5250,7 +5180,7 @@ document.addEventListener('keydown',function(e){
     }
   }
   switch(k){
-    case 'ArrowRight': e.preventDefault(); nextCard(); break;                  // 학습완료하며 다음
+    case 'ArrowRight': e.preventDefault(); cardCompleteOrDelete(); break;       // 학습완료 또는 보관
     case 'ArrowLeft':  e.preventDefault(); prevCard(); break;                   // 이전 단어
     case ' ':          e.preventDefault(); nextCard(false); break;              // 학습완료 없이 다음 (다음에 또 나옴)
     case 'Backspace':  e.preventDefault(); cardUndoMaster(); break;             // 학습취소(제자리)
@@ -5287,48 +5217,116 @@ document.addEventListener('keydown',function(e){
 </script>
 
 <script>
-if('serviceWorker' in navigator){
-  window.addEventListener('load',function(){
-    navigator.serviceWorker.register('sw.js').then(function(reg){
-      reg.addEventListener('updatefound',function(){
-        var newSW=reg.installing;
-        newSW.addEventListener('statechange',function(){
-          if(newSW.state==='installed'&&navigator.serviceWorker.controller){
-            // 서비스워커가 바뀐 경우에도 업데이트 배너로 안내
-            if(typeof showUpdateBanner==='function') showUpdateBanner();
-          }
-        });
-      });
-    }).catch(function(){});
+// ===== 버전 기반 업데이트 확인 =====
+let appWorkers=null;
+try{appWorkers=navigator.serviceWorker;}catch(_error){}
+const appUpdateButton=document.getElementById('updateBanner');
+const appUpdateLabel=appUpdateButton.textContent;
+let advertisedUpdate='', lastUpdateCheck=0, updateCheck=null, workerUpdate=null;
+
+function isNewerAppVersion(version,base=APP_VERSION){
+  return typeof version==='string'&&version.localeCompare(base,undefined,{numeric:true})>0;
+}
+function showUpdateBanner(version){
+  if(!isNewerAppVersion(version,advertisedUpdate||APP_VERSION))return;
+  if(!appUpdateButton.disabled)appUpdateButton.textContent=appUpdateLabel;
+  advertisedUpdate=version;
+  appUpdateButton.classList.add('show');
+}
+function requestWorkerUpdate(){
+  if(!appWorkers||workerUpdate)return;
+  workerUpdate=appWorkers.getRegistration()
+    .then(registration=>registration?.update()).catch(()=>{})
+    .finally(()=>{workerUpdate=null;});
+}
+function workerAppVersion(worker){
+  if(!worker)return Promise.resolve('');
+  return new Promise(resolve=>{
+    const channel=new MessageChannel();
+    function finish(version){clearTimeout(timeout);channel.port1.close();resolve(version);}
+    const timeout=setTimeout(()=>finish(''),1500);
+    channel.port1.onmessage=event=>finish(event.data);
+    try{worker.postMessage('get-app-version',[channel.port2]);}catch(_error){finish('');}
   });
 }
-
-// ===== 버전 기반 업데이트 확인 =====
-var _updateReady=false, _lastCheck=0;
-function showUpdateBanner(){
-  _updateReady=true;
-  var b=document.getElementById('updateBanner');
-  if(b) b.classList.add('show');
+async function checkControllerVersion(){
+  const controller=appWorkers?.controller;
+  const version=await workerAppVersion(controller);
+  if(controller===appWorkers?.controller)showUpdateBanner(version);
 }
-function applyUpdate(){
-  // 캐시 우회를 위해 서비스워커도 갱신 후 강력 새로고침
-  if('serviceWorker' in navigator){
-    navigator.serviceWorker.getRegistration().then(function(reg){ if(reg) reg.update(); }).catch(function(){});
-  }
-  location.reload();
+async function checkNetworkVersion(version){
+  if(isNewerAppVersion(version)){showUpdateBanner(version);return;}
+  if(version!==APP_VERSION)return;
+  const pending=advertisedUpdate;
+  if(!pending||appUpdateButton.disabled)return;
+  const controller=appWorkers?.controller;
+  const workerVersion=await workerAppVersion(controller);
+  const registration=await appWorkers?.getRegistration();
+  if(pending!==advertisedUpdate||appUpdateButton.disabled||controller!==appWorkers?.controller)return;
+  if(isNewerAppVersion(workerVersion)){showUpdateBanner(workerVersion);return;}
+  if(registration?.installing||registration?.waiting||(controller&&!workerVersion))return;
+  advertisedUpdate='';
+  appUpdateButton.classList.remove('show');
 }
-function checkForUpdate(force){
-  var now=Date.now();
-  if(!force && now-_lastCheck<30000) return; // 30초에 한 번만
-  _lastCheck=now;
-  if(_updateReady) return; // 이미 안내 중
-  fetch('index.html?_v='+now,{cache:'no-store'}).then(function(r){return r.text();}).then(function(html){
-    var m=html.match(/APP_VERSION='([^']+)'/);
-    if(m && m[1] && m[1]!==APP_VERSION) showUpdateBanner();
-  }).catch(function(){});
+function waitForUpdateVersion(){
+  return new Promise(resolve=>{
+    let finished=false;
+    async function check(){
+      const controller=appWorkers.controller;
+      const version=await workerAppVersion(controller);
+      if(version&&version===advertisedUpdate&&controller===appWorkers.controller)finish(true);
+    }
+    function finish(result){
+      if(finished)return;
+      finished=true;clearTimeout(timeout);clearInterval(retry);
+      appWorkers.removeEventListener('controllerchange',check);
+      resolve(result);
+    }
+    const timeout=setTimeout(()=>finish(false),15000);
+    const retry=setInterval(()=>{requestWorkerUpdate();check();},3000);
+    appWorkers.addEventListener('controllerchange',check);
+    check();
+  });
 }
-window.addEventListener('load',function(){ setTimeout(function(){checkForUpdate(true);},1500); });
-document.addEventListener('visibilitychange',function(){ if(!document.hidden) checkForUpdate(false); });
+async function applyUpdate(){
+  if(appUpdateButton.disabled)return;
+  if(anyDialogOpen()){showToast('열려 있는 창을 닫고 업데이트해 주세요.');return;}
+  appUpdateButton.disabled=true;
+  appUpdateButton.textContent='🔄 업데이트 준비 중…';
+  try{
+    requestWorkerUpdate();
+    if(appWorkers?.controller&&!await waitForUpdateVersion()){
+      appUpdateButton.textContent='🔄 업데이트 다시 시도';
+      checkForUpdate(true);
+      return;
+    }
+    appUpdateButton.textContent=appUpdateLabel;
+    if(anyDialogOpen()){showToast('열려 있는 창을 닫고 업데이트해 주세요.');return;}
+    if(flushDecks())location.reload();
+  }finally{appUpdateButton.disabled=false;}
+}
+function checkForUpdate(force=false){
+  const now=Date.now();
+  if(updateCheck||(!force&&now-lastUpdateCheck<30000)||navigator.onLine===false)return;
+  lastUpdateCheck=now;
+  requestWorkerUpdate();
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),5000);
+  updateCheck=fetch('index.html?_v='+now,{cache:'no-store',signal:controller.signal})
+    .then(response=>response.ok?response.text():'')
+    .then(text=>checkNetworkVersion(text.match(/\bAPP_VERSION\s*=\s*['"]([^'"]+)['"]/)?.[1]))
+    .catch(()=>{}).finally(()=>{clearTimeout(timeout);updateCheck=null;});
+}
+appWorkers?.addEventListener('controllerchange',checkControllerVersion);
+window.addEventListener('load',()=>{
+  appWorkers?.register('sw.js',{updateViaCache:'none'}).catch(()=>{});
+  checkControllerVersion();
+  setTimeout(()=>checkForUpdate(true),1500);
+});
+window.addEventListener('online',()=>checkForUpdate(true));
+window.addEventListener('pageshow',event=>{if(event.persisted)checkForUpdate(true);});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkForUpdate();});
+setInterval(()=>{if(!document.hidden)checkForUpdate();},60000);
 </script>
 </body>
 </html>
