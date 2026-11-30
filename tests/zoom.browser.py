@@ -1,11 +1,11 @@
-"""Check mobile browser gestures and page-level zoom shortcuts in Chromium."""
+"""Check mobile gestures, range selection, and zoom shortcuts in Chromium."""
 
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,6 +16,47 @@ class Quiet(SimpleHTTPRequestHandler):
         pass
 
 
+def check_range_step(page, touch):
+    step = page.locator("#rangeStepButton")
+    label = step.locator("#rangeStepLabel")
+    menu = page.locator("#rangeStepMenu")
+    step.scroll_into_view_if_needed()
+    bounds = step.bounding_box()
+    x = bounds["x"] + 6
+    y = bounds["y"] + bounds["height"] / 2
+    assert x < label.bounding_box()["x"]
+
+    page.touchscreen.tap(x, y)
+    expect(label).to_have_text("1~20번 (단위 20)")
+    expect(menu).to_be_hidden()
+
+    text_bounds = label.bounding_box()
+    text_center = (
+        text_bounds["x"] + text_bounds["width"] / 2,
+        text_bounds["y"] + text_bounds["height"] / 2,
+    )
+    touch("touchStart", [text_center])
+    expect(menu).to_be_visible()
+    expect(step).to_have_attribute("aria-expanded", "true")
+    assert page.evaluate("getSelection().toString()") == ""
+    touch("touchEnd", [])
+
+    options = menu.get_by_role("button")
+    expect(options).to_have_text(["10개", "20개", "30개", "40개", "50개", "60개"])
+    menu.get_by_role("button", name="60개", exact=True).tap()
+    expect(menu).to_be_hidden()
+    expect(step).to_have_attribute("aria-expanded", "false")
+    expect(label).to_have_text("1~60번 (단위 60)")
+    assert page.evaluate("localStorage.getItem('rangeStep')") == "60"
+    assert label.evaluate("el => getComputedStyle(el).userSelect") == "none"
+    assert page.locator("#rangeFrom").evaluate("el => getComputedStyle(el).userSelect") != "none"
+    assert label.evaluate("""el => ['contextmenu', 'selectstart'].every(type =>
+        !el.dispatchEvent(new Event(type, {bubbles: true, cancelable: true})))""")
+
+    page.reload(wait_until="domcontentloaded")
+    expect(label).to_have_text("1~60번 (단위 60)")
+
+
 def run_mobile(browser, url):
     with browser.new_context(
         viewport={"width": 390, "height": 844},
@@ -24,6 +65,13 @@ def run_mobile(browser, url):
         service_workers="block",
     ) as context:
         context.route("https://**/*", lambda route: route.abort())
+        context.add_init_script("""if (!localStorage.getItem('range-test-seeded')) {
+            const words = Array.from({length: 75}, (_, i) => ({eng: 'word' + i, kor: '뜻' + i}));
+            localStorage.setItem('decks', JSON.stringify([{id: 'a', name: 'A', words, stats: {}, dupes: []}]));
+            localStorage.setItem('activeDeckId', 'a');
+            localStorage.setItem('soundOn', '0');
+            localStorage.setItem('range-test-seeded', '1');
+        }""")
         page = context.new_page()
         page.goto(url, wait_until="domcontentloaded")
         session = context.new_cdp_session(page)
@@ -57,6 +105,8 @@ def run_mobile(browser, url):
 
         for selector in ("#rangeFrom", "#autoPlaySpeed", "#wordEditEng"):
             assert page.locator(selector).evaluate("el => parseFloat(getComputedStyle(el).fontSize)") >= 16
+
+        check_range_step(page, touch)
 
 
 def run_desktop(browser, url):
@@ -96,7 +146,7 @@ def main():
                 run_mobile(browser, url)
                 run_desktop(browser, url)
                 browser.close()
-            print("Mobile gestures, touch scrolling, and desktop zoom events passed")
+            print("Mobile gestures, range selection, and desktop zoom events passed")
         finally:
             server.shutdown()
             thread.join()
