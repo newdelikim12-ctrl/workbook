@@ -27,6 +27,7 @@ jobs:
           node --test tests/storage.test.cjs
           node --test tests/spelling.test.cjs
           node --test tests/sheet-network.test.cjs
+          node --test tests/related-word-groups.test.cjs
           node --check captures-store.js
           node --check captures-media.js
           node --check captures.js
@@ -35,6 +36,8 @@ jobs:
           node --check word-audit.js
           node --check word-spelling.js
           node --check wrong-archive.js
+          node --check related-word-groups.js
+          node --check related-words.js
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
@@ -70,6 +73,7 @@ jobs:
           cp captures-image.js captures-editor.js captures-editor.css _site/
           cp word-audit.js word-audit.css word-spelling.js _site/
           cp wrong-archive.js wrong-archive.css _site/
+          cp related-word-groups.js related-words.js related-words.css _site/
           cp -R vendor _site/vendor
           cp .nojekyll _site/.nojekyll
       - uses: actions/upload-pages-artifact@v4
