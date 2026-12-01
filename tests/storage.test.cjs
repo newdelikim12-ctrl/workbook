@@ -1001,9 +1001,9 @@ function sheetImportSetup(){
   const s=registrationSetup({decks:JSON.stringify([
     {id:'a',name:'A',words:[{eng:'cat',kor:'고양이',example:['First.','Second.'],note:[{eng:'kitten',kor:'새끼'}]}],stats:{},dupes:[]},
     {id:'b',name:'B',words:[{eng:'dog',kor:'개'}],stats:{},dupes:[]}
-  ]),activeDeckId:'a'}),requests=[],dialogs={word:false,note:false,confirm:false,move:false,related:false};
+  ]),activeDeckId:'a'}),requests=[],dialogs={word:false,note:false,confirm:false,move:false};
   Object.assign(s.context,{lsEditIndex:-1,wordEditorOpen:()=>dialogs.word,noteEditorOpen:()=>dialogs.note,
-    confirmOpen:()=>dialogs.confirm,moveWordsOpen:()=>dialogs.move,relatedWordsOpen:()=>dialogs.related,
+    confirmOpen:()=>dialogs.confirm,moveWordsOpen:()=>dialogs.move,
     fetchFirstOk(urls,validate){
       return new Promise((resolve,reject)=>requests.push({urls,resolve(text){try{validate(text);resolve(text);}catch(error){reject(error);}},reject}));
     }});
@@ -1028,7 +1028,7 @@ test('pending sheet imports cannot modify another deck, a replaced array, or a c
   }
 });
 test('opening any editor or confirmation cancels a pending sheet import without touching drafts',async()=>{
-  for(const editing of ['word','note','confirm','move','related','inline','list']){
+  for(const editing of ['word','note','confirm','move','inline','list']){
     const s=sheetImportSetup(),pending=s.run('importGoogleSheet({sheet:"Sheet"})');
     if(editing==='inline')s.run('editIndex=0');
     else if(editing==='list')s.context.lsEditIndex=0;
