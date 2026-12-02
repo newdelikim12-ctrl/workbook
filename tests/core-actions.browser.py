@@ -27,7 +27,8 @@ def check_external_search(page, input_id, results_id):
         else:
             expect(results.locator('.gs-none')).to_contain_text('모든 단어장에서 찾지 못했어요')
             expect(results.locator('.gs-row')).to_have_count(0)
-    field.fill('')
+    page.locator(input_id + ' + .clear-x').click()
+    expect(field).to_have_value('')
     expect(results).to_be_hidden()
 
 def find_bow_results(page, input_id, results_id):
@@ -35,6 +36,41 @@ def find_bow_results(page, input_id, results_id):
     rows = page.locator(results_id).locator('.gs-row')
     expect(rows.get_by_title('뜻 복사')).to_have_text(['활', '인사'])
     return rows
+
+def check_clear_fields(page):
+    page.locator('#rangeFrom').fill('1')
+    page.locator('#rangeFrom + .clear-x').click()
+    expect(page.locator('#rangeFrom')).to_have_value('')
+
+    page.get_by_role('heading', name='단어 추가').click()
+    example = page.locator('#bulkRows .bulkEx').first
+    for field in page.locator('#bulkRows .row').first.locator('textarea, input').all():
+        text_width = field.evaluate('''el => {
+            const style = getComputedStyle(el);
+            return el.clientWidth - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd);
+        }''')
+        assert text_width >= 48
+    example.fill('예문 초안')
+    page.locator('#bulkRows .bulkEx + .clear-x').first.click()
+    expect(example).to_have_value('')
+    expect(page.locator('#bulkRows .row')).to_have_count(3)
+    page.get_by_role('heading', name='단어 추가').click()
+
+    page.evaluate('lsOpenInStudy(0);openWordEditor(false)')
+    expect(page.locator('#wordEditEng')).to_be_focused()
+    page.locator('#wordEditEng + .clear-x').press('Enter')
+    expect(page.locator('#wordEditEng')).to_have_value('')
+    expect(page.locator('#wordEditBack')).to_be_visible()
+    expect(page.locator('#wordEditKor')).to_have_value('고양이')
+    assert page.evaluate('words[0].eng') == 'cat'
+    page.keyboard.press('Escape')
+
+    page.evaluate('openNoteEditor()')
+    note_row = page.locator('#noteRows .note-row')
+    note_row.locator('textarea + .clear-x').first.click()
+    expect(note_row.locator('textarea').nth(0)).to_have_value('')
+    expect(note_row.locator('textarea').nth(1)).to_have_value('직접 메모')
+    page.keyboard.press('Escape')
 
 def main():
     server=ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=str(ROOT)))
@@ -52,6 +88,7 @@ def main():
                 page=context.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.on('dialog',lambda d:d.accept())
                 page.goto(f'http://127.0.0.1:{server.server_address[1]}/',wait_until='domcontentloaded')
                 page.wait_for_function('!!window.WrongArchive && !!window.CaptureNotebook')
+                check_clear_fields(page)
                 check_external_search(page, '#gSearch', '#gSearchResults')
                 rows = find_bow_results(page, '#gSearch', '#gSearchResults')
                 rows.filter(has_text='인사').locator('.gs-deck').click()
@@ -82,9 +119,44 @@ def main():
                 assert page.evaluate('decks.length===3&&decks.find(d=>d.kind==="wrong").words[0].custom===7')
                 page.reload(wait_until='domcontentloaded')
                 assert page.evaluate('words[0].wrong&&words[0].note[0].kor==="직접 메모"')
-                page.evaluate("""()=>{window.prompt=()=> 'Audit deck';window.coreNow=Date.now;Date.now=()=>1234;createDeck();createDeck();Date.now=coreNow;}""")
+                deck_dialog=page.locator('#deckNameDialog')
+                deck_name=deck_dialog.get_by_role('textbox',name='단어장 이름')
+                clear_name=deck_dialog.locator('#deckNameInput + .clear-x')
+                page.evaluate('()=>{window.coreNow=Date.now;Date.now=()=>1234;}')
+                for deck_index in range(2):
+                    page.locator('#tabDecks').click()
+                    page.get_by_role('button',name='새 단어장 만들기').click()
+                    expect(deck_dialog).to_be_visible()
+                    expect(deck_name).to_be_focused()
+                    if deck_index==0:
+                        deck_name.fill('Temporary name')
+                        clear_name.click()
+                        expect(deck_name).to_have_value('')
+                        deck_dialog.get_by_role('button',name='만들기',exact=True).click()
+                        expect(deck_dialog.get_by_role('alert')).to_have_text('단어장 이름을 입력해 주세요.')
+                    deck_name.fill('  Audit deck  ')
+                    deck_name.press('Enter')
+                    expect(deck_dialog).to_be_hidden()
+                page.evaluate('Date.now=coreNow')
                 assert page.evaluate('decks.length===5&&new Set(decks.map(d=>d.id)).size===5')
-                created=page.evaluate('activeDeckId');page.evaluate('id=>deleteDeck(id)',created);page.locator('#confirmBack.show .cf-ok').click()
+                created=page.evaluate('activeDeckId')
+                page.locator('#tabDecks').click()
+                rename=page.locator(f'.deck-card[data-id="{created}"]').get_by_role('button',name='단어장 이름 변경')
+                rename.click()
+                expect(deck_name).to_have_value('Audit deck')
+                clear_name.click()
+                expect(deck_name).to_have_value('')
+                deck_name.press('Escape')
+                expect(deck_dialog).to_be_hidden()
+                rename.click()
+                expect(deck_name).to_have_value('Audit deck')
+                deck_name.fill('Renamed deck')
+                deck_dialog.get_by_role('button',name='변경',exact=True).click()
+                expect(deck_dialog).to_be_hidden()
+                expect(rename).to_be_focused()
+                assert page.evaluate('decks.find(d=>d.id===activeDeckId).name==="Renamed deck"')
+                page.locator('#tabStudy').click()
+                page.evaluate('id=>deleteDeck(id)',created);page.locator('#confirmBack.show .cf-ok').click()
                 assert page.evaluate('decks.length===4&&activeDeckId==="a"&&words.length===2')
                 assert page.locator('#front').inner_text()=='단어를 선택하세요'
                 page.evaluate('del(0);words[0].kor="Changed after confirmation"');page.locator('#confirmBack.show .cf-ok').click()

@@ -1663,10 +1663,10 @@ test('backup exports portable wrong notebook identity without changing stored de
 test('renaming a wrong notebook preserves its role and a failed save rolls back its exact fields',()=>{
   for(const failure of [false,true]){
     const s=setup(globalRegistrationInitial());
-    Object.assign(s.context,{prompt:()=> '개인 복습',renderDeckPanel(){},renderRecentDecks(){},showToast(){}});
+    Object.assign(s.context,{renderDeckPanel(){},renderRecentDecks(){},showToast(){}});
     vm.runInContext(app.slice(app.indexOf('function renameDeck('),app.indexOf('function deleteDeck(')),s.context);
     const before=s.run('JSON.stringify(decks)');if(failure)s.context.localStorage.setItem=()=>{throw Error('quota');};
-    s.run('renameDeck("wrong")');
+    assert.equal(s.run('renameDeck("wrong","개인 복습")'),!failure);
     if(failure){assert.equal(s.run('JSON.stringify(decks)'),before);assert.equal(s.run('Object.hasOwn(decks[2],"kind")'),false);}
     else{assert.equal(s.run('decks[2].kind'),'wrong');assert.equal(s.run('decks[2].name'),'개인 복습');
       const fresh=setup({decks:s.data.get('decks'),activeDeckId:'a'});assert.equal(fresh.run('getAllWordEntries().find(e=>e.deckId==="wrong").isWrongDeck'),true);}
@@ -2017,7 +2017,7 @@ function learningMutationSetup(){
   Object.assign(s.context,{currentIndex:0,autoPlay:false,autoPlayTimer:null,cardHistory:[],recentSeen:[],
     render(){calls.render++;},renderDeckPanel(){},renderRecentDecks(){},playSound(){},showToast:m=>toasts.push(m),
     afterWordsRemoved(){calls.cleanup++;},resetCardView(){calls.reset++;s.context.currentIndex=-1;},updateAutoPlayBtn(){calls.autoplay++;},
-    prompt:()=> 'New',restoreRangeMemo(){},pushRecentDeck(){},showCardActions(){},showTab(){},
+    restoreRangeMemo(){},pushRecentDeck(){},showCardActions(){},showTab(){},
     needConfirm2(callback){if(armed){armed=false;return true;}pending=callback;return false;}
   });
   vm.runInContext('function saveOnly(){return saveDeckData();}',s.context);
@@ -2138,7 +2138,7 @@ test('clear-all confirmation rejects late additions and full deletion persists e
 });
 test('deck creation and deletion do not leave phantom changes after a failed write',()=>{
   const s=learningMutationSetup();s.run('var originalDecks=decks');const before=s.run('JSON.stringify(decks)');
-  s.context.localStorage.setItem=()=>{throw Error('full');};assert.equal(s.run('createDeck()'),false);assert.equal(s.run('decks===originalDecks'),true);
+  s.context.localStorage.setItem=()=>{throw Error('full');};assert.equal(s.run('createDeck("New")'),false);assert.equal(s.run('decks===originalDecks'),true);
   for(const id of ['a','b']){
     const t=learningMutationSetup();t.run('var originalDecks=decks,originalWords=words;deleteDeck("'+id+'")');t.context.localStorage.setItem=()=>{throw Error('full');};assert.equal(t.confirm(),false);
     assert.equal(t.run('JSON.stringify(decks)'),before);assert.equal(t.run('decks===originalDecks&&words===originalWords&&activeDeckId==="a"'),true);

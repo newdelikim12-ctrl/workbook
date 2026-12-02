@@ -105,7 +105,7 @@ def dialog_regressions(browser,base,image_path):
         page.locator('#cnEditor button[type=submit]').click();page.wait_for_selector('#cnEditor .cn-dialog-error:not(:empty)')
         assert page.locator('#cnField-text').is_enabled() and page.locator('#cnField-text').input_value()=='Local note draft\nKeep this line'
         assert page.evaluate('id=>CaptureStore.listItems().then(items=>items.find(i=>i.id===id).text)',note['id'])=='Other window note'
-        page.locator('#cnEditor button[type=button]').click();page.evaluate('()=>CaptureNotebook.open()')
+        page.locator('#cnEditor').get_by_role('button',name='취소',exact=True).click();page.evaluate('()=>CaptureNotebook.open()')
         page.locator('#cnFileInput').set_input_files(str(image_path));page.wait_for_selector('#cnItems .cn-item[data-item-id] .cn-capture-image')
         image=page.evaluate("()=>CaptureStore.listItems().then(items=>items.find(i=>i.kind==='image'))")
         page.locator(f'.cn-item[data-item-id="{image["id"]}"] [data-action=edit-item]').click()
@@ -116,12 +116,12 @@ def dialog_regressions(browser,base,image_path):
         assert page.locator('#cnField-caption').is_enabled() and page.locator('#cnField-caption').input_value()=='Local image memo\nKeep this line'
         actual=page.evaluate('id=>CaptureStore.listItems().then(items=>items.find(i=>i.id===id))',image['id'])
         assert actual['title']==image['title'] and actual['caption']=='Other window memo'
-        page.locator('#cnEditor button[type=button]').click()
+        page.locator('#cnEditor').get_by_role('button',name='취소',exact=True).click()
         page.evaluate("()=>{window.dialogRealStore=CaptureStore;window.CaptureStore={...CaptureStore,addNote:(...args)=>new Promise((resolve,reject)=>{window.rejectDialogSave=reject})};}")
         page.locator('[data-action=new-note]').click();page.locator('#cnField-text').fill('Pending save draft\nKeep every line')
         page.locator('#cnEditor button[type=submit]').click();page.wait_for_function('typeof rejectDialogSave==="function"')
         assert page.locator('#cnField-text').is_disabled() and page.locator('#cnEditor form').get_attribute('aria-busy')=='true'
-        assert page.locator('#cnEditor button[type=button]').is_disabled()
+        assert page.locator('#cnEditor').get_by_role('button',name='취소',exact=True).is_disabled()
         page.keyboard.press('Escape');assert page.locator('#cnEditor').evaluate('(dialog)=>dialog.open')
         page.evaluate("()=>rejectDialogSave(new DOMException('full','QuotaExceededError'))")
         page.wait_for_selector('#cnEditor .cn-dialog-error:not(:empty)')
@@ -135,7 +135,7 @@ def dialog_regressions(browser,base,image_path):
         assert page.locator('#studyView').is_visible() and page.evaluate('()=>CaptureStore.ready()')==before
         page.evaluate("showTab('captures')");page.wait_for_selector('#cnItems .cn-item')
         page.locator('[data-action=new-note]').click();assert page.locator('#cnField-text').input_value()==''
-        page.locator('#cnEditor button[type=button]').click()
+        page.locator('#cnEditor').get_by_role('button',name='취소',exact=True).click()
 
         peer=context.new_page()
         peer.goto(base+'/manifest.json')
@@ -246,6 +246,17 @@ def run():
                 page.locator('#cnField-title').fill('첫 캡처');page.locator('#cnField-caption').fill('자료 메모\n보존할 줄바꿈');page.locator('#cnEditor button[type=submit]').click()
                 page.wait_for_function("document.querySelector('#cnItems .cn-item-title').textContent==='첫 캡처'")
                 page.locator('[data-action=mode-list]').click();assert page.locator('#cnItems').get_attribute('data-mode')=='list'
+                first.locator('[data-action=edit-title]').click()
+                title=first.get_by_role('textbox',name='자료 제목')
+                assert title.input_value()=='첫 캡처' and page.locator('#cnEditor').is_hidden()
+                first.locator('.cn-title-field .clear-x').click()
+                assert title.input_value()==''
+                title.press('Escape')
+                assert first.locator('.cn-item-title').inner_text()=='첫 캡처'
+                first.locator('[data-action=edit-title]').click()
+                title.fill('바로 수정한 제목');title.press('Enter')
+                page.wait_for_function("document.querySelector('#cnItems .cn-item-title')?.textContent==='바로 수정한 제목'")
+                assert first.locator('.cn-caption').inner_text()=='자료 메모\n보존할 줄바꿈'
                 page.locator('#cnItems .cn-item').first.locator('summary').click()
                 menu=page.locator('#cnItems .cn-item').first.locator('.cn-menu-panel').bounding_box();assert menu['x']>=0 and menu['x']+menu['width']<=width
                 page.locator('#cnItems .cn-item').first.locator('summary').click()
@@ -256,7 +267,7 @@ def run():
                 page.evaluate("()=>{window.originalCaptureAdd=IDBObjectStore.prototype.add;IDBObjectStore.prototype.add=function(...args){if(this.name==='items')throw new DOMException('quota','QuotaExceededError');return window.originalCaptureAdd.apply(this,args);};}")
                 page.locator('#cnEditor button[type=submit]').click();page.wait_for_selector('#cnEditor .cn-dialog-error:not(:empty)')
                 assert page.locator('#cnField-text').input_value()=='저장 실패에도 유지할 초안\n둘째 줄'
-                page.evaluate('()=>{IDBObjectStore.prototype.add=window.originalCaptureAdd;}');page.locator('#cnEditor button[type=button]').click()
+                page.evaluate('()=>{IDBObjectStore.prototype.add=window.originalCaptureAdd;}');page.locator('#cnEditor').get_by_role('button',name='취소',exact=True).click()
                 if width==390:
                     before=page.evaluate('CaptureStore.ready()')
                     with page.expect_download() as downloaded:page.locator('[data-action=export]').click()
@@ -270,7 +281,7 @@ def run():
                     bad=fixtures/'invalid.json';bad.write_text('{bad-json')
                     page.locator('#cnRestoreInput').set_input_files(str(bad));page.locator('#cnEditor button[type=submit]').click();page.wait_for_selector('#cnEditor .cn-dialog-error:not(:empty)')
                     assert page.evaluate('CaptureStore.ready()')==snapshot
-                    page.locator('#cnEditor button[type=button]').click()
+                    page.locator('#cnEditor').get_by_role('button',name='취소',exact=True).click()
                     page.evaluate('()=>navigator.serviceWorker.ready');page.wait_for_function('!!navigator.serviceWorker.controller')
                     assert page.evaluate("async()=>!!(await caches.match('vendor/pdfjs/pdf.worker.min.mjs'))")
                     context.set_offline(True);page.reload(wait_until='domcontentloaded')
@@ -282,6 +293,7 @@ def run():
                 else:
                     page.reload(wait_until='domcontentloaded');page.wait_for_selector('#cnItems .cn-item');assert page.locator('#cnItems .cn-item').count()==4
                 assert page.locator('#cnItems .cn-note-text').inner_text()=='핵심 첫 줄\n둘째 줄 with W and P'
+                assert page.locator('#cnItems .cn-item-title').first.inner_text()=='바로 수정한 제목'
                 assert page.locator('#cnItems .cn-caption').inner_text()=='자료 메모\n보존할 줄바꿈'
                 assert page.evaluate('JSON.stringify(words)')==words_before
                 assert page.evaluate("localStorage.getItem('decks')")==disk_before

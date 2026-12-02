@@ -43,11 +43,20 @@
 #captureView .cn-items{display:flex;flex-direction:column;gap:14px}
 #captureView .cn-item{min-width:0;background:var(--container-bg);border:1px solid var(--input-border);border-radius:17px;box-shadow:0 3px 12px var(--shadow);position:relative}
 #captureView .cn-item-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:15px 16px 12px}
-#captureView .cn-item-info{min-width:0}
+#captureView .cn-item-info{flex:1;min-width:0}
 #captureView .cn-item-type{display:block;font-size:9px;line-height:1.4;font-weight:750;letter-spacing:1.3px;color:var(--accent);margin-bottom:4px}
 #captureView .cn-item-title{display:block;margin:0;padding:0;background:none;border:0;border-radius:0;color:var(--text-title);font-size:16px;line-height:1.5;font-weight:700;cursor:default;overflow-wrap:anywhere;user-select:text}
 #captureView .cn-item-title::after{display:none}
 #captureView .cn-item-title:hover{transform:none;background:none}
+#captureView .cn-title-button{max-width:100%;padding:0;background:none;border:0;border-radius:4px;color:inherit;font:inherit;text-align:left;overflow-wrap:anywhere}
+#captureView .cn-title-button::after{content:'✎';display:inline-block;margin-inline-start:7px;color:var(--accent);font-size:.95em}
+#captureView .cn-title-button:hover{color:var(--accent)}
+#captureView .cn-title-controls{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0;padding:0;margin:0;border:0}
+#captureView .cn-title-field{flex:1 1 11rem;min-width:0}
+#captureView .cn-title-input{width:100%;min-width:0;padding:7px 9px;border:1px solid var(--input-border);border-radius:9px;font-size:16px}
+#captureView .cn-title-actions{display:flex;gap:6px;flex-wrap:wrap}
+#captureView .cn-title-error{margin:5px 0 0;color:var(--danger);font-size:12px;overflow-wrap:anywhere}
+#captureView .cn-title-error:empty{display:none}
 #captureView .cn-item-menu{position:relative;flex-shrink:0}
 #captureView .cn-menu-trigger{display:flex;justify-content:center;align-items:center;width:36px;min-height:32px;border:1px solid var(--input-border);border-radius:9px;background:var(--h3-bg);color:var(--muted);font-size:22px;line-height:1;cursor:pointer;list-style:none}
 #captureView .cn-menu-trigger::-webkit-details-marker{display:none}

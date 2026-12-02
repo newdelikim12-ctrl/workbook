@@ -64,7 +64,11 @@ function renderItems(){
  const pending=[];
  items.forEach((item,index)=>{
   const card=node('article','cn-item'+(item.kind==='note'?' cn-note-card':''));card.dataset.itemId=item.id;
-  const head=node('div','cn-item-head');const info=node('div','cn-item-info');info.append(node('span','cn-item-type',item.kind==='pdf'?'PDF':item.kind==='image'?'IMAGE':'MEMO'),node('h3','cn-item-title',item.title||(item.kind==='note'?'내 메모':item.fileName||'학습 자료')));
+  const head=node('div','cn-item-head');const info=node('div','cn-item-info');
+  const titleText=item.title||(item.kind==='note'?'내 메모':item.fileName||'학습 자료');
+  const title=node('h3','cn-item-title'),titleButton=action(titleText,'edit-title','cn-title-button',item.id);
+  titleButton.setAttribute('aria-label',titleText+' 제목 편집');title.append(titleButton);
+  info.append(node('span','cn-item-type',item.kind==='pdf'?'PDF':item.kind==='image'?'IMAGE':'MEMO'),title);
   const menu=node('details','cn-item-menu');const summary=node('summary','cn-menu-trigger','⋯');summary.setAttribute('aria-label',(item.title||'자료')+' 관리');const menuPanel=node('div','cn-menu-panel');
   for(const [label,name] of [['아래에 파일 삽입','insert-files'],['아래에 메모 삽입','insert-note'],['위로 이동','up'],['아래로 이동','down'],['다른 목록으로 이동','move']]){const b=action(label,name,'cn-menu-button',item.id);if(name==='up')b.disabled=state.items[0]?.id===item.id;if(name==='down')b.disabled=state.items[state.items.length-1]?.id===item.id;if(name==='move')b.disabled=state.groups.length<2;menuPanel.append(b);}
   if(item.kind==='image')menuPanel.append(action('사진 편집','edit-image','cn-menu-button',item.id));
@@ -75,6 +79,58 @@ function renderItems(){
  });
  if('IntersectionObserver' in window){state.observer=new IntersectionObserver(entries=>{for(const entry of entries){if(!entry.isIntersecting)continue;state.observer?.unobserve(entry.target);const item=state.items.find(i=>i.id===entry.target.dataset.mediaId);if(item)mountMedia(entry.target,item,seq);}}, {rootMargin:'700px 0px'});pending.forEach(([host])=>state.observer.observe(host));}
  else pending.forEach(([host,item])=>mountMedia(host,item,seq));
+}
+function editItemTitle(item,trigger){
+ const heading=trigger.parentElement;
+ const form=node('form','cn-title-form');
+ const controls=node('fieldset','cn-title-controls');
+ const field=node('div','cn-title-field input-clear input-clear-auto');
+ const input=node('input','cn-title-input');
+ input.type='text';input.required=true;input.maxLength=200;
+ input.value=trigger.textContent;input.enterKeyHint='done';
+ input.setAttribute('aria-label','자료 제목');
+ field.append(input);
+ const buttons=node('div','cn-title-actions');
+ const save=node('button','cn-button cn-small cn-primary','저장');save.type='submit';
+ const cancel=node('button','cn-button cn-small cn-outline','취소');cancel.type='button';
+ buttons.append(save,cancel);controls.append(field,buttons);
+ const error=node('p','cn-title-error');error.setAttribute('role','alert');
+ form.append(controls,error);heading.replaceWith(form);
+
+ const finish=()=>{
+  const restoreFocus=form.contains(document.activeElement)||document.activeElement===document.body;
+  form.replaceWith(heading);
+  if(restoreFocus)trigger.focus({preventScroll:true});
+ };
+ cancel.addEventListener('click',finish);
+ form.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&!e.isComposing&&!controls.disabled){e.preventDefault();finish();}
+ });
+ input.addEventListener('input',()=>{error.textContent='';});
+ form.addEventListener('submit',async e=>{
+  e.preventDefault();
+  if(controls.disabled)return;
+  controls.disabled=true;form.setAttribute('aria-busy','true');error.textContent='';
+  try{
+   const updated=await window.CaptureStore.updateItem(item.id,{title:input.value},{expected:{title:item.title}});
+   if(!state.visible||state.groupId!==item.groupId)return;
+   if(!form.isConnected){await refresh();return;}
+   item.title=updated.title;item.updatedAt=updated.updatedAt;
+   if(itemMatches(item)){
+    trigger.textContent=item.title;trigger.setAttribute('aria-label',item.title+' 제목 편집');
+    const card=form.closest('.cn-item');
+    card.querySelector('.cn-menu-trigger').setAttribute('aria-label',item.title+' 관리');
+    card.querySelector('.cn-media-host')?.setAttribute('aria-label',item.title+' 보기');
+    updateRevealButtons(item);
+    finish();
+   }else{
+    renderItems();ui.search.focus({preventScroll:true});
+   }
+   status('제목을 저장했어요.');
+  }catch(err){error.textContent=errorText(err);}
+  finally{controls.disabled=false;form.removeAttribute('aria-busy');}
+ });
+ input.focus();input.select();
 }
 function revealable(item){return item?.kind==='image'&&!!item.editedFileId;}
 function isRevealed(item){return revealable(item)&&state.revealed.has(item.id);}
@@ -134,6 +190,7 @@ async function onClick(e){
   if(name==='upload'){selectFiles();return;}if(name==='insert-files'){selectFiles(id);return;}
   if(name==='new-group'){groupDialog();return;}if(name==='rename-group'){groupDialog(state.groups.find(g=>g.id===state.groupId));return;}if(name==='delete-group'){deleteGroupDialog();return;}
   if(name==='new-note'||name==='insert-note'){noteDialog(null,name==='insert-note'?id:null);return;}
+  if(name==='edit-title'&&item){editItemTitle(item,b);return;}
   if(name==='edit-item'&&item){if(item.kind==='note')noteDialog(item);else fileDialog(item);return;}
   if(name==='reveal-image'&&item){await toggleReveal(item);return;}
   if(name==='edit-image'&&item){await editImage(item);return;}
@@ -144,7 +201,7 @@ async function onClick(e){
   if(name==='restore'){ui.restore.click();return;}
  }catch(err){/* busy() has already shown the recoverable failure. */}
 }
-function makeField(spec){const wrap=node('label','cn-field');wrap.append(node('span','cn-field-label',spec.label));const input=node(spec.type==='textarea'?'textarea':spec.type==='select'?'select':'input');input.name=spec.name;input.id='cnField-'+spec.name;if(spec.type==='textarea'){input.rows=spec.rows||5;input.enterKeyHint='enter';}else if(spec.type!=='select')input.type='text';if(spec.required)input.required=true;if(spec.maxLength)input.maxLength=spec.maxLength;if(spec.options)for(const option of spec.options){const o=node('option','',option.label);o.value=option.value;input.append(o);}input.value=spec.value||'';if(spec.placeholder)input.placeholder=spec.placeholder;wrap.append(input);return wrap;}
+function makeField(spec){const wrap=node('div','cn-field');const label=node('label','cn-field-label',spec.label);const input=node(spec.type==='textarea'?'textarea':spec.type==='select'?'select':'input');input.name=spec.name;input.id='cnField-'+spec.name;label.htmlFor=input.id;if(spec.type==='textarea'){input.rows=spec.rows||5;input.enterKeyHint='enter';}else if(spec.type!=='select')input.type='text';if(spec.required)input.required=true;if(spec.maxLength)input.maxLength=spec.maxLength;if(spec.options)for(const option of spec.options){const o=node('option','',option.label);o.value=option.value;input.append(o);}input.value=spec.value||'';if(spec.placeholder)input.placeholder=spec.placeholder;wrap.append(label,input);return wrap;}
 function showDialog(config){
  if(ui.editor.open)return;ui.editor.replaceChildren();const form=node('form','cn-editor-form');form.method='dialog';const title=node('h3','cn-dialog-title',config.title);title.id='cnEditorTitle';form.append(title);if(config.description)form.append(node('p','cn-dialog-description',config.description));for(const field of config.fields||[])form.append(makeField(field));const error=node('p','cn-dialog-error');error.setAttribute('role','alert');const actions=node('div','cn-dialog-actions');const cancel=node('button','cn-button cn-outline','취소');cancel.type='button';const submit=node('button','cn-button '+(config.danger?'cn-danger-solid':'cn-primary'),config.submitLabel||'저장');submit.type='submit';actions.append(cancel,submit);form.append(error,actions);ui.editor.append(form);
  cancel.addEventListener('click',()=>ui.editor.close());form.addEventListener('submit',async e=>{e.preventDefault();if(state.editorBusy||!form.reportValidity())return;const values=Object.fromEntries(new FormData(form)),controls=[...form.querySelectorAll('input,textarea,select,button')];error.textContent='';state.editorBusy=true;form.setAttribute('aria-busy','true');controls.forEach(control=>control.disabled=true);try{await config.onSubmit(values);ui.editor.close();await refresh();if(config.success)status(config.success);}catch(err){if(err?.name==='CaptureDeleteConflict')await refresh();error.textContent=errorText(err);}finally{state.editorBusy=false;form.setAttribute('aria-busy','false');controls.forEach(control=>control.disabled=false);if(!ui.editor.open)ui.editor.replaceChildren();}});
