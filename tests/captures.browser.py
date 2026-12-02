@@ -18,6 +18,10 @@ ROOT=Path(__file__).resolve().parents[1]
 class Quiet(SimpleHTTPRequestHandler):
     def log_message(self,*args): pass
 
+def click_menu(card, name):
+    card.locator('.cn-item-menu summary').click()
+    card.locator(f'.cn-item-menu [data-action="{name}"]').click()
+
 def png(path,width,height,color):
     def chunk(kind,data):
         return struct.pack('>I',len(data))+kind+data+struct.pack('>I',zlib.crc32(kind+data)&0xffffffff)
@@ -99,7 +103,7 @@ def dialog_regressions(browser,base,image_path):
     try:
         page.goto(base+'/',wait_until='domcontentloaded');page.evaluate("showTab('captures')");page.wait_for_selector('#cnGroupChips button')
         note=page.evaluate("async()=>{const [group]=await CaptureStore.listGroups();const note=await CaptureStore.addNote(group.id,'Original note');await CaptureNotebook.open();return note;}")
-        page.locator(f'.cn-item[data-item-id="{note["id"]}"] [data-action=edit-item]').click()
+        click_menu(page.locator(f'.cn-item[data-item-id="{note["id"]}"]'), 'edit-item')
         page.locator('#cnField-text').fill('Local note draft\nKeep this line')
         page.evaluate("id=>CaptureStore.updateItem(id,{text:'Other window note'})",note['id'])
         page.locator('#cnEditor button[type=submit]').click();page.wait_for_selector('#cnEditor .cn-dialog-error:not(:empty)')
@@ -108,7 +112,7 @@ def dialog_regressions(browser,base,image_path):
         page.locator('#cnEditor').get_by_role('button',name='취소',exact=True).click();page.evaluate('()=>CaptureNotebook.open()')
         page.locator('#cnFileInput').set_input_files(str(image_path));page.wait_for_selector('#cnItems .cn-item[data-item-id] .cn-capture-image')
         image=page.evaluate("()=>CaptureStore.listItems().then(items=>items.find(i=>i.kind==='image'))")
-        page.locator(f'.cn-item[data-item-id="{image["id"]}"] [data-action=edit-item]').click()
+        click_menu(page.locator(f'.cn-item[data-item-id="{image["id"]}"]'), 'edit-item')
         page.locator('#cnField-title').fill('Local image title');page.locator('#cnField-caption').fill('Local image memo\nKeep this line')
         page.evaluate("id=>CaptureStore.updateItem(id,{caption:'Other window memo'})",image['id'])
         page.locator('#cnEditor button[type=submit]').click();page.wait_for_selector('#cnEditor .cn-dialog-error:not(:empty)')
@@ -221,11 +225,28 @@ def run():
                 assert page.locator('#captureView').is_visible() and page.evaluate('currentIndex')==0
                 page.locator('[data-action=new-group]').click();page.locator('#cnField-name').fill('시험 캡처');page.locator('#cnEditor button[type=submit]').click()
                 page.wait_for_function("document.querySelector('.cn-group-title').textContent==='시험 캡처'")
-                page.locator('#cnFileInput').set_input_files([str(one),str(two),str(document)])
+                page.locator('#cnFileInput').set_input_files([str(one),str(document)])
+                page.wait_for_function("document.querySelectorAll('#cnItems .cn-item').length===2")
+                cards=page.locator('#cnItems .cn-item');first=cards.first
+                with page.expect_file_chooser() as chooser:
+                    click_menu(first, 'insert-files')
+                chooser.value.set_files(str(two))
                 page.wait_for_function("document.querySelectorAll('#cnItems .cn-item').length===3",timeout=20000)
-                pdf_card=page.locator('#cnItems .cn-item').nth(2);pdf_card.scroll_into_view_if_needed()
+                assert cards.locator('.cn-item-title').all_inner_texts()==[one.name,two.name,document.name]
+                page.wait_for_function("document.querySelectorAll('#cnItems .cn-capture-image').length===2")
+                assert cards.locator('.cn-item-foot').count()==0
+                menu_actions=first.locator('.cn-item-menu [data-action]')
+                assert not menu_actions.first.is_visible()
+                assert cards.evaluate_all("""([first,second,pdf])=>{
+                  const a=first.getBoundingClientRect(),b=second.getBoundingClientRect(),c=pdf.getBoundingClientRect();
+                  const host=first.querySelector('.cn-media-host'),image=host.getBoundingClientRect();
+                  const memo=first.querySelector('[data-action=edit-memo]').getBoundingClientRect();
+                  const imageGap=b.top-a.bottom, nextGap=c.top-b.bottom;
+                  return memo.bottom<=image.top&&a.x===b.x&&a.width===b.width&&a.bottom-image.bottom<=2&&imageGap>=0&&imageGap<=10&&imageGap<nextGap;
+                }""")
+                pdf_card=cards.nth(2);pdf_card.scroll_into_view_if_needed()
                 page.wait_for_function("document.querySelectorAll('#cnItems .cn-pdf-page').length===3",timeout=20000)
-                pdf_card.locator('[data-action=view]').click();page.wait_for_selector('#cnViewer .cn-pdf-page')
+                click_menu(pdf_card, 'view');page.wait_for_selector('#cnViewer .cn-pdf-page')
                 viewer=page.locator('#cnViewer')
                 assert viewer.locator('.cn-pdf-page').count()==3
                 assert viewer.get_by_role('button',name='확대',exact=True).count()==0
@@ -237,12 +258,22 @@ def run():
                 viewer.get_by_role('button',name='오른쪽으로 회전').click()
                 assert first_page.evaluate('(e)=>e.clientHeight<e.clientWidth')
                 viewer.get_by_role('button',name='자료 보기 닫기').click()
-                first=page.locator('#cnItems .cn-item').first;first.locator('summary').click();first.locator('[data-action=insert-note]').click()
+                click_menu(first, 'insert-note')
                 page.locator('#cnField-text').fill('핵심 첫 줄');page.locator('#cnField-text').press('Enter');page.keyboard.insert_text('둘째 줄 with W and P')
                 assert page.locator('#cnEditor').evaluate('(e)=>e.open')
                 page.locator('#cnEditor button[type=submit]').click();page.wait_for_function("document.querySelectorAll('#cnItems .cn-item').length===4")
-                assert page.locator('#cnItems .cn-item').nth(1).locator('.cn-note-text').inner_text()=='핵심 첫 줄\n둘째 줄 with W and P'
-                first=page.locator('#cnItems .cn-item').first;first.locator('[data-action=edit-item]').click()
+                note=cards.nth(1)
+                assert note.locator('.cn-note-text').inner_text()=='핵심 첫 줄\n둘째 줄 with W and P'
+                note.locator('[data-action=edit-memo]').click()
+                note_memo=note.get_by_role('textbox',name='메모',exact=True)
+                assert note_memo.input_value()=='핵심 첫 줄\n둘째 줄 with W and P' and page.locator('#cnEditor').is_hidden()
+                note_memo.fill('저장하지 않을 초안');note_memo.press('Escape')
+                assert note.locator('.cn-note-text').inner_text()=='핵심 첫 줄\n둘째 줄 with W and P'
+                updated_note='핵심 첫 줄\n바로 수정한 둘째 줄'
+                note.locator('[data-action=edit-memo]').click();note_memo.fill(updated_note)
+                note_memo.press('Control+Enter');note_memo.wait_for(state='hidden')
+                assert note.locator('.cn-note-text').inner_text()==updated_note
+                click_menu(first, 'edit-item')
                 page.locator('#cnField-title').fill('첫 캡처');page.locator('#cnField-caption').fill('자료 메모\n보존할 줄바꿈');page.locator('#cnEditor button[type=submit]').click()
                 page.wait_for_function("document.querySelector('#cnItems .cn-item-title').textContent==='첫 캡처'")
                 page.locator('[data-action=mode-list]').click();assert page.locator('#cnItems').get_attribute('data-mode')=='list'
@@ -257,6 +288,21 @@ def run():
                 title.fill('바로 수정한 제목');title.press('Enter')
                 page.wait_for_function("document.querySelector('#cnItems .cn-item-title')?.textContent==='바로 수정한 제목'")
                 assert first.locator('.cn-caption').inner_text()=='자료 메모\n보존할 줄바꿈'
+                memo_button=first.locator('[data-action=edit-memo]')
+                memo_form=first.locator('.cn-memo-form')
+                memo=first.get_by_role('textbox',name='자료 메모',exact=True)
+                memo_button.click()
+                assert memo.input_value()=='자료 메모\n보존할 줄바꿈' and page.locator('#cnEditor').is_hidden()
+                memo.fill('저장하지 않을 자료 메모');memo_form.get_by_role('button',name='취소',exact=True).click()
+                assert first.locator('.cn-caption').inner_text()=='자료 메모\n보존할 줄바꿈'
+                memo_button.click();memo.fill('');memo_form.get_by_role('button',name='저장',exact=True).click()
+                memo_form.wait_for(state='hidden')
+                assert memo_button.inner_text()=='메모 추가'
+                memo_button.click()
+                assert memo.input_value()==''
+                memo.fill('바로 적은 메모');memo.press('Enter');page.keyboard.insert_text('보존할 줄바꿈')
+                memo_form.get_by_role('button',name='저장',exact=True).click();memo_form.wait_for(state='hidden')
+                assert first.locator('.cn-caption').inner_text()=='바로 적은 메모\n보존할 줄바꿈'
                 page.locator('#cnItems .cn-item').first.locator('summary').click()
                 menu=page.locator('#cnItems .cn-item').first.locator('.cn-menu-panel').bounding_box();assert menu['x']>=0 and menu['x']+menu['width']<=width
                 page.locator('#cnItems .cn-item').first.locator('summary').click()
@@ -292,9 +338,9 @@ def run():
                     context.set_offline(False)
                 else:
                     page.reload(wait_until='domcontentloaded');page.wait_for_selector('#cnItems .cn-item');assert page.locator('#cnItems .cn-item').count()==4
-                assert page.locator('#cnItems .cn-note-text').inner_text()=='핵심 첫 줄\n둘째 줄 with W and P'
+                assert page.locator('#cnItems .cn-note-text').inner_text()==updated_note
                 assert page.locator('#cnItems .cn-item-title').first.inner_text()=='바로 수정한 제목'
-                assert page.locator('#cnItems .cn-caption').inner_text()=='자료 메모\n보존할 줄바꿈'
+                assert first.locator('.cn-caption').inner_text()=='바로 적은 메모\n보존할 줄바꿈'
                 assert page.evaluate('JSON.stringify(words)')==words_before
                 assert page.evaluate("localStorage.getItem('decks')")==disk_before
                 page.locator('#tabList').click();assert page.locator('#listStudyView').is_visible()

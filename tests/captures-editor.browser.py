@@ -85,6 +85,11 @@ def image_card(page, item_id):
     return page.locator(f'#cnItems .cn-item[data-item-id="{item_id}"]')
 
 
+def click_menu(card, name):
+    card.locator('.cn-item-menu summary').click()
+    card.locator(f'.cn-item-menu [data-action="{name}"]').click()
+
+
 def action(page, name):
     return page.locator(f'{EDITOR} [data-cne-action="{name}"]')
 
@@ -95,11 +100,11 @@ def tool(page, name):
 
 def open_editor(page, item_id, viewer=False):
     if viewer:
-        image_card(page, item_id).locator('.cn-item-actions [data-action="view"]').click()
+        click_menu(image_card(page, item_id), 'view')
         page.wait_for_selector('#cnViewer[open]')
         page.locator('#cnViewer [data-action="viewer-edit-image"]').click()
     else:
-        image_card(page, item_id).locator('.cn-item-actions [data-action="edit-image"]').click()
+        click_menu(image_card(page, item_id), 'edit-image')
     page.wait_for_selector(f'{EDITOR}[open][data-state="ready"]')
     assert page.locator('#cneViewport').evaluate("""viewport=>{
         const {width,height}=viewport.querySelector('#cneOverlay').getBoundingClientRect();
@@ -366,7 +371,7 @@ def delayed_open_races(browser, base, image_path):
                 editorPendingFiles.push(()=>editorRealStore.getFile(id).then(resolve,reject));
               })};
             }""")
-            image_card(page, image_id).locator('.cn-item-actions [data-action="edit-image"]').click()
+            click_menu(image_card(page, image_id), 'edit-image')
             page.wait_for_function('editorPendingFiles.length>=1')
             if destination == 'close-reopen':
                 page.locator('#tabStudy').click();page.locator('#tabCapture').click()

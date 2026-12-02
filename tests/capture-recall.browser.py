@@ -83,6 +83,12 @@ def card(page, item_id):
     return page.locator(f'#cnItems .cn-item[data-item-id="{item_id}"]')
 
 
+def open_menu_action(page, item_id, name):
+    item = card(page, item_id)
+    item.locator('.cn-item-menu summary').click()
+    return item.locator(f'.cn-item-menu [data-action="{name}"]')
+
+
 def card_image(item_id):
     return f'#cnItems .cn-item[data-item-id="{item_id}"] .cn-capture-image'
 
@@ -96,7 +102,7 @@ def tool(page, name):
 
 
 def open_editor(page, item_id):
-    card(page, item_id).locator('.cn-item-actions [data-action="edit-image"]').click()
+    open_menu_action(page, item_id, 'edit-image').click()
     page.wait_for_selector(f'{EDITOR}[open][data-state="ready"]')
     assert page.locator('#cneOverlay').bounding_box()['width'] > 0
 
@@ -123,7 +129,7 @@ def save(page, item_id):
 
 
 def peek(page, item_id, revealed, viewer=False):
-    button = page.locator('#cnViewer [data-action="reveal-image"]') if viewer else card(page, item_id).locator('.cn-item-actions [data-action="reveal-image"]')
+    button = page.locator('#cnViewer [data-action="reveal-image"]') if viewer else open_menu_action(page, item_id, 'reveal-image')
     button.click()
     assert button.get_attribute('aria-pressed') == str(revealed).lower()
     selector = '#cnViewer .cn-capture-image' if viewer else card_image(item_id)
@@ -258,14 +264,15 @@ def run_width(browser, base, width, paths):
         peek(page,second,True);peek(page,second,False);peek(page,first,False)
         assert page.evaluate('recallWrites')==0
         # A burst of toggles must settle on the last requested image, independently.
-        page.evaluate("""id=>{const button=document.querySelector('#cnItems .cn-item[data-item-id="'+id+'"] .cn-item-actions [data-action="reveal-image"]');for(let i=0;i<8;i++)button.click();}""",first)
-        poll(page,"id=>document.querySelector('#cnItems .cn-item[data-item-id=\"'+id+'\"] .cn-item-actions [data-action=\"reveal-image\"]').getAttribute('aria-pressed')==='false'",first)
+        reveal = open_menu_action(page, first, 'reveal-image')
+        reveal.evaluate('button=>{for(let i=0;i<8;i++)button.click();}')
+        assert reveal.get_attribute('aria-pressed')=='false'
         poll(page,"async id=>{const item=document.querySelector('#cnItems .cn-item[data-item-id=\"'+id+'\"] .cn-capture-image');return !!item?.complete&&item.naturalWidth>0;}",first)
         assert displayed(page,card_image(first))['hash']==edited['hash']
         assert page.evaluate('recallWrites')==0
         page.evaluate("()=>{for(const [name,original] of Object.entries(recallIDB))IDBObjectStore.prototype[name]=original;}")
 
-        card(page,first).locator('.cn-item-actions [data-action="view"]').click();page.wait_for_selector('#cnViewer[open]')
+        open_menu_action(page, first, 'view').click();page.wait_for_selector('#cnViewer[open]')
         page.locator('#cnViewer [aria-label="오른쪽으로 회전"]').click()
         poll(page,"()=>document.querySelector('#cnViewer .cn-capture-image').style.transform.includes('rotate(90deg)')")
         transform=page.locator('#cnViewer .cn-capture-image').evaluate('(e)=>e.style.transform')
