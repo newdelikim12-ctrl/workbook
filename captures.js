@@ -125,7 +125,8 @@ function renderItem(item){
   info.append(node('span','cn-item-type',item.kind==='pdf'?'PDF':item.kind==='image'?'IMAGE':'MEMO'),title);
   const memo=action('','edit-memo',item.kind==='note'?'cn-memo-button cn-note-text':'cn-memo-button cn-caption',item.id);
   updateMemoButton(memo,item);
-  if(item.kind!=='note')info.append(memo);
+  const memoArea=node('div','cn-item-memo');memoArea.append(memo);
+  if(item.kind!=='note')info.append(memoArea);
   const menu=node('details','cn-item-menu');const summary=node('summary','cn-menu-trigger','⋯');summary.setAttribute('aria-label',(item.title||'자료')+' 관리');const menuPanel=node('div','cn-menu-panel');
   menu.addEventListener('toggle',()=>{if(menu.open&&menu.isConnected)fitItemMenu(menu,menuPanel);});
   menuPanel.append(action(item.kind==='note'?'메모 편집':'제목·메모','edit-item','cn-menu-button',item.id));
@@ -137,7 +138,7 @@ function renderItem(item){
   if(item.kind!=='note')menuPanel.append(action('보기','view','cn-menu-button',item.id));
   for(const [label,name] of [['아래에 파일 삽입','insert-files'],['아래에 메모 삽입','insert-note'],['위로 이동','up'],['아래로 이동','down'],['다른 목록으로 이동','move']]){const b=action(label,name,'cn-menu-button',item.id);if(name==='up')b.disabled=state.items[0]?.id===item.id;if(name==='down')b.disabled=state.items[state.items.length-1]?.id===item.id;if(name==='move')b.disabled=state.groups.length<2;menuPanel.append(b);}
   if(item.kind!=='note')menuPanel.append(action('원본 저장','download','cn-menu-button',item.id));menuPanel.append(action('삭제','delete-item','cn-menu-button cn-danger',item.id));menu.append(summary,menuPanel);head.append(info,menu);card.append(head);
-  if(item.kind==='note'){card.append(memo);return {card,media:null};}
+  if(item.kind==='note'){card.append(memoArea);return {card,media:null};}
   const media=node('div','cn-media-host');media.dataset.mediaId=item.id;media.setAttribute('role','button');media.tabIndex=0;media.setAttribute('aria-label',(item.title||'자료')+' 보기');media.addEventListener('click',e=>{if(e.target.closest('a,button'))return;openViewer(item);});media.addEventListener('keydown',e=>{if(e.target===media&&(e.key==='Enter'||e.key===' ')){e.preventDefault();openViewer(item);}});media.append(node('div','cn-media-loading',item.kind==='pdf'?'PDF를 준비하는 중…':'이미지를 준비하는 중…'));card.append(media);
   return {card,media};
 }
@@ -168,13 +169,13 @@ function editItemInline(item,trigger,key){
  const controls=node('fieldset','cn-inline-controls');
  const field=node('div',isTitle?'cn-title-field input-clear input-clear-auto':'cn-memo-field');
  const input=node(isTitle?'input':'textarea','cn-inline-input');
+ const label=node('label','cn-field-label',isTitle?'자료 제목':key==='text'?'메모':'자료 메모');
+ input.id='cnInline-'+key+'-'+item.id;label.htmlFor=input.id;
  input.required=key!=='caption';
  if(isTitle){
   input.type='text';input.maxLength=200;input.enterKeyHint='done';
-  input.setAttribute('aria-label','자료 제목');
  }else{
   input.rows=3;input.enterKeyHint='enter';
-  input.setAttribute('aria-label',key==='text'?'메모':'자료 메모');
  }
  input.value=isTitle?trigger.textContent:original||'';
  field.append(input);
@@ -183,7 +184,7 @@ function editItemInline(item,trigger,key){
  const cancel=node('button','cn-button cn-small cn-outline','취소');cancel.type='button';
  buttons.append(save,cancel);controls.append(field,buttons);
  const error=node('p','cn-inline-error');error.setAttribute('role','alert');
- form.append(controls,error);display.replaceWith(form);
+ form.append(label,controls,error);display.replaceWith(form);
 
  const finish=()=>{
   const restoreFocus=form.contains(document.activeElement)||document.activeElement===document.body;
@@ -364,7 +365,7 @@ function showDialog(config){
 }
 function groupDialog(group){showDialog({title:group?'목록 이름 변경':'새 목록 만들기',fields:[{name:'name',label:'목록 이름',required:true,maxLength:100,value:group?.name||'',placeholder:'예: 영어 독해, 시험 오답 모음'}],submitLabel:group?'변경':'만들기',success:group?'목록 이름을 변경했어요.':'새 목록을 만들었어요.',onSubmit:async v=>{if(group)await window.CaptureStore.renameGroup(group.id,v.name);else{const added=await window.CaptureStore.createGroup(v.name);state.groupId=added.id;}}});}
 function noteDialog(item,afterId=null){const groupId=state.groupId,expected=item?{text:item.text}:null;showDialog({title:item?'메모 편집':'메모 삽입',fields:[{name:'text',label:'메모',type:'textarea',required:true,rows:7,value:item?.text||'',placeholder:'공부하며 떠오른 생각이나 헷갈리는 내용을 적어 두세요. Enter로 줄바꿈할 수 있어요.'}],success:item?'메모를 수정했어요.':'메모를 추가했어요.',onSubmit:async v=>{if(item)await window.CaptureStore.updateItem(item.id,{text:v.text},{expected});else await window.CaptureStore.addNote(groupId,v.text,afterId);}});}
-function fileDialog(item){const expected={title:item.title,caption:item.caption};showDialog({title:'자료 제목·메모',fields:[{name:'title',label:'제목',required:true,maxLength:200,value:item.title||item.fileName||''},{name:'caption',label:'이 자료의 메모',type:'textarea',rows:5,value:item.caption||'',placeholder:'핵심 내용이나 다시 볼 부분을 기록해 보세요.'}],success:'제목과 메모를 저장했어요.',onSubmit:v=>window.CaptureStore.updateItem(item.id,{title:v.title,caption:v.caption},{expected})});}
+function fileDialog(item){const expected={title:item.title,caption:item.caption};showDialog({title:'자료 제목·메모',fields:[{name:'title',label:'자료 제목',required:true,maxLength:200,value:item.title||item.fileName||''},{name:'caption',label:'자료 메모',type:'textarea',rows:5,value:item.caption||'',placeholder:'핵심 내용이나 다시 볼 부분을 기록해 보세요.'}],success:'제목과 메모를 저장했어요.',onSubmit:v=>window.CaptureStore.updateItem(item.id,{title:v.title,caption:v.caption},{expected})});}
 function deleteItemDialog(item){
  showDialog({title:'이 자료를 삭제할까요?',description:'“'+(item.title||'내 메모')+'” 자료가 삭제됩니다.',danger:true,submitLabel:'삭제',success:'자료를 삭제했어요.',onSubmit:()=>window.CaptureStore.removeItem(item.id,{expected:item})});
 }

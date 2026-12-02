@@ -363,11 +363,14 @@ def run():
                 note_memo.press('Control+Enter');note_memo.wait_for(state='hidden')
                 assert note.locator('.cn-note-text').inner_text()==updated_note
                 click_menu(first, 'edit-item')
+                expect(page.locator('#cnEditor').get_by_label('자료 제목',exact=True)).to_be_visible()
+                expect(page.locator('#cnEditor').get_by_label('자료 메모',exact=True)).to_be_visible()
                 page.locator('#cnField-title').fill('첫 캡처');page.locator('#cnField-caption').fill('자료 메모\n보존할 줄바꿈');page.locator('#cnEditor button[type=submit]').click()
                 page.wait_for_function("document.querySelector('#cnItems .cn-item-title').textContent==='첫 캡처'")
                 page.locator('[data-action=mode-list]').click();assert page.locator('#cnItems').get_attribute('data-mode')=='list'
                 first.locator('[data-action=edit-title]').click()
                 title=first.get_by_role('textbox',name='자료 제목')
+                expect(first.locator('.cn-title-form label')).to_be_visible()
                 assert title.input_value()=='첫 캡처' and page.locator('#cnEditor').is_hidden()
                 first.locator('.cn-title-field .clear-x').click()
                 assert title.input_value()==''
@@ -381,6 +384,7 @@ def run():
                 memo_form=first.locator('.cn-memo-form')
                 memo=first.get_by_role('textbox',name='자료 메모',exact=True)
                 memo_button.click()
+                expect(memo_form.locator('label')).to_be_visible()
                 assert memo.input_value()=='자료 메모\n보존할 줄바꿈' and page.locator('#cnEditor').is_hidden()
                 memo.fill('저장하지 않을 자료 메모');memo_form.get_by_role('button',name='취소',exact=True).click()
                 assert first.locator('.cn-caption').inner_text()=='자료 메모\n보존할 줄바꿈'
@@ -389,9 +393,11 @@ def run():
                 assert memo_button.inner_text()=='메모 추가'
                 memo_button.click()
                 assert memo.input_value()==''
-                memo.fill('바로 적은 메모');memo.press('Enter');page.keyboard.insert_text('보존할 줄바꿈')
+                updated_caption='바로 적은 메모\n\n보존할 줄바꿈'
+                memo.fill('바로 적은 메모');memo.press('Enter');memo.press('Enter');page.keyboard.insert_text('보존할 줄바꿈')
+                assert memo.input_value()==updated_caption
                 memo_form.get_by_role('button',name='저장',exact=True).click();memo_form.wait_for(state='hidden')
-                assert first.locator('.cn-caption').inner_text()=='바로 적은 메모\n보존할 줄바꿈'
+                assert first.locator('.cn-caption').inner_text()==updated_caption
                 page.locator('#cnItems .cn-item').first.locator('summary').click()
                 menu=page.locator('#cnItems .cn-item').first.locator('.cn-menu-panel').bounding_box();assert menu['x']>=0 and menu['x']+menu['width']<=width
                 page.locator('#cnItems .cn-item').first.locator('summary').click()
@@ -434,7 +440,7 @@ def run():
                     page.reload(wait_until='domcontentloaded');page.wait_for_selector('#cnItems .cn-item');assert page.locator('#cnItems .cn-item').count()==4
                 assert page.locator('#cnItems .cn-note-text').inner_text()==updated_note
                 assert page.locator('#cnItems .cn-item-title').first.inner_text()=='바로 수정한 제목'
-                assert first.locator('.cn-caption').inner_text()=='바로 적은 메모\n보존할 줄바꿈'
+                assert first.locator('.cn-caption').inner_text()==updated_caption
                 assert page.evaluate('JSON.stringify(words)')==words_before
                 assert page.evaluate("localStorage.getItem('decks')")==disk_before
                 page.locator('#tabList').click();assert page.locator('#listStudyView').is_visible()

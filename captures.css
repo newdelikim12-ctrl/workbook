@@ -52,15 +52,16 @@
 #captureView .cn-title-button{max-width:100%;padding:0;background:none;border:0;border-radius:4px;color:inherit;font:inherit;text-align:left;overflow-wrap:anywhere}
 #captureView .cn-title-button::after{content:'✎';display:inline-block;margin-inline-start:7px;color:var(--accent);font-size:.95em}
 #captureView .cn-title-button:hover{color:var(--accent)}
+#captureView .cn-item-memo{margin-top:8px;padding-top:8px;border-top:1px solid var(--input-border)}
+#captureView .cn-note-card>.cn-item-memo{margin:0 16px 14px}
 #captureView .cn-inline-controls{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0;padding:0;margin:0;border:0}
 #captureView .cn-title-field{flex:1 1 11rem;min-width:0}
 #captureView .cn-memo-field{flex:0 0 100%;min-width:0}
-#captureView .cn-inline-input{display:block;width:100%;min-width:0;padding:7px 9px;border:1px solid var(--input-border);border-radius:9px;font-size:16px}
+#captureView .cn-inline-input{display:block;width:100%;min-width:0;padding:7px 9px;border:1px solid var(--input-border);border-radius:9px;font-size:16px;line-height:1.65}
+#captureView .cn-memo-field>.cn-inline-input{height:auto;min-height:96px}
 #captureView .cn-inline-actions{display:flex;gap:6px;flex-wrap:wrap}
 #captureView .cn-inline-error{margin:5px 0 0;color:var(--danger);font-size:12px;overflow-wrap:anywhere}
 #captureView .cn-inline-error:empty{display:none}
-#captureView .cn-memo-form{margin-top:5px}
-#captureView .cn-note-card>.cn-memo-form{margin:0;padding:0 16px 14px}
 #captureView .cn-item-menu{position:relative;flex-shrink:0}
 #captureView .cn-menu-trigger{display:flex;justify-content:center;align-items:center;width:36px;min-height:32px;border:1px solid var(--input-border);border-radius:9px;background:var(--h3-bg);color:var(--muted);font-size:22px;line-height:1;cursor:pointer;list-style:none}
 #captureView .cn-menu-trigger::-webkit-details-marker{display:none}
@@ -74,15 +75,15 @@
 #captureView .cn-media-host:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
 #captureView .cn-media-host img,#captureView .cn-media-host canvas{display:block;max-width:100%}
 #captureView .cn-media-loading,#captureView .cn-media-error{display:flex;align-items:center;justify-content:center;min-height:150px;text-align:center;padding:24px;color:var(--muted);font-size:13px;line-height:1.7}
-#captureView .cn-memo-button{display:block;max-width:100%;margin:0;padding:0;border:0;border-radius:4px;background:none;color:var(--text-main);font-weight:400;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
+#captureView .cn-memo-button{display:block;max-width:100%;margin:0;padding:0;border:0;border-radius:4px;background:none;color:var(--text-main);font-weight:400;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75}
 #captureView .cn-memo-button:not(.cn-empty-memo)::after{content:'✎';display:inline-block;margin-inline-start:6px;color:var(--accent)}
 #captureView .cn-memo-button:hover{color:var(--accent)}
-#captureView .cn-caption{margin-top:4px;font-size:13px}
+#captureView .cn-caption{font-size:13px}
 #captureView .cn-empty-memo{color:var(--muted);font-size:12px}
 #captureView .cn-button.cn-reveal-button{border-color:var(--accent-soft);color:var(--accent);background:color-mix(in srgb,var(--accent) 6%,var(--container-bg))}
 #captureView .cn-button.cn-reveal-button[aria-pressed=true]{color:var(--text-title);border-color:var(--accent);background:var(--h3-bg);box-shadow:inset 0 0 0 1px var(--accent);font-weight:750}
 #captureView .cn-note-card{border-left:3px solid var(--accent);background:color-mix(in srgb,var(--accent) 3%,var(--container-bg))}
-#captureView .cn-note-text{margin:0 16px 14px;max-width:calc(100% - 32px);font-size:15px;line-height:1.9}
+#captureView .cn-note-text{font-size:15px;line-height:1.9}
 #captureView .cn-items[data-mode=list]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
 #captureView .cn-items[data-mode=list] .cn-media-host{height:164px;min-height:164px;overflow:hidden}
 #captureView .cn-items[data-mode=list] .cn-item-title{font-size:14px}
@@ -106,9 +107,11 @@
 #captureView .cn-dialog-title::after{display:none}
 #captureView .cn-dialog-description{color:var(--muted);font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 14px}
 #captureView .cn-field{display:block;margin:14px 0}
-#captureView .cn-field-label{display:block;margin-bottom:6px;font-size:12px;color:var(--muted);font-weight:650}
+#captureView .cn-field+.cn-field{padding-top:14px;border-top:1px solid var(--input-border)}
+#captureView .cn-field-label{display:block;margin-bottom:6px;font-size:12px;color:var(--text-title);font-weight:650}
+#captureView :is(.cn-title-form,.cn-memo-form)>.cn-field-label{margin-bottom:4px}
 #captureView .cn-field input,#captureView .cn-field textarea,#captureView .cn-field select{width:100%;min-width:0;padding:11px 12px;border:1px solid var(--input-border);border-radius:11px;background:var(--input-bg);color:var(--text-main);font-size:16px;line-height:1.65;outline:none}
-#captureView .cn-field textarea{resize:vertical;min-height:110px;white-space:pre-wrap}
+#captureView .cn-field textarea{height:auto;resize:vertical;min-height:110px;white-space:pre-wrap}
 #captureView .cn-field input:focus,#captureView .cn-field textarea:focus,#captureView .cn-field select:focus{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 12%,transparent)}
 #captureView .cn-dialog-error{font-size:12px;color:var(--danger);margin:8px 0;min-height:16px}
 #captureView .cn-dialog-actions{display:flex;gap:8px;margin-top:16px}
@@ -148,8 +151,8 @@
  #captureView .cn-local-note{margin-inline:48px}
  #captureView .cn-item-head{padding:12px}
  #captureView .cn-item-title{font-size:15px}
- #captureView .cn-note-text{margin-inline:12px;max-width:calc(100% - 24px);font-size:14px}
- #captureView .cn-note-card>.cn-memo-form{padding-inline:12px}
+ #captureView .cn-note-card>.cn-item-memo{margin-inline:12px}
+ #captureView .cn-note-text{font-size:14px}
  #captureView .cn-items[data-mode=list]{gap:10px}
  #captureView .cn-items[data-mode=list] .cn-media-host{height:138px;min-height:138px}
  #captureView .cn-items[data-mode=list] .cn-item-title{font-size:13px}
