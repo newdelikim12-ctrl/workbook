@@ -376,6 +376,44 @@
       return updated;
     });
   }
+  async function replaceImage(itemId,value,{expectedFileId}={}){
+    if(typeof expectedFileId!=='string'||!expectedFileId) throw error('교체할 사진을 다시 선택해 주세요.');
+    const file=fileInput(value,0);
+    if(file.kind!=='image') throw error('교체할 사진 파일을 선택해 주세요.');
+
+    const url=global.URL.createObjectURL(file.blob);
+    try{
+      const image=new global.Image();
+      image.src=url;
+      await image.decode();
+      if(!image.naturalWidth||!image.naturalHeight) throw error('사진 크기가 올바르지 않아요.');
+    }catch(_){
+      throw error('이 사진을 열 수 없어요. 다른 사진을 선택해 주세요.');
+    }finally{
+      global.URL.revokeObjectURL(url);
+    }
+
+    return transaction(STORE_NAMES,'readwrite',async stores=>{
+      const item=await request(stores.items.get(itemId));
+      if(!item||(item.editedFileId||item.fileId)!==expectedFileId){
+        const conflict=error('다른 창에서 자료가 변경되었어요. 확인한 뒤 다시 시도해 주세요.');
+        conflict.name='CaptureImageConflict';
+        throw conflict;
+      }
+      if(item.kind!=='image') throw error('사진 자료만 교체할 수 있어요.');
+      const group=await requireGroup(stores,item.groupId),now=Date.now();
+      const updated={...item,fileId:id('file'),mime:file.mime,fileName:file.fileName,size:file.blob.size,rotation:0,updatedAt:now};
+      delete updated.editedFileId;
+      delete updated.cleanFileId;
+      delete updated.editProject;
+      stores.files.delete(item.fileId);
+      editFileIds(item).forEach(fileId=>stores.files.delete(fileId));
+      stores.files.add({id:updated.fileId,blob:file.blob});
+      stores.items.put(updated);
+      touchGroup(stores,group,now);
+      return updated;
+    });
+  }
   async function removeItem(itemId,{expected}={}){
     return transaction(STORE_NAMES,'readwrite',async stores=>{
       const item=await request(stores.items.get(itemId));
@@ -528,5 +566,5 @@
     return ready();
   }
 
-  global.CaptureStore=Object.freeze({ready,listGroups,listItems,getFile,getImageProject,createGroup,renameGroup,deleteGroup,addFiles,addNote,updateItem,saveImage,moveItem,reorderItem,reorderItems,removeItem,exportArchive,importArchive});
+  global.CaptureStore=Object.freeze({ready,listGroups,listItems,getFile,getImageProject,createGroup,renameGroup,deleteGroup,addFiles,addNote,updateItem,saveImage,replaceImage,moveItem,reorderItem,reorderItems,removeItem,exportArchive,importArchive});
 })(window);

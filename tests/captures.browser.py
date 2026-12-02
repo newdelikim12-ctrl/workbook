@@ -11,7 +11,7 @@ import json
 import shutil
 import struct
 import zlib
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 ROOT=Path(__file__).resolve().parents[1]
 
@@ -21,6 +21,40 @@ class Quiet(SimpleHTTPRequestHandler):
 def click_menu(card, name):
     card.locator('.cn-item-menu summary').click()
     card.locator(f'.cn-item-menu [data-action="{name}"]').click()
+
+def replace_capture_photo(page, card, replacement, image_width):
+    before=page.evaluate('CaptureStore.ready()')
+    cards=page.locator('#cnItems .cn-item')
+    next_card=cards.nth(1).element_handle()
+    original=before['items'][0]
+    assert card.get_attribute('data-item-id')==original['id']
+    assert cards.locator('[data-action=replace-image]').count()==2
+    with page.expect_file_chooser() as chooser:
+        click_menu(card, 'replace-image')
+    assert not chooser.value.is_multiple()
+    assert chooser.value.element.get_attribute('accept')=='image/*'
+    chooser.value.set_files([])
+    assert page.evaluate('CaptureStore.ready()')==before
+
+    with page.expect_file_chooser() as chooser:
+        click_menu(card, 'replace-image')
+    chooser.value.set_files({'name':'invalid.png','mimeType':'image/png','buffer':b'not an image'})
+    expect(page.locator('#cnStatus')).to_contain_text('이 사진을 열 수 없어요')
+    assert page.evaluate('CaptureStore.ready()')==before
+
+    with page.expect_file_chooser() as chooser:
+        click_menu(card, 'replace-image')
+    chooser.value.set_files(str(replacement))
+    expect(page.locator('#cnStatus')).to_contain_text('사진을 교체했어요')
+    expect(card.locator('.cn-capture-image')).to_have_js_property('naturalWidth',image_width)
+    assert cards.nth(1).evaluate('(card, previous)=>card.isSameNode(previous)',next_card)
+    after=page.evaluate('CaptureStore.ready()')['items']
+    updated=after[0]
+    for key in ('id','groupId','order','title','caption','createdAt'):
+        assert updated[key]==original[key],key
+    assert updated['fileId']!=original['fileId'] and updated['fileName']==replacement.name
+    assert after[1:]==before['items'][1:]
+    return updated['id']
 
 def png(path,width,height,color):
     def chunk(kind,data):
@@ -200,8 +234,10 @@ def run():
     reports=[]
     try:
         with TemporaryDirectory() as temp,sync_playwright() as p:
-            fixtures=Path(temp);one=fixtures/'first.png';two=fixtures/'second.png';document=fixtures/'lesson.pdf'
+            fixtures=Path(temp);one=fixtures/'first.png';two=fixtures/'second.png';document=fixtures/'lesson.pdf';replacement=fixtures/'replacement.png'
             png(one,180,240,(70,110,160));png(two,240,140,(150,100,70));pdf(document)
+            replacement_width=156
+            png(replacement,replacement_width,211,(80,130,85))
             binary=shutil.which('chromium') or shutil.which('google-chrome')
             options={'headless':True,'args':['--no-sandbox','--disable-dev-shm-usage']}
             if binary:options['executable_path']=binary
@@ -315,6 +351,7 @@ def run():
                 assert page.locator('#cnField-text').input_value()=='저장 실패에도 유지할 초안\n둘째 줄'
                 page.evaluate('()=>{IDBObjectStore.prototype.add=window.originalCaptureAdd;}');page.locator('#cnEditor').get_by_role('button',name='취소',exact=True).click()
                 if width==390:
+                    replaced_id=replace_capture_photo(page,first,replacement,replacement_width)
                     before=page.evaluate('CaptureStore.ready()')
                     with page.expect_download() as downloaded:page.locator('[data-action=export]').click()
                     backup=downloaded.value.path();assert json.loads(Path(backup).read_text())['format']=='workbook-captures'
@@ -322,8 +359,10 @@ def run():
                     page.wait_for_function('(n)=>CaptureStore.ready().then(s=>s.items.length===n)',arg=len(before['items'])*2)
                     snapshot=page.evaluate('CaptureStore.ready()');assert len(snapshot['groups'])==len(before['groups'])*2
                     for item in before['items']:assert item in snapshot['items']
-                    page.locator('#cnGroupChips button').filter(has_text='시험 캡처').first.click()
-                    page.wait_for_function("document.querySelectorAll('#cnItems .cn-item').length===4")
+                    expect(page.locator('#cnStatus')).to_contain_text('백업의 자료를 추가했어요')
+                    original_group=before['items'][0]['groupId']
+                    page.locator(f'#cnGroupChips [data-id="{original_group}"]').click()
+                    expect(first).to_have_attribute('data-item-id',replaced_id)
                     bad=fixtures/'invalid.json';bad.write_text('{bad-json')
                     page.locator('#cnRestoreInput').set_input_files(str(bad));page.locator('#cnEditor button[type=submit]').click();page.wait_for_selector('#cnEditor .cn-dialog-error:not(:empty)')
                     assert page.evaluate('CaptureStore.ready()')==snapshot
@@ -332,6 +371,8 @@ def run():
                     assert page.evaluate("async()=>!!(await caches.match('vendor/pdfjs/pdf.worker.min.mjs'))")
                     context.set_offline(True);page.reload(wait_until='domcontentloaded')
                     page.wait_for_selector('#cnItems .cn-item');assert page.locator('#cnItems .cn-item').count()==4
+                    assert first.get_attribute('data-item-id')==replaced_id
+                    expect(first.locator('.cn-capture-image')).to_have_js_property('naturalWidth',replacement_width)
                     pdf_card=page.locator('#cnItems .cn-item').filter(has_text='lesson.pdf');pdf_card.scroll_into_view_if_needed()
                     page.wait_for_function("document.querySelectorAll('#cnItems .cn-pdf-page').length===3",timeout=20000)
                     page.wait_for_selector('#cnItems canvas[data-rendered=true]',timeout=20000)
@@ -346,7 +387,7 @@ def run():
                 page.locator('#tabList').click();assert page.locator('#listStudyView').is_visible()
                 page.locator('#tabStudy').click();assert page.locator('#studyView').is_visible()
                 assert not errors,errors
-                reports.append({'width':width,'multiFilePDFNotesAndFixedWidthViewer':True,'reload':True,'wordDataUnchanged':True,'offlineBackup':width==390,'errors':errors})
+                reports.append({'width':width,'multiFilePDFNotesAndFixedWidthViewer':True,'reload':True,'wordDataUnchanged':True,'offlineBackup':width==390,'photoReplacement':width==390,'errors':errors})
                 context.close()
             reports.append(dialog_regressions(browser,base,one))
             browser.close()
