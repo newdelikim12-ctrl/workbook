@@ -41,7 +41,7 @@
 #captureView .cn-status{margin:7px 2px;min-height:20px;font-size:12px;color:var(--muted)}
 #captureView .cn-status-error{color:var(--danger)}
 #captureView .cn-items{display:flex;flex-direction:column;gap:14px}
-#captureView .cn-item{min-width:0;background:var(--container-bg);border:1px solid var(--input-border);border-radius:17px;box-shadow:0 3px 12px var(--shadow);position:relative}
+#captureView .cn-item{min-width:0;background:var(--container-bg);border:1px solid var(--input-border);border-radius:17px;box-shadow:0 3px 12px var(--shadow);position:relative;scroll-margin-top:12px}
 #captureView .cn-items[data-mode=feed] .cn-item[data-kind=image]+.cn-item[data-kind=image]{margin-top:-6px}
 #captureView .cn-item-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:15px 16px 12px}
 #captureView .cn-item-info{flex:1;min-width:0}
@@ -92,7 +92,14 @@
 #captureView .cn-empty{grid-column:1/-1;display:flex;align-items:center;flex-direction:column;text-align:center;padding:52px 24px;border:1px solid var(--input-border);border-radius:18px;background:var(--container-bg);color:var(--text-title);font-size:16px}
 #captureView .cn-empty-symbol{font-size:44px;color:var(--accent-soft);font-weight:300;margin-bottom:10px}
 #captureView .cn-empty p{font-size:13px;color:var(--muted);max-width:380px;margin:10px 0 0}
+#captureView .cn-bottom-actions{display:flex;justify-content:center;margin-top:16px}
+#captureView .cn-button.cn-add-bottom{width:48px;min-height:48px;padding:0;border-radius:50%;font-size:24px;color:var(--accent)}
+#captureView .cn-button.cn-add-bottom:hover{background:var(--h3-bg)}
 #captureView .cn-local-note{text-align:center;font-size:11px;color:var(--muted);line-height:1.8;margin:20px 10px 12px}
+#captureView .cn-scroll-nav{position:fixed;right:max(10px,env(safe-area-inset-right));bottom:calc(max(10px,env(safe-area-inset-bottom)) + var(--cn-tab-height,60px) + 8px);z-index:30;gap:6px}
+#captureView .cn-scroll-nav:not([hidden]){display:grid}
+#captureView .cn-scroll-button{display:grid;place-items:center;width:42px;height:42px;padding:0;border:0;border-radius:50%;background:linear-gradient(135deg,var(--on-1),var(--on-2));color:#fff;font-size:15px;font-weight:700;cursor:pointer;box-shadow:0 3px 10px var(--shadow-strong)}
+#captureView .cn-scroll-button[data-position=middle]{font-size:12px}
 #captureView .cn-dialog{width:calc(100% - 24px);max-width:460px;max-height:calc(100dvh - 24px);padding:22px;border:1px solid var(--input-border);border-radius:20px;overflow:auto;background:var(--container-bg);color:var(--text-main);box-shadow:0 18px 50px rgba(0,0,0,.3)}
 #captureView .cn-dialog::backdrop,#captureView .cn-viewer::backdrop{background:rgba(8,12,20,.65);backdrop-filter:blur(3px)}
 #captureView .cn-dialog-title{padding:0;background:none;margin:0 0 15px;color:var(--text-title);font-size:20px;cursor:default;border:0}
@@ -138,6 +145,7 @@
  #captureView .cn-search{flex-basis:100%}
  #captureView .cn-view-modes{margin-left:auto}
  #captureView .cn-status{margin-top:5px;min-height:16px}
+ #captureView .cn-local-note{margin-inline:48px}
  #captureView .cn-item-head{padding:12px}
  #captureView .cn-item-title{font-size:15px}
  #captureView .cn-note-text{margin-inline:12px;max-width:calc(100% - 24px);font-size:14px}

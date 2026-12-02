@@ -227,6 +227,59 @@ def dialog_regressions(browser,base,image_path):
     finally:context.close()
 
 
+def navigation_regression(browser,base,image_path,pdf_path):
+    context=browser.new_context(viewport={'width':390,'height':700},is_mobile=True,has_touch=True,
+                                reduced_motion='reduce',service_workers='block')
+    context.route('https://cdn.jsdelivr.net/**',lambda route:route.abort())
+    try:
+        page=context.new_page()
+        page.goto(base+'/',wait_until='domcontentloaded')
+        page.locator('#tabCapture').click()
+        page.wait_for_selector('#cnGroupChips button')
+        group_id=page.evaluate("""async()=>{
+          const group=await CaptureStore.createGroup('이동 테스트');
+          const matching=new Set([1,2,3,7,9,10,11]);
+          for(let index=0;index<13;index++){
+            const label=matching.has(index)?'찾을 메모':'다른 메모';
+            await CaptureStore.addNote(group.id,label+' '+index+'\\n내용'.repeat(index>=9?24:5));
+          }
+          await CaptureNotebook.open();
+          return group.id;
+        }""")
+        page.locator(f'#cnGroupChips [data-id="{group_id}"]').click()
+        cards=page.locator('#cnItems .cn-item')
+        expect(cards).to_have_count(13)
+        rail=page.locator('.cn-scroll-nav')
+        search=page.locator('#cnSearch')
+        search.fill('찾을 메모')
+        expect(cards).to_have_count(7)
+        middle=cards.filter(has_text='찾을 메모 7')
+        expect(middle).not_to_be_in_viewport()
+        rail.locator('[data-action=jump][data-position=middle]').click()
+        expect(middle).to_be_in_viewport()
+        rail.locator('[data-action=jump][data-position=start]').click()
+        page.wait_for_function('scrollY < 2')
+        search.clear()
+        rail.locator('[data-action=jump][data-position=end]').click()
+        page.wait_for_function('document.scrollingElement.scrollHeight-innerHeight-scrollY < 2')
+
+        upload=page.get_by_role('button',name='목록 끝에 이미지·PDF 추가',exact=True)
+        assert upload.evaluate("button=>button.getBoundingClientRect().bottom<=document.getElementById('tabBar').getBoundingClientRect().top")
+        before=page.evaluate('id=>CaptureStore.listItems(id)',group_id)
+        with page.expect_file_chooser() as chooser:
+            upload.click()
+        assert chooser.value.is_multiple() and chooser.value.element.get_attribute('id')=='cnFileInput'
+        chooser.value.set_files([str(image_path),str(pdf_path)])
+        expect(cards).to_have_count(15)
+        after=page.evaluate('id=>CaptureStore.listItems(id)',group_id)
+        assert after[:13]==before and [entry['kind'] for entry in after[13:]]==['image','pdf']
+        page.locator('#tabList').click()
+        expect(rail).to_be_hidden()
+        expect(upload).to_be_hidden()
+        return {'case':'capture navigation','filteredMiddleAndEnds':True,'appendMediaToActiveGroup':True}
+    finally:context.close()
+
+
 def run():
     server=ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=str(ROOT)))
     Thread(target=server.serve_forever,daemon=True).start()
@@ -390,6 +443,7 @@ def run():
                 reports.append({'width':width,'multiFilePDFNotesAndFixedWidthViewer':True,'reload':True,'wordDataUnchanged':True,'offlineBackup':width==390,'photoReplacement':width==390,'errors':errors})
                 context.close()
             reports.append(dialog_regressions(browser,base,one))
+            reports.append(navigation_regression(browser,base,one,document))
             browser.close()
         print(json.dumps(reports,ensure_ascii=False))
     finally:server.shutdown();server.server_close()
