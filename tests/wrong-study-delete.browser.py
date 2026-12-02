@@ -71,6 +71,7 @@ def run(browser,base,width):
     page.evaluate("switchDeck('otherwrong','study')")
     if not page.locator('#allWords').evaluate('(e)=>e.classList.contains("open")'):
         page.locator('h3').filter(has_text='전체 단어').click()
+    page.locator('#allWordsTools summary').click()
     page.locator('#allWordsList .wl-row [data-action=delete-wrong-word]').click();assert_no_confirmation(page)
     assert page.evaluate('words.length')==0 and page.evaluate('JSON.stringify(decks[0])')==original
     page.reload(wait_until='domcontentloaded')

@@ -1,6 +1,7 @@
 #captureView{max-width:860px;margin:0 auto;color:var(--text-main);font-size:var(--fs-md);line-height:1.6;min-height:60vh}
 #captureView *{box-sizing:border-box}
 #captureView button,#captureView input,#captureView textarea,#captureView select{font-family:inherit;font-size:14px}
+#captureView .clear-x{font-size:12px}
 #captureView button{box-shadow:none;letter-spacing:0;transform:none}
 #captureView button:hover{transform:none;filter:none}
 #captureView button:disabled{cursor:default;opacity:.4}
@@ -97,10 +98,11 @@
 #captureView .cn-button.cn-add-bottom{width:48px;min-height:48px;padding:0;border-radius:50%;font-size:24px;color:var(--accent)}
 #captureView .cn-button.cn-add-bottom:hover{background:var(--h3-bg)}
 #captureView .cn-local-note{text-align:center;font-size:11px;color:var(--muted);line-height:1.8;margin:20px 10px 12px}
-#captureView .cn-scroll-nav{position:fixed;right:max(10px,env(safe-area-inset-right));bottom:calc(max(10px,env(safe-area-inset-bottom)) + var(--cn-tab-height,60px) + 8px);z-index:30;gap:6px}
+#captureView .cn-scroll-nav{position:fixed;right:max(10px,env(safe-area-inset-right));bottom:calc(max(10px,env(safe-area-inset-bottom)) + var(--cn-tab-height,60px) + 8px);z-index:30;gap:5px}
 #captureView .cn-scroll-nav:not([hidden]){display:grid}
-#captureView .cn-scroll-button{display:grid;place-items:center;width:42px;height:42px;padding:0;border:0;border-radius:50%;background:linear-gradient(135deg,var(--on-1),var(--on-2));color:#fff;font-size:15px;font-weight:700;cursor:pointer;box-shadow:0 3px 10px var(--shadow-strong)}
-#captureView .cn-scroll-button[data-position=middle]{font-size:12px}
+#captureView .cn-scroll-button{display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;border-radius:50%;background:var(--on-2);background:color-mix(in srgb,var(--on-2) 88%,transparent);color:#fff;font-size:13px;font-weight:700;cursor:pointer;box-shadow:0 2px 6px var(--shadow)}
+#captureView .cn-scroll-button[data-position=middle]{font-size:11px}
+#captureView .cn-scroll-button:is(:hover,:focus-visible,:active){background:var(--on-2)}
 #captureView .cn-dialog{width:calc(100% - 24px);max-width:460px;max-height:calc(100dvh - 24px);padding:22px;border:1px solid var(--input-border);border-radius:20px;overflow:auto;background:var(--container-bg);color:var(--text-main);box-shadow:0 18px 50px rgba(0,0,0,.3)}
 #captureView .cn-dialog::backdrop,#captureView .cn-viewer::backdrop{background:rgba(8,12,20,.65);backdrop-filter:blur(3px)}
 #captureView .cn-dialog-title{padding:0;background:none;margin:0 0 15px;color:var(--text-title);font-size:20px;cursor:default;border:0}
