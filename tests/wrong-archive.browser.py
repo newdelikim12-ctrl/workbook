@@ -94,7 +94,7 @@ def card_and_restore(browser, base, width):
         target=deepcopy(deck(page,WRONG)['words'][0])
         page.evaluate('lsOpenInStudy(0)')
         assert page.locator('#front').inner_text()=='cat'
-        assert page.locator('#cardNextBtn').inner_text()=='외웠음 · 보관'
+        assert page.locator('#cardNextBtn').inner_text()=='보관'
         assert page.locator('#cardNextBtn').evaluate('(e)=>e.scrollWidth<=e.clientWidth+1')
         disk=page.evaluate("localStorage.getItem('decks')")
         page.locator('#cardNextBtn').click()
@@ -206,28 +206,24 @@ def quota_rollback(browser,base):
     return {'case':'quota rollback','restore':True,'purge':True,'exactReferences':True,'noFalseSuccess':True}
 
 
-def swipe_undo_and_timeout(browser,base):
+def list_archive_and_targeted_restore(browser,base):
     with fresh(browser,base,320) as page:
         original,other=deck(page,'ordinary'),deck(page,'otherwrong')
-        cat=deepcopy(deck(page,WRONG)['words'][0])
-        page.evaluate("showTab('list');lsSwipeDelete(0)")
-        cat_id=entries(page)[0]['id']
-        assert page.evaluate('Object.keys(_lsUndo)')==['archiveId']
-        assert page.evaluate('_lsUndo.archiveId')==cat_id
-        # A second archive mutation cannot make undo restore the wrong row.
-        dog_id=archive(page,WRONG,[0])[0]['id']
-        page.locator('#toast .undo-btn').click()
+        cat,dog=deck(page,WRONG)['words'][:2]
+        page.locator('#tabList').click()
+        archive_button=page.locator('#lsList .ls-row').first.get_by_role('button',name='보관',exact=True)
+        archive_button.click()
+        archive_button.click()
+        archived_cat,archived_dog=entries(page)
+        assert [archived_cat['word'],archived_dog['word']]==[cat,dog]
+        panel(page)
+        item(page,archived_cat['id']).locator('[data-war-action="restore"]').click()
         assert deck(page,WRONG)['words'][0]==cat
-        assert [entry['id'] for entry in entries(page)]==[dog_id]
-        page.evaluate('lsSwipeDelete(0)')
-        timed_id=page.evaluate('_lsUndo.archiveId')
-        page.wait_for_timeout(3200)
-        assert page.evaluate('_lsUndo') is None
-        assert timed_id in [entry['id'] for entry in entries(page)]
+        assert entries(page)==[archived_dog]
         page.reload(wait_until='domcontentloaded')
-        assert {entry['id'] for entry in entries(page)}=={dog_id,timed_id}
+        assert deck(page,WRONG)['words'][0]==cat and entries(page)==[archived_dog]
         assert_protected(page,original,other)
-    return {'case':'swipe undo','usesArchiveId':True,'undoExpiryKeepsArchive':True,'reload':True}
+    return {'case':'list archive and targeted restore','explicitArchive':True,'usesArchiveId':True,'reload':True}
 
 
 def delete_routes_and_guard(browser,base):
@@ -321,7 +317,7 @@ def main():
             for width in [320,390,1280]:
                 reports.append(card_and_restore(browser,base,width))
             for case in [multiple_books_and_duplicates,purge_cancel_and_persistence,quota_rollback,
-                         swipe_undo_and_timeout,delete_routes_and_guard,backup_ui_roundtrip]:
+                         list_archive_and_targeted_restore,delete_routes_and_guard,backup_ui_roundtrip]:
                 reports.append(case(browser,base))
             browser.close()
         print(json.dumps({'passed':True,'cases':reports},ensure_ascii=False,indent=2))

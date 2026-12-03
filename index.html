@@ -422,12 +422,6 @@ body.hide-mean .wl-kor.peek{filter:none;background:transparent;padding:0}
   backdrop-filter:blur(10px);
 }
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0) scale(1);pointer-events:auto}
-.toast.undo{display:flex;align-items:center;gap:10px;padding:10px 12px 10px 20px;
-  background:linear-gradient(135deg,rgba(96,108,160,.97),rgba(76,86,128,.97));
-  border-color:rgba(255,255,255,.28);
-  box-shadow:0 14px 34px rgba(60,70,110,.5),inset 0 1px 0 rgba(255,255,255,.16)}
-.toast.undo>span{overflow:hidden;text-overflow:ellipsis}
-.toast.undo .undo-btn{flex:0 0 auto;padding:7px 15px;border-radius:999px;border:none;box-shadow:0 2px 8px rgba(0,0,0,.18);background:#fff;color:#3f5f86;font-size:var(--fs-sm);font-weight:800;cursor:pointer}
 .cf-back{position:fixed;inset:0;z-index:10000;background:rgba(8,10,14,.55);backdrop-filter:blur(3px);display:none;align-items:center;justify-content:center;padding:22px}
 .cf-back.show{display:flex}
 .cf-box{width:100%;max-width:340px;background:linear-gradient(135deg,var(--card-grad-2),var(--card-grad-1));border:1px solid rgba(255,255,255,.14);border-radius:20px;padding:22px 20px 16px;box-shadow:0 22px 50px rgba(0,0,0,.5);color:#fff;animation:cfIn .18s ease}
@@ -620,8 +614,7 @@ textarea.note-in{height:auto;min-height:56px;line-height:1.45;resize:none}
 #moveWordsError{color:var(--danger);font-weight:700;white-space:pre-line}
 .move-actions{display:flex;gap:8px;margin-top:18px}
 .move-actions button{flex:1;min-width:0}
-#lsList .ls-row{position:relative;transition:transform .18s ease,opacity .18s ease;touch-action:pan-y}
-#lsList .ls-row.swiping{transition:none}
+#lsList .ls-row{position:relative;touch-action:pan-y}
 /* 업데이트 배너 */
 #updateBanner{position:fixed;left:50%;top:14px;transform:translateX(-50%) translateY(-80px);z-index:9999;
   padding:11px 20px;border-radius:999px;border:none;cursor:pointer;
@@ -855,7 +848,7 @@ body.capture-open #tabBar{position:fixed;left:50%;bottom:max(10px,env(safe-area-
   <button onclick="speakWord('both')" id="speakSegBoth" style="flex:1;padding:10px 4px;font-size:var(--fs-md);border-radius:0;box-shadow:none;border:none;border-left:1.5px solid var(--input-border);white-space:nowrap">한</button>
 </div>
 <button onclick="event.stopPropagation();toggleWrongFlag(currentIndex);showCardActions()" id="cardWrongBtn" style="flex:1;min-width:0;padding:10px 4px;font-size:var(--fs-md);white-space:nowrap;display:flex;align-items:center;justify-content:center"></button>
-<button onclick="event.stopPropagation();cardCompleteOrDelete()" id="cardNextBtn" style="flex:1;min-width:0;padding:10px 4px;font-size:var(--fs-md);white-space:nowrap;display:flex;align-items:center;justify-content:center">✓ 학습완료</button>
+<button onclick="event.stopPropagation();cardPrimaryAction()" id="cardNextBtn" style="flex:1;min-width:0;padding:10px 4px;font-size:var(--fs-md);white-space:nowrap;display:flex;align-items:center;justify-content:center">✓ 학습완료</button>
 </div>
 <div id="autoPlayBar" style="display:none;margin-top:8px;align-items:center;justify-content:center;gap:6px;flex-wrap:nowrap;overflow:hidden;box-sizing:border-box;width:100%">
 <button id="autoSpeakBtn" onclick="event.stopPropagation();toggleAutoSpeak()" style="flex:1;padding:7px 4px;font-size:var(--fs-sm);white-space:nowrap;box-shadow:none;background:var(--h3-bg);color:var(--text-main)">자동읽기</button>
@@ -1235,7 +1228,7 @@ body.capture-open #tabBar{position:fixed;left:50%;bottom:max(10px,env(safe-area-
 </script>
 
 <script>
-const APP_VERSION='2026-12-03.124'; // 배포할 때마다 올려주세요
+const APP_VERSION='2026-12-03.125'; // 배포할 때마다 올려주세요
 const _ICONS={book:'<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',list:'<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>',layers:'<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',shuffle:'<polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/>',xcircle:'<circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/>',eye:'<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',eyeoff:'<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>',check:'<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>',plus:'<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/>',repeat:'<polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>',save:'<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>',circle:'<circle cx="12" cy="12" r="10"/>',refresh:'<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>',vol:'<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/>',volx:'<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>',moon:'<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>',edit:'<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/>',branch:'<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>',msg:'<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>',sun:'<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>'};
 function icon(n){return '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+(_ICONS[n]||'')+'</svg>';}
 // Storage access can throw even on reads (private mode / browser policy).
@@ -1650,7 +1643,6 @@ function fitToast(t){
 }
 function showToast(msg){
 let t=document.getElementById('toast');
-t.classList.remove('undo');
 t.textContent=msg;
 t.classList.add('show');
 fitToast(t);
@@ -3161,9 +3153,9 @@ wb.style.boxShadow='';
 let nb=document.getElementById('cardNextBtn');
 if(nb){
   const wrongNotebook=isWrongNotebookDeck(decks.find(deck=>deck.id===activeDeckId));
-  nb.innerText=wrongNotebook?'외웠음 · 보관':lastMode==='wrong'?'✓ 외웠어요':'✓ 학습완료';
+  nb.innerText=wrongNotebook?'보관':lastMode==='wrong'?'✓ 외웠어요':'✓ 학습완료';
   nb.title=wrongNotebook?'학습 목록에서 빼고 오답노트 보관함으로 옮깁니다':'현재 단어를 학습완료로 표시합니다';
-  nb.ariaLabel=wrongNotebook?'외운 단어 오답노트 보관함으로 이동':'현재 단어 학습완료';
+  nb.ariaLabel=wrongNotebook?'보관':'현재 단어 학습완료';
 }
 renderCardNote();
 }
@@ -3405,8 +3397,7 @@ while(cardHistory.length){
 if(i===undefined) return showToast('첫 번째 단어예요 🙂');
 showWord(words[i],i,true);
 }
-// 넘기면 기본적으로 학습완료 처리(스와이프·다음단어 버튼·자동재생)
-// 카드 좌하단 '다음 단어' 버튼만 nextCard(false)로 완료 없이 넘김
+// 다음 카드로 이동할 때 기본적으로 학습완료 처리. nextCard(false)는 완료 없이 이동.
 function nextCard(markDone){
 // 넘김 효과음: 완료하며 넘기면 완료음, 그냥 넘기면 종이 넘기는 소리
 if(markDone!==false && currentIndex>=0 && words[currentIndex]){
@@ -3706,22 +3697,22 @@ function deleteWrongStudyWord(index=currentIndex,request=null){
   if(!request){
     if(!Number.isInteger(index)||!words[index]) return false;
     if(editIndex>=0||lsEditIndex>=0||anyDialogOpen()){
-      showToast('수정 중인 내용을 저장하거나 창을 닫은 뒤 삭제해 주세요.');return false;
+      showToast('수정 중인 내용을 저장하거나 창을 닫은 뒤 보관해 주세요.');return false;
     }
     const word=words[index];
     request={deckId:deck.id,word,eng:word.eng,kor:word.kor};
   }
   if(activeDeckId!==request.deckId||!words.includes(request.word)
     ||request.word.eng!==request.eng||request.word.kor!==request.kor){
-    showToast('단어장이나 단어가 변경되어 삭제하지 않았습니다. 다시 선택해 주세요.');return false;
+    showToast('단어장이나 단어가 변경되어 보관하지 않았습니다. 다시 선택해 주세요.');return false;
   }
   const viewed=words[currentIndex]||null;
   const result=archiveWrongWord(request);
   if(!result.ok){showToast(result.error);return false;}
-  finishWrongArchiveRemoval(result,viewed,true);
+  finishWrongArchiveRemoval(result,viewed);
   return true;
 }
-function archiveWrongStudySelection(selectedWords,request=null,ask=true){
+function archiveWrongStudySelection(selectedWords,request=null){
   const deck=decks.find(candidate=>candidate.id===activeDeckId);
   if(!isWrongNotebookDeck(deck)){showToast('오답노트의 단어만 보관할 수 있어요.');return false;}
   if(!request){
@@ -3732,21 +3723,21 @@ function archiveWrongStudySelection(selectedWords,request=null,ask=true){
   if(request.deckId!==activeDeckId||request.entries.some(entry=>!words.includes(entry.word)||entry.word.eng!==entry.eng||entry.word.kor!==entry.kor)){
     showToast('단어장이 변경되어 보관하지 않았습니다. 다시 선택해 주세요.');return false;
   }
-  if(ask&&!needConfirm2(()=>archiveWrongStudySelection(null,request,true),request.entries.length+'개 단어를 오답노트 보관함으로 옮길까요?\n예문·메모도 함께 보관되며 개별 또는 전체 복구할 수 있습니다.'))return false;
+  if(!needConfirm2(()=>archiveWrongStudySelection(null,request),request.entries.length+'개 단어를 오답노트 보관함으로 옮길까요?\n예문·메모도 함께 보관되며 개별 또는 전체 복구할 수 있습니다.'))return false;
   const viewed=words[currentIndex]||null;
   const result=archiveWrongWords(request.deckId,request.entries.map(entry=>entry.word));
   if(!result.ok){showToast(result.error);return false;}
-  finishWrongArchiveRemoval(result,viewed,ask);
+  finishWrongArchiveRemoval(result,viewed);
   return result;
 }
-function finishWrongArchiveRemoval(result,viewed,advanceCard){
+function finishWrongArchiveRemoval(result,viewed){
   ++_sheetImportSeq;clearTimeout(autoPlayTimer);
   currentIndex=viewed?words.indexOf(viewed):-1;
   const removed=viewed&&currentIndex<0;
   const removedIndex=result.entries.find(entry=>entry.word===viewed)?.originalIndex??result.index;
   afterWordsRemoved();saveRangeMemo();
   render();renderDeckPanel();renderRecentDecks();
-  if(removed&&advanceCard){
+  if(removed){
     const eligible=getDeck(lastMode);
     const next=eligible.find(item=>item.i>=removedIndex)||eligible[0];
     if(next) showWord(next.w,next.i,true);else resetCardView();
@@ -3760,8 +3751,15 @@ function afterWrongArchiveChange(result){
   if(result.activeChanged){afterWordsRemoved();resetCardView();saveRangeMemo();}
   render();renderDeckPanel();renderRecentDecks();
 }
-function cardCompleteOrDelete(){
+function cardPrimaryAction(){
   if(currentIndex>=0&&isWrongNotebookDeck(decks.find(deck=>deck.id===activeDeckId))) return deleteWrongStudyWord();
+  return nextCard();
+}
+function completeCardFromNavigation(){
+  if(currentIndex>=0&&(editIndex>=0||lsEditIndex>=0||anyDialogOpen())
+    &&isWrongNotebookDeck(decks.find(deck=>deck.id===activeDeckId))){
+    showToast('수정 중인 내용을 저장하거나 창을 닫아 주세요.');return false;
+  }
   return nextCard();
 }
 function markCorrect(i){if(commitLearningChange([words[i]],{lastResult:'correct',mastered:true}))render();}
@@ -4277,20 +4275,20 @@ if(i===editIndex&&!wlSel){
 return `<li class="wl-row" style="flex-direction:column;gap:6px"><div style="display:flex;gap:6px;width:100%;align-items:center"><span class="wl-num">${i+1}</span><div class="input-clear" style="flex:1;min-width:0"><textarea id="editEng" placeholder="영어" rows="3" enterkeyhint="enter" style="width:100%">${escapeHtml(w.eng)}</textarea><button class="clear-x" tabindex="-1" onclick="document.getElementById('editEng').value='';document.getElementById('editEng').focus()" aria-label="지우기">✕</button></div><div class="input-clear" style="flex:1;min-width:0"><textarea id="editKor" placeholder="뜻" rows="3" style="width:100%">${escapeHtml(w.kor)}</textarea><button class="clear-x" tabindex="-1" onclick="document.getElementById('editKor').value='';document.getElementById('editKor').focus()" aria-label="지우기">✕</button></div></div><div style="display:flex;gap:6px"><div class="input-clear" style="flex:1;min-width:0"><input id="editEx" placeholder="예문 (선택사항)" value="${escapeHtml(exList(w)[0]||'')}" style="width:100%"><button class="clear-x" tabindex="-1" onclick="document.getElementById('editEx').value='';document.getElementById('editEx').focus()" aria-label="지우기">✕</button></div><button onclick="exampleFill('editEx','${speakAttr(w.eng)}')" style="flex:0 0 auto;box-shadow:none;padding:8px 10px">${icon('msg')}</button></div><span class="btns" style="justify-content:center"><button onclick="saveEdit(${i})">💾 저장</button><button onclick="cancelEdit()">↩️ 취소</button></span></li>`;
 }
 let tint=w.lastResult==='correct'?'result-correct':w.lastResult==='wrong'?'result-wrong':'';
-let btns=`<button onclick="toggleWrongFlag(${i})">${w.wrong?icon('check'):icon('xcircle')}</button><button onclick="toggleMaster(${i})">${w.mastered?icon('repeat'):icon('check')}</button><button onclick="openMoveWords([${i}])" title="다른 단어장으로 이동">📂 이동</button><button onclick="startEdit(${i})">✏️</button><button onclick="markCorrect(${i})">정답</button><button onclick="markWrong(${i})">오답</button>${isWD?`<button data-action="delete-wrong-word" onclick="event.stopPropagation();deleteWrongStudyWord(${i})">외웠음 · 보관</button>`:`<button onclick="del(${i})">🗑</button>`}`;
+let btns=`<button onclick="toggleWrongFlag(${i})">${w.wrong?icon('check'):icon('xcircle')}</button><button onclick="toggleMaster(${i})">${w.mastered?icon('repeat'):icon('check')}</button><button onclick="openMoveWords([${i}])" title="다른 단어장으로 이동">📂 이동</button><button onclick="startEdit(${i})">✏️</button><button onclick="markCorrect(${i})">정답</button><button onclick="markWrong(${i})">오답</button>${isWD?`<button data-action="delete-wrong-word" onclick="event.stopPropagation();deleteWrongStudyWord(${i})">보관</button>`:`<button onclick="del(${i})">🗑</button>`}`;
 return wordRowHtml(i,w.eng,w.kor,tint,btns,wlSel);
 }).join('')+'</ul>';
 
 let wq=searchVal('wrongSearch');
 if(sectionOpen('wrongs')) document.getElementById('wrongsList').innerHTML='<ul>'+words.map((w,i)=>({w,i})).filter(x=>x.w.wrong&&x.w.wrongResult!=='correct'&&matchQ(x.w,wq,x.i)).map(({w,i})=>{
 let tint=w.wrongResult==='correct'?'result-correct':w.wrongResult==='wrong'?'result-wrong':'';
-let btns=`${isWD?`<button style="flex:1;white-space:nowrap" data-action="delete-wrong-word" onclick="event.stopPropagation();deleteWrongStudyWord(${i})">외웠음 · 보관</button>`:`<button style="flex:1;white-space:nowrap" onclick="wrongNoteCorrect(${i})">${icon('check')} 외웠어요</button>`}<button style="flex:1;white-space:nowrap" onclick="wrongNoteAgain(${i})">${icon('repeat')} 재도전</button><button style="flex:0 0 auto;white-space:nowrap" onclick="removeWrongFlag(${i})">🗑</button>`;
+let btns=`${isWD?`<button style="flex:1;white-space:nowrap" data-action="delete-wrong-word" onclick="event.stopPropagation();deleteWrongStudyWord(${i})">보관</button>`:`<button style="flex:1;white-space:nowrap" onclick="wrongNoteCorrect(${i})">${icon('check')} 외웠어요</button>`}<button style="flex:1;white-space:nowrap" onclick="wrongNoteAgain(${i})">${icon('repeat')} 재도전</button><button style="flex:0 0 auto;white-space:nowrap" onclick="removeWrongFlag(${i})">🗑</button>`;
 return wordRowHtml(i,w.eng,w.kor,tint,btns);
 }).join('')+'</ul>';
 let mq=searchVal('masteredSearch');
 if(sectionOpen('mastered')) document.getElementById('masteredList').innerHTML='<ul>'+words.map((w,i)=>({w,i})).filter(x=>x.w.mastered&&matchQ(x.w,mq,x.i)).map(({w,i})=>{
 let btns=`<button style="white-space:nowrap" onclick="toggleMaster(${i})">↩️ 학습취소</button><button onclick="removeMasteredFlag(${i})">🗑</button>`;
-if(isWD)btns+=`<button data-action="delete-wrong-word" onclick="event.stopPropagation();deleteWrongStudyWord(${i})">외웠음 · 보관</button>`;
+if(isWD)btns+=`<button data-action="delete-wrong-word" onclick="event.stopPropagation();deleteWrongStudyWord(${i})">보관</button>`;
 return wordRowHtml(i,w.eng,w.kor,'',btns);
 }).join('')+'</ul>';
 let total=words.length;
@@ -4685,7 +4683,7 @@ function lsRowHtml(w,i){
     <span class="btns" style="justify-content:flex-end;gap:6px">
       <button onclick="openMoveWords([${i}])" title="다른 단어장으로 이동">📂 이동</button>
       ${lsFilter==='all'?`<button onclick="lsStartEdit(${i})">✏️</button>`:''}
-      ${!selMode&&lsIsWrongDeck()?`<button data-action="delete-wrong-word" onclick="event.stopPropagation();deleteWrongStudyWord(${i})" title="학습 목록에서 빼고 오답노트 보관함으로 이동">외웠음 · 보관</button>`:''}
+      ${!selMode&&lsIsWrongDeck()?`<button data-action="delete-wrong-word" onclick="event.stopPropagation();deleteWrongStudyWord(${i})" title="학습 목록에서 빼고 오답노트 보관함으로 이동">보관</button>`:''}
       <button onclick="toggleWrongFlag(${i})">${w.wrong?icon('check')+' 오답해제':icon('xcircle')+' 오답'}</button>
       <button onclick="toggleMaster(${i})">${w.mastered?icon('repeat')+' 학습취소':icon('check')+' 학습완료'}</button>
       ${(w.wrong&&w.wrongResult!=='correct')?`<button style="white-space:nowrap" onclick="lsWrongCorrect(${i})">${icon('check')} 외웠어요</button>`:''}
@@ -4981,7 +4979,7 @@ card.addEventListener('touchend',e=>{
 let dx=e.changedTouches[0].clientX-sx;
 let dy=e.changedTouches[0].clientY-sy;
 if(Math.abs(dx)>40 && Math.abs(dx)>Math.abs(dy)){
-if(dx<0) cardCompleteOrDelete(); // ← 왼쪽 스와이프: 학습완료 또는 보관
+if(dx<0) completeCardFromNavigation(); // ← 왼쪽 스와이프: 학습완료
 else prevCard();       // → 오른쪽 스와이프: 이전 단어
 }
 });
@@ -5024,13 +5022,12 @@ document.addEventListener('touchstart',function(e){
   let blocked=el.closest&&el.closest('.ls-jump,#recentDecksBar,input,textarea,button,#card,#board,.flashcard,#captureView');
   // 상단 영역 또는 좌우 가장자리(엣지)에서 시작한 스와이프만 탭 전환
   let isEdge=tx<18 || tx>window.innerWidth-18;
-  let onRow=el.closest&&el.closest('.ls-row');   // 목록 행 위에서 시작하면 행 제스처 우선
+  let onRow=el.closest&&el.closest('.ls-row');   // 목록 행에서는 가장자리 스와이프만 탭 전환
   valid = (ty<150 || isEdge) && !blocked && (!onRow || isEdge);
 },{passive:true});
 document.addEventListener('touchend',function(e){
   if(!valid||anyDialogOpen()||currentTab()==='captures') return;
   valid=false;
-  if(lsRowSwiping) return; // 행 삭제 스와이프가 진행됐으면 탭 전환 안 함
   let dx=e.changedTouches[0].clientX-tx;
   let dy=e.changedTouches[0].clientY-ty;
   if(Math.abs(dx)>60 && Math.abs(dx)>Math.abs(dy)*1.5){
@@ -5090,87 +5087,6 @@ function cardOpenInList(){
     setTimeout(()=>{ let r2=document.querySelector('#lsList .ls-row[data-i="'+i+'"]'); if(r2) r2.classList.remove('flash'); },1500);
   }
 }
-// ===== 목록학습(오답노트 단어장): 행 좌스와이프 삭제 =====
-let _lsUndo=null; // {archiveId} — 잠시 표시하는 복구 버튼. 보관 데이터는 만료되지 않는다.
-function lsSwipeDelete(i){
-  if(!lsIsWrongDeck()) return;
-  if(!(i>=0)||!words[i]){ render(); return; }
-  const w=words[i],result=archiveWrongStudySelection([w],null,false);
-  if(!result)return;
-  _lsUndo={archiveId:result.entries[0].id};
-  // 복원 버튼이 달린 토스트 (잠시 뒤 만료)
-  let t=document.getElementById('toast');
-  let name=w.eng.length>14?(w.eng.slice(0,13)+'…'):w.eng;
-  t.classList.add('undo');
-  t.innerHTML='<span style="overflow:hidden;text-overflow:ellipsis">🗃 "'+escapeHtml(name)+'" 보관됨</span><button class="undo-btn" onclick="lsUndoDelete()">↩️ 복구</button>';
-  t.classList.add('show');
-  fitToast(t);
-  clearTimeout(toastTimer);
-  toastTimer=setTimeout(()=>{ t.classList.remove('show'); t.classList.remove('undo'); _lsUndo=null; },3000);
-}
-function lsUndoDelete(){
-  if(!_lsUndo) return;
-  const u=_lsUndo,result=restoreWrongArchive([u.archiveId]);
-  if(!result.ok){showToast(result.error);return false;}
-  _lsUndo=null;afterWrongArchiveChange(result);
-  playSound('add');
-  showToast('오답노트로 복구했어요 ↩️');return true;
-}
-let lsRowSwiping=false; // 목록 행 가로 스와이프 진행 중 → 탭 전환 제스처 차단
-(function(){
-  let list=document.getElementById('lsList');
-  if(!list) return;
-  let row=null,target=null,sx=0,sy=0,dx=0,locked=0; // 0=미정, 1=가로 스와이프, -1=세로 스크롤
-  list.addEventListener('touchstart',function(e){
-    row=null; target=null; locked=0; dx=0;
-    if(!lsIsWrongDeck()||lsSelMode) return;
-    if(e.touches[0].clientX<18||e.touches[0].clientX>window.innerWidth-18) return; // 가장자리는 탭 전환 제스처에 양보
-    let r=e.target.closest('.ls-row');
-    if(!r||r.querySelector('input')) return; // 수정 중인 행 제외
-    const word=words[Number(r.dataset.i)];
-    if(!word) return;
-    target={deckId:activeDeckId,word,eng:word.eng,kor:word.kor};
-    row=r; sx=e.touches[0].clientX; sy=e.touches[0].clientY;
-  },{passive:true});
-  list.addEventListener('touchmove',function(e){
-    if(!row) return;
-    dx=e.touches[0].clientX-sx;
-    let dy=e.touches[0].clientY-sy;
-    if(locked===0){
-      if(Math.abs(dx)>12&&Math.abs(dx)>Math.abs(dy)*1.4) locked=1;
-      else if(Math.abs(dy)>12) locked=-1;
-    }
-    if(locked===1){
-      e.preventDefault(); // 가로로 확정된 뒤에만 세로 스크롤 차단
-      lsRowSwiping=true;  // 이 제스처는 행 삭제용 — 탭 전환과 동시 발동 방지
-      row.classList.add('swiping');
-      row.style.transform='translateX('+Math.min(0,dx)+'px)';
-      row.style.opacity=String(Math.max(.35,1-Math.max(0,-dx)/240));
-    }
-  },{passive:false});
-  function finishSwipe(e){
-    if(!row) return;
-    const r=row,swiped=target;
-    row=null; target=null;
-    r.classList.remove('swiping');
-    if(e.type==='touchend'&&locked===1&&dx<-80){
-      r.style.transform='translateX(-110%)'; r.style.opacity='0';
-      setTimeout(function(){
-        const {deckId,word,eng,kor}=swiped;
-        if(deckId===activeDeckId&&word.eng===eng&&word.kor===kor){
-          const index=words.indexOf(word);
-          if(index>=0) lsSwipeDelete(index);
-        }
-        r.style.transform=''; r.style.opacity='';
-      },160);
-    } else { r.style.transform=''; r.style.opacity=''; }
-    locked=0; dx=0;
-    setTimeout(function(){ lsRowSwiping=false; },0); // 탭 전환 핸들러가 확인한 뒤 해제
-  }
-  list.addEventListener('touchend',finishSwipe);
-  list.addEventListener('touchcancel',finishSwipe);
-})();
-
 // ===== 세로 화면 고정 =====
 (function(){
   function lockPortrait(){
@@ -5320,7 +5236,7 @@ document.addEventListener('keydown',function(e){
     }
   }
   switch(k){
-    case 'ArrowRight': e.preventDefault(); cardCompleteOrDelete(); break;       // 학습완료 또는 보관
+    case 'ArrowRight': e.preventDefault(); completeCardFromNavigation(); break; // 학습완료
     case 'ArrowLeft':  e.preventDefault(); prevCard(); break;                   // 이전 단어
     case ' ':          e.preventDefault(); nextCard(false); break;              // 학습완료 없이 다음 (다음에 또 나옴)
     case 'Backspace':  e.preventDefault(); cardUndoMaster(); break;             // 학습취소(제자리)
