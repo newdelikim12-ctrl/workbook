@@ -43,6 +43,8 @@ def run(browser, base, width):
         return page.evaluate('spoken.splice(0)')
 
     # Existing users start silent; enabling the preference does not read a card itself.
+    assert page.locator('#bothModeBtn .lbl').inner_text()=='영한 보기'
+    assert page.locator('#speakSegBoth').inner_text()=='영한'
     assert toggle.get_attribute('aria-pressed') == 'false'
     card.click(); card.click()
     assert take() == []
@@ -58,6 +60,7 @@ def run(browser, base, width):
     page.evaluate('cardReveal(true);cardReveal(false);showWord(words[0],0,true)')
     assert take() == []
     page.locator('#cardDirBtn').click()
+    assert page.locator('#speakSegBoth').inner_text()=='한영'
     assert page.locator('#front').inner_text() == '고양이' and take() == []
     card.click()
     assert take() == [{'text': 'cat', 'lang': 'en-US'}]

@@ -42,7 +42,7 @@ function jumpCapture(position){
 function mount(){
  if(state.mounted)return;state.mounted=true;
  root.classList.add('cn-root');
- const head=node('header','cn-header'),intro=node('div','cn-heading');intro.append(node('span','cn-eyebrow','MY STUDY COLLECTION'),node('h2','','캡처노트'),node('p','','캡처한 화면과 PDF를 모아 나만의 공부 흐름으로 정리해요.'));
+ const head=node('header','cn-header'),intro=node('div','cn-heading');intro.append(node('h2','','캡처노트'));
  const backup=node('div','cn-backup-actions');const exp=action('백업','export','cn-button cn-quiet');exp.dataset.cnLock='';const imp=action('복원','restore','cn-button cn-quiet');imp.dataset.cnLock='';backup.append(exp,imp);head.append(intro,backup);
  const groups=node('div','cn-groups-area');const groupRow=node('div','cn-groups-row');ui.groups=node('div','cn-group-chips');ui.groups.id='cnGroupChips';ui.groups.setAttribute('aria-label','캡처 목록');const newGroup=action('＋ 목록','new-group','cn-button cn-outline');newGroup.dataset.cnLock='';groupRow.append(ui.groups,newGroup);groups.append(groupRow);
  const groupInfo=node('div','cn-group-info');ui.groupTitle=node('span','cn-group-title');ui.count=node('span','cn-count');const groupTools=node('div','cn-group-tools');const ren=action('이름 변경','rename-group','cn-text-button');ren.dataset.cnLock='';ui.deleteGroup=action('목록 삭제','delete-group','cn-text-button');ui.deleteGroup.dataset.cnLock='';groupTools.append(ren,ui.deleteGroup);groupInfo.append(ui.groupTitle,ui.count,groupTools);groups.append(groupInfo);
