@@ -36,14 +36,22 @@ def run(browser,base,width):
     page.reload(wait_until='domcontentloaded');page.evaluate('flushDecks();lsOpenInStudy(0)')
     original=page.evaluate('JSON.stringify(decks[0])');other=page.evaluate('JSON.stringify(decks[2])')
     assert page.locator('#front').inner_text()=='cat'
-    assert page.locator('#cardNextBtn').inner_text()=='보관'
-    assert page.locator('#cardNextBtn').evaluate('(e)=>e.scrollWidth<=e.clientWidth+1')
+    learn=page.locator('#cardNextBtn');card_archive=page.locator('#cardArchiveBtn')
+    assert learn.inner_text()=='학습' and card_archive.inner_text()=='보관'
+    for button in [learn,card_archive]:
+        assert button.evaluate('(e)=>e.scrollWidth<=e.clientWidth+1&&e.getBoundingClientRect().height>=44')
     if os.environ.get('WORD_STUDY_SCREENSHOTS'):
         directory=Path(os.environ['WORD_STUDY_SCREENSHOTS']);directory.mkdir(parents=True,exist_ok=True)
         page.screenshot(path=str(directory/f'wrong-study-delete-{width}.png'))
+    # Learning keeps the word in the deck and advances to an eligible card.
+    learn.click();assert_no_confirmation(page)
+    assert page.locator('#front').inner_text()=='dog'
+    assert page.evaluate('words.length===3&&words[0].mastered&&getWrongArchiveEntries().length===0')
+    page.keyboard.press('ArrowLeft')
+    assert page.locator('#front').inner_text()=='cat'
     # The single-word action archives immediately; recovery stays in the archive.
     before=page.evaluate("localStorage.getItem('decks')")
-    page.locator('#cardNextBtn').click();assert_no_confirmation(page)
+    card_archive.click();assert_no_confirmation(page)
     assert page.evaluate("localStorage.getItem('decks')")!=before
     assert page.locator('#front').inner_text()=='dog'
     assert page.evaluate('words.map(w=>w.eng)')==['dog','bird']
@@ -54,11 +62,11 @@ def run(browser,base,width):
     before=page.evaluate("localStorage.getItem('decks')")
     page.evaluate("""()=>{window.studyWords=words;window.studyWrite=Storage.prototype.setItem;
       Storage.prototype.setItem=function(key,value){if(key==='decks')throw Error('quota');return studyWrite.call(this,key,value);};}""")
-    page.locator('#cardNextBtn').click();assert_no_confirmation(page)
+    card_archive.click();assert_no_confirmation(page)
     assert page.locator('#front').inner_text()=='dog' and page.evaluate('words===studyWords')
     assert page.evaluate("localStorage.getItem('decks')")==before
     page.evaluate('()=>{Storage.prototype.setItem=studyWrite;}')
-    page.locator('#cardNextBtn').click();assert_no_confirmation(page)
+    card_archive.click();assert_no_confirmation(page)
     assert page.evaluate('words.map(w=>w.eng)')==['bird']
     assert page.evaluate('currentIndex')==-1 and not page.locator('#cardActions').is_visible()
     # The mastered row is removable without navigating to another notebook.
@@ -85,13 +93,13 @@ def run(browser,base,width):
     assert page.evaluate('JSON.stringify(decks[0])')==original
     # Ordinary originals, even when marked wrong, have no new delete action.
     page.evaluate("switchDeck('ordinary','study');lsOpenInStudy(0)")
-    assert page.locator('#cardNextBtn').inner_text()=='✓ 학습완료'
+    assert learn.inner_text()=='✓ 학습완료' and not card_archive.is_visible()
     assert page.locator('[data-action=delete-wrong-word]').count()==0
     before=page.evaluate("localStorage.getItem('decks')");page.evaluate('deleteWrongStudyWord(0)')
     assert not page.locator('#confirmBack').evaluate('(e)=>e.classList.contains("show")')
     assert page.evaluate("localStorage.getItem('decks')")==before and page.evaluate('JSON.stringify(decks[0])')==original
     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth') and not errors,errors
-    context.close();return {'width':width,'cardAndListDelete':True,'immediateWithoutConfirmation':True,'nextEligibleCard':True,'quotaRollback':True,
+    context.close();return {'width':width,'separateLearningAndArchive':True,'cardAndListDelete':True,'immediateWithoutConfirmation':True,'nextEligibleCard':True,'quotaRollback':True,
       'onlySelectedWrongNotebook':True,'originalNotesAndExamplesPreserved':True,'reload':True,'errors':errors}
 
 

@@ -94,10 +94,11 @@ def card_and_restore(browser, base, width):
         target=deepcopy(deck(page,WRONG)['words'][0])
         page.evaluate('lsOpenInStudy(0)')
         assert page.locator('#front').inner_text()=='cat'
-        assert page.locator('#cardNextBtn').inner_text()=='보관'
-        assert page.locator('#cardNextBtn').evaluate('(e)=>e.scrollWidth<=e.clientWidth+1')
+        card_archive=page.locator('#cardArchiveBtn')
+        assert card_archive.inner_text()=='보관'
+        assert card_archive.evaluate('(e)=>e.scrollWidth<=e.clientWidth+1')
         disk=page.evaluate("localStorage.getItem('decks')")
-        page.locator('#cardNextBtn').click()
+        card_archive.click()
         assert not page.locator('#confirmBack').evaluate('(node)=>node.classList.contains("show")')
         assert page.evaluate("localStorage.getItem('decks')")!=disk
         assert page.locator('#front').inner_text()=='dog'
@@ -262,6 +263,7 @@ def delete_routes_and_guard(browser,base):
         review=deepcopy(deck(page,WRONG))
         page.evaluate("switchDeck('ordinary','study');lsOpenInStudy(0)")
         assert '보관' not in page.locator('#cardNextBtn').inner_text()
+        assert not page.locator('#cardArchiveBtn').is_visible()
         before=page.evaluate("localStorage.getItem('decks')")
         assert page.evaluate('deleteWrongStudyWord(0)') is False
         assert page.evaluate("localStorage.getItem('decks')")==before
