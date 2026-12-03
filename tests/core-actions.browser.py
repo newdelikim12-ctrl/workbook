@@ -38,6 +38,20 @@ def find_bow_results(page, input_id, results_id):
     return rows
 
 def check_clear_fields(page):
+    sheet_panel = page.locator('.source-panel').filter(has=page.locator('#sheetUrl'))
+    sheet_panel.locator('summary').click()
+    sheet_url = sheet_panel.locator('#sheetUrl')
+    sheet_url.fill('시트 링크 초안')
+    sheet_clear = sheet_panel.locator('#sheetUrl + .clear-x')
+    expect(sheet_clear).to_have_attribute('tabindex', '-1')
+    page.keyboard.press('Tab')
+    expect(sheet_panel.get_by_role('button', name='시트 목록 불러오기')).to_be_focused()
+    page.keyboard.press('Shift+Tab')
+    expect(sheet_url).to_be_focused()
+    sheet_clear.click()
+    expect(sheet_url).to_have_value('')
+    sheet_panel.locator('summary').click()
+
     page.locator('#rangeFrom').fill('1')
     page.locator('#rangeFrom + .clear-x').click()
     expect(page.locator('#rangeFrom')).to_have_value('')
@@ -57,9 +71,17 @@ def check_clear_fields(page):
     page.get_by_role('heading', name='단어 추가').click()
 
     page.evaluate('lsOpenInStudy(0);openWordEditor(false)')
-    expect(page.locator('#wordEditEng')).to_be_focused()
-    page.locator('#wordEditEng + .clear-x').press('Enter')
-    expect(page.locator('#wordEditEng')).to_have_value('')
+    word_edit_eng = page.locator('#wordEditEng')
+    word_edit_clear = page.locator('#wordEditEng + .clear-x')
+    expect(word_edit_eng).to_be_focused()
+    expect(word_edit_clear).to_have_attribute('tabindex', '-1')
+    page.keyboard.press('Tab')
+    expect(page.locator('#wordEditKor')).to_be_focused()
+    page.keyboard.press('Shift+Tab')
+    expect(word_edit_eng).to_be_focused()
+    word_edit_clear.click()
+    expect(word_edit_eng).to_have_value('')
+    expect(word_edit_eng).to_be_focused()
     expect(page.locator('#wordEditBack')).to_be_visible()
     expect(page.locator('#wordEditKor')).to_have_value('고양이')
     assert page.evaluate('words[0].eng') == 'cat'
@@ -114,6 +136,7 @@ def check_all_words_tools(page):
     expect(english).to_have_text(['cat', 'dog'])
 
     actions.locator('button[onclick^="startEdit("]').click()
+    expect(section.locator('#editEng + .clear-x')).to_have_attribute('tabindex', '-1')
     section.locator('#editEng').fill('temporary edit')
     summary.click()
     expect(section.locator('#editEng')).to_have_value('temporary edit')
