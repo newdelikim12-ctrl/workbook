@@ -1,0 +1,260 @@
+"""Transfer the complete workbook between isolated Chromium browser contexts."""
+from base64 import b64encode
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from runpy import run_path
+from tempfile import TemporaryDirectory
+from threading import Thread
+import json
+import re
+
+from playwright.sync_api import expect, sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+REVIEW = 'deck_wrong_mobile'
+DECKS = [
+    {
+        'id': 'mobile-normal', 'name': '휴대폰 단어장',
+        'words': [{'eng': 'take notes', 'kor': '메모하다', 'wrong': True, 'mastered': True,
+                   'example': ['Take notes now.', 'Take notes again.'],
+                   'note': [{'eng': 'first\nsecond', 'kor': '첫 줄\n둘째 줄'}],
+                   'wrongLinkId': 'mobile-link', 'custom': {'keep': True}}],
+        'stats': {'correct': 4}, 'dupes': [],
+    },
+    {
+        'id': REVIEW, 'name': '오답노트', 'kind': 'wrong',
+        'words': [{'eng': 'take notes', 'kor': '오답 복사본', 'wrong': False, 'mastered': False,
+                   'wrongLinkId': 'mobile-link'}],
+        'stats': {'correct': 1}, 'dupes': [],
+        'wrongArchive': [
+            {'id': 'archived-mobile', 'originalIndex': 0, 'removedAt': '2026-12-01T12:00:00Z',
+             'word': {'eng': 'archive', 'kor': '보관', 'mastered': True,
+                      'note': {'eng': 'archived\nnote', 'kor': '보관된 메모', 'extra': 7},
+                      'example': ['Archived example.']}},
+        ],
+    },
+]
+SETTINGS = {
+    'activeDeckId': REVIEW, 'recentDeckIds': json.dumps([REVIEW, 'mobile-normal'], separators=(',', ':')),
+    'wrongDeckId': REVIEW, 'rangeMemo': '{"mobile-normal":[1,1],"deck_wrong_mobile":[null,1]}',
+    'rangeStep': '30', 'darkMode': '1', 'soundOn': '0', 'sfxVol': '0',
+    'lastMode': 'wrong', 'bothMode': '1', 'cardDir': 'k2e', 'flipSpeak': '1',
+    'autoSpeak': '1', 'speakMode': 'both', 'autoPlaySpeed': '8', 'meaningHidden': '1',
+    'lsFilter': 'mastered', 'lsAutoSpeak': None, 'activeTab': 'study',
+    'wordbook.spelling.accepted.v1': '["webphrasing"]',
+    'captureNotebook.mode': 'list',
+}
+
+
+class QuietHandler(SimpleHTTPRequestHandler):
+    def log_message(self, *_args):
+        pass
+
+
+def open_phone(browser, base, decks, settings, clipboard=False):
+    context = browser.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True,
+                                  has_touch=True, service_workers='block', accept_downloads=True)
+    if clipboard:
+        context.grant_permissions(['clipboard-read', 'clipboard-write'], origin=base)
+    context.route('**/*', lambda route: route.continue_() if route.request.url.startswith(base)
+                  else route.abort())
+    page = context.new_page()
+    errors = []
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    page.on('dialog', lambda dialog: dialog.dismiss())
+    page.goto(base + '/', wait_until='domcontentloaded')
+    page.evaluate("""({decks,settings})=>{
+      localStorage.setItem('decks',JSON.stringify(decks));
+      for(const [key,value] of Object.entries(settings)){
+        if(value===null)localStorage.removeItem(key);else localStorage.setItem(key,value);
+      }
+    }""", {'decks': decks, 'settings': settings})
+    page.reload(wait_until='domcontentloaded')
+    page.wait_for_function('!!window.CaptureStore && !!window.WorkbookBackup')
+    assert page.evaluate('flushDecks()')
+    return context, page, errors
+
+
+def open_backup(page):
+    if not page.locator('#backup').evaluate("section=>section.classList.contains('open')"):
+        page.locator('#fullBackupHeading').click()
+    expect(page.locator('#backupBox')).to_be_visible()
+
+
+def add_capture_data(page, pdf):
+    return page.evaluate("""async pdf=>{
+      const group=await CaptureStore.createGroup('옮길 캡처 목록');
+      const canvas=document.createElement('canvas');
+      canvas.width=12;canvas.height=10;
+      const ctx=canvas.getContext('2d');
+      const png=async color=>{
+        ctx.fillStyle=color;ctx.fillRect(0,0,12,10);
+        return new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+      };
+      const original=await png('#456789'),edited=await png('#d38765'),clean=await png('#9db9ab');
+      const bytes=Uint8Array.from(atob(pdf),character=>character.charCodeAt(0));
+      const [photo]=await CaptureStore.addFiles(group.id,[
+        new File([original],'사진.png',{type:'image/png'}),
+        new File([bytes],'본문.pdf',{type:'application/pdf'})
+      ]);
+      await CaptureStore.updateItem(photo.id,{title:'사진 제목',caption:'사진 메모\\n\\n둘째 문단'});
+      await CaptureStore.addNote(group.id,'텍스트 메모\\n다음 줄',photo.id);
+      await CaptureStore.saveImage(photo.id,edited,{
+        expectedFileId:photo.fileId,cleanBlob:clean,
+        project:{document:{version:1,width:12,height:10,objects:[{
+          id:'transfer-note', kind:'text', matrix:[1,0,0,1,0,0],
+          clip:{x:0,y:0,width:12,height:10},
+          data:{x:1,y:2,text:'편집 글자',color:'#000000',size:3}
+        }]},baseBlob:clean,assets:[]}
+      });
+      localStorage.setItem('captureNotebook.group',group.id);
+      return group.id;
+    }""", pdf)
+
+
+def snapshot(page, keys):
+    return page.evaluate("""async keys=>{
+      const capture=JSON.parse(await(await CaptureStore.exportArchive()).text());
+      delete capture.exportedAt;
+      return {
+        decks:JSON.parse(localStorage.getItem('decks')),capture,
+        settings:Object.fromEntries(keys.map(key=>[key,localStorage.getItem(key)]))
+      };
+    }""", keys)
+
+
+def click_restore(page):
+    page.locator('#backup [onclick="restoreBackup()"]').click()
+    expect(page.locator('#confirmBack')).to_have_class(re.compile(r'\bshow\b'))
+
+
+def restore_between_phones(browser, base, pdf):
+    source_context, source, source_errors = open_phone(browser, base, DECKS, {
+        **SETTINGS, 'private-test-key': 'must not leave the source',
+    }, clipboard=True)
+    try:
+        group_id = add_capture_data(source, pdf)
+        keys = [*SETTINGS, 'captureNotebook.group']
+        open_backup(source)
+        source.locator('#fullBackupText').click()
+        box = source.locator('#backupBox')
+        expect(box).to_have_value(re.compile(r'"format"\s*:\s*"workbook-full"'))
+        text = box.input_value()
+        payload = json.loads(text)
+        assert payload['format'] == 'workbook-full' and payload['version'] == 1
+        assert payload['activeDeckId'] == REVIEW and payload['settings']['activeDeckId'] == REVIEW
+        assert payload['settings']['captureNotebook.group'] == group_id
+        assert 'private-test-key' not in text and 'must not leave the source' not in text
+        source.locator('#fullBackupCopy').click()
+        source.wait_for_function('async expected=>await navigator.clipboard.readText()===expected',
+                                 arg=text)
+        source.evaluate("""()=>{
+          navigator.clipboard.writeText=()=>Promise.reject(new Error('Clipboard denied'));
+          document.execCommand=()=>false;
+        }""")
+        source.locator('#fullBackupCopy').click()
+        expect(source.locator('#fullBackupStatus')).to_contain_text('직접 복사')
+        assert box.evaluate('field=>field.selectionStart===0&&field.selectionEnd===field.value.length')
+        with source.expect_download() as download:
+            source.locator('#fullBackupDownload').click()
+        downloaded = download.value.path().read_text(encoding='utf-8')
+        file_payload = json.loads(downloaded)
+        for backup in [payload, file_payload]:
+            backup.pop('exportedAt', None)
+            backup['captures'].pop('exportedAt', None)
+        assert file_payload == payload
+        expected = snapshot(source, keys)
+        assert not source_errors, source_errors
+    finally:
+        source_context.close()
+
+    old_decks = [{'id': 'recipient', 'name': '기존 단어장',
+                  'words': [{'eng': 'old word', 'kor': '원래 단어'}], 'stats': {}, 'dupes': []}]
+    target_context, target, target_errors = open_phone(browser, base, old_decks, {
+        'activeDeckId': 'recipient', 'speakMode': 'eng', 'darkMode': '0', 'lsAutoSpeak': '1',
+        'activeTab': 'study', 'private-test-key': 'must stay on the recipient',
+    })
+    try:
+        target.evaluate("""async()=>{
+          const group=await CaptureStore.createGroup('기존 캡처 목록');
+          await CaptureStore.addNote(group.id,'원래 캡처 메모');
+          localStorage.setItem('captureNotebook.group',group.id);
+        }""")
+        before = snapshot(target, keys)
+        open_backup(target)
+        box = target.locator('#backupBox')
+        box.fill(text)
+        click_restore(target)
+        target.locator('#confirmBack .cf-cancel').click()
+        assert snapshot(target, keys) == before
+
+        target.evaluate("""()=>{
+          const original=Storage.prototype.setItem;
+          window.restoreBackupStorage=()=>{Storage.prototype.setItem=original};
+          Storage.prototype.setItem=function(key,value){
+            if(this===localStorage&&key==='speakMode'&&value==='both'&&!window.backupQuotaTriggered){
+              window.backupQuotaTriggered=true;
+              throw new DOMException('Test quota limit','QuotaExceededError');
+            }
+            return original.call(this,key,value);
+          };
+        }""")
+        click_restore(target)
+        target.locator('#confirmBack .cf-ok').click()
+        target.wait_for_function('window.backupQuotaTriggered===true')
+        expect(target.locator('#fullBackupStatus[data-error]')).to_contain_text('저장 공간이 부족')
+        assert snapshot(target, keys) == before
+        expect(box).to_have_value(text)
+        target.evaluate('restoreBackupStorage()')
+
+        click_restore(target)
+        with target.expect_navigation(wait_until='domcontentloaded'):
+            target.locator('#confirmBack .cf-ok').click()
+        target.wait_for_function('!!window.CaptureStore')
+        assert snapshot(target, keys) == expected
+        assert target.evaluate("localStorage.getItem('private-test-key')") == 'must stay on the recipient'
+        assert target.evaluate('activeDeckId') == REVIEW
+        assert target.evaluate("document.documentElement.dataset.theme") == 'dark'
+        assert target.evaluate('getWrongArchiveEntries()[0].word.note.extra') == 7
+
+        target.locator('#tabCapture').click()
+        expect(target.locator('.cn-group-title')).to_have_text('옮길 캡처 목록')
+        expect(target.locator('#cnItems')).to_have_attribute('data-mode', 'list')
+        expect(target.locator('#cnItems .cn-item')).to_have_count(3)
+        target.locator('#tabStudy').click()
+        open_backup(target)
+        target.locator('#fullBackupFile').set_input_files({
+            'name': '휴대폰-백업.json', 'mimeType': 'application/json', 'buffer': downloaded.encode('utf-8'),
+        })
+        expect(target.locator('#backupBox')).to_have_value('')
+        click_restore(target)
+        with target.expect_navigation(wait_until='domcontentloaded'):
+            target.locator('#confirmBack .cf-ok').click()
+        target.wait_for_function('!!window.CaptureStore')
+        assert snapshot(target, keys) == expected
+        assert not target_errors, target_errors
+    finally:
+        target_context.close()
+
+
+def main():
+    server = ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietHandler, directory=str(ROOT)))
+    Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with TemporaryDirectory() as directory, sync_playwright() as playwright:
+            pdf = Path(directory) / 'fixture.pdf'
+            run_path(str(ROOT / 'tests/captures.browser.py'))['pdf'](pdf)
+            browser = playwright.chromium.launch(executable_path='/usr/bin/chromium', headless=True,
+                                                 args=['--no-sandbox', '--disable-dev-shm-usage'])
+            restore_between_phones(browser, f'http://127.0.0.1:{server.server_address[1]}',
+                                   b64encode(pdf.read_bytes()).decode('ascii'))
+            browser.close()
+        print('Full workbook text transfer, captures, settings, and quota rollback passed.')
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+if __name__ == '__main__':
+    main()

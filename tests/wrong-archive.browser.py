@@ -287,7 +287,7 @@ def backup_ui_roundtrip(browser,base):
         older[2]['words']=[]
         panel(page)
         if not page.locator('#backup').evaluate('(e)=>e.classList.contains("open")'):
-            page.locator('h3').filter(has_text='단어장 데이터 백업').click()
+            page.locator('#fullBackupHeading button').click()
         page.locator('#backupBox').fill(json.dumps({'version':2,'decks':older,'activeDeckId':WRONG},ensure_ascii=False))
         page.locator('#backup [onclick="restoreBackup()"]').click();confirm(page)
         remaining=entries(page)
@@ -298,7 +298,7 @@ def backup_ui_roundtrip(browser,base):
         with page.expect_download():page.evaluate('exportBackup()')
         exported_value=page.locator('#backupBox').input_value()
         if not page.locator('#backup').evaluate('(e)=>e.classList.contains("open")'):
-            page.locator('h3').filter(has_text='단어장 데이터 백업').click()
+            page.locator('#fullBackupHeading button').click()
         page.locator('#backupBox').fill(exported_value)
         page.locator('#backup [onclick="restoreBackup()"]').click();confirm(page)
         assert entries(page)==remaining

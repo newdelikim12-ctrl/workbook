@@ -473,7 +473,7 @@
     for(let i=0;i<binary.length;i++) bytes[i]=binary.charCodeAt(i);
     return bytes;
   }
-  async function exportArchive(){
+  async function exportArchiveData(){
     const snapshot=await transaction(STORE_NAMES,'readonly',async stores=>{
       const [groups,items,files]=await Promise.all(STORE_NAMES.map(key=>request(stores[key].getAll())));
       return {groups:sortGroups(groups),items:sortItems(items),files};
@@ -482,9 +482,12 @@
     for(const file of snapshot.files){
       files.push({id:file.id,type:file.blob.type,size:file.blob.size,data:encode(new Uint8Array(await file.blob.arrayBuffer()))});
     }
-    return new Blob([JSON.stringify({format:'workbook-captures',version:1,exportedAt:Date.now(),groups:snapshot.groups,items:snapshot.items,files})],{type:'application/json'});
+    return {format:'workbook-captures',version:1,exportedAt:Date.now(),groups:snapshot.groups,items:snapshot.items,files};
   }
-  function validateArchive(raw){
+  async function exportArchive(){
+    return new Blob([JSON.stringify(await exportArchiveData())],{type:'application/json'});
+  }
+  function prepareArchiveRestore(raw){
     const bad=()=>{ throw error('올바른 캡처 백업 파일이 아니에요. 기존 자료는 변경하지 않았어요.'); };
     if(!raw||raw.format!=='workbook-captures'||raw.version!==1||!Array.isArray(raw.groups)||!raw.groups.length||!Array.isArray(raw.items)||!Array.isArray(raw.files)) bad();
     const groups=new Map(),items=new Map(),files=new Map(),usedFiles=new Set();
@@ -546,7 +549,7 @@
     let raw;
     try{ raw=JSON.parse(value instanceof Blob?await value.text():text(value,'백업')); }
     catch(_){ throw error('캡처 백업 파일을 읽지 못했어요. 기존 자료는 변경하지 않았어요.'); }
-    const archive=validateArchive(raw);
+    const archive=prepareArchiveRestore(raw);
     // Remap every ID before writing so restoration never replaces current work.
     const groupIds=new Map(archive.groups.map(group=>[group.id,id('group')]));
     const fileIds=new Map(archive.files.map(file=>[file.id,id('file')]));
@@ -565,6 +568,22 @@
     });
     return ready();
   }
+  async function replaceArchive(prepared,commitWorkbook){
+    return transaction(STORE_NAMES,'readwrite',stores=>{
+      for(const name of STORE_NAMES){
+        const store=stores[name];
+        store.clear();
+        for(const record of prepared[name]) store.add(record);
+      }
+      // The final read runs after all writes. Let transaction() report any earlier write failure.
+      return new Promise((resolve,reject)=>{
+        stores.groups.count().onsuccess=()=>{
+          try{commitWorkbook();resolve();}
+          catch(reason){reject(reason);}
+        };
+      });
+    });
+  }
 
-  global.CaptureStore=Object.freeze({ready,listGroups,listItems,getFile,getImageProject,createGroup,renameGroup,deleteGroup,addFiles,addNote,updateItem,saveImage,replaceImage,moveItem,reorderItem,reorderItems,removeItem,exportArchive,importArchive});
+  global.CaptureStore=Object.freeze({ready,listGroups,listItems,getFile,getImageProject,createGroup,renameGroup,deleteGroup,addFiles,addNote,updateItem,saveImage,replaceImage,moveItem,reorderItem,reorderItems,removeItem,exportArchive,exportArchiveData,importArchive,prepareArchiveRestore,replaceArchive});
 })(window);
