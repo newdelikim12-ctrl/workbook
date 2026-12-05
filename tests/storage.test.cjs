@@ -418,12 +418,12 @@ function themeDocument(){
   return {document,root,metas};
 }
 function assertTheme(s,isDark){
-  const scheme=isDark?'dark':'light',color=isDark?'#000000':'#d2dce3';
+  const scheme=isDark?'dark':'light',color=isDark?'#101010':'#0e182c';
   assert.equal(s.root.dataset.theme,scheme);
-  assert.equal(s.root.style.colorScheme,scheme);
+  assert.equal(s.root.style.colorScheme,'dark');
   assert.equal(s.root.style.backgroundColor,color);
   assert.equal(s.metas['theme-color'].content,color);
-  assert.equal(s.metas['color-scheme'].content,scheme);
+  assert.equal(s.metas['color-scheme'].content,'dark');
 }
 function initialTheme({saved=null,systemDark=false,denied=false}={}){
   const s=themeDocument();
