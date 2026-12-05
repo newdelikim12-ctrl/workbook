@@ -1,17 +1,21 @@
 .wa-dialog{box-sizing:border-box;width:min(760px,calc(100% - 24px));max-width:760px;max-height:calc(100dvh - 24px);padding:24px;border:1px solid var(--input-border);border-radius:var(--radius-card,22px);background:var(--container-bg);color:var(--text-main);font-family:var(--font-ui,inherit);box-shadow:var(--shadow-card,0 20px 80px #0005);overflow:auto;text-align:left;overscroll-behavior:contain}
-.wa-dialog::backdrop{background:#10162199;backdrop-filter:blur(3px)}
+.wa-dialog::backdrop{background:var(--overlay,rgba(0,0,0,.65));backdrop-filter:blur(3px)}
 .wa-dialog *{box-sizing:border-box}
-.wa-head{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3,12px)}
-.wa-head h2{font-size:23px;line-height:1.35;letter-spacing:-.025em;margin:4px 0;color:var(--text-title)}
-.wa-eyebrow{font-size:var(--text-xs,11px);font-weight:750;letter-spacing:.12em;color:var(--accent)}
-.wa-head button{flex-shrink:0;padding:9px 13px;box-shadow:none}
+.wa-head{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3,12px);padding-bottom:var(--space-3,12px);border-bottom:1px solid var(--input-border)}
+.wa-head h2{font-size:23px;line-height:1.35;letter-spacing:-.025em;margin:4px 0;color:var(--text-title);text-align:left}
+.wa-eyebrow{font-size:var(--text-xs,11px);font-weight:750;letter-spacing:.12em;color:var(--muted)}
+.wa-head button{flex:0 0 40px;padding:0}
 .wa-summary,.wa-notice{font-size:var(--text-sm,13px);line-height:1.7;color:var(--muted);margin:var(--space-3,12px) 0;word-break:keep-all;overflow-wrap:anywhere}
 .wa-tabs{display:flex;gap:var(--space-1,4px);margin:var(--space-4,16px) 0;padding:var(--space-1,4px);border:1px solid var(--input-border);border-radius:var(--radius-panel,14px);background:var(--h3-bg)}
 .wa-tabs button{flex:1;min-width:0;padding:9px 8px;box-shadow:none;background:transparent;color:var(--muted);border:1px solid transparent;border-radius:var(--radius-control,10px);font-size:var(--text-md,14px);word-break:keep-all;overflow-wrap:anywhere}
-.wa-tabs button[aria-selected=true]{background:var(--accent-tint,color-mix(in srgb,var(--accent) 14%,var(--surface-raised,var(--input-bg))));color:var(--text-title);border-color:var(--accent-soft)}
+.wa-tabs button[aria-selected=true]{background:var(--surface-raised);color:var(--text-title);border-color:var(--accent-soft);font-weight:750}
 .wa-toolbar,.wa-actions{display:flex;gap:var(--space-2,8px);flex-wrap:wrap;margin:var(--space-3,12px) 0}
 .wa-dialog button{font-family:inherit;min-height:40px;max-width:100%;white-space:normal}
 .wa-dialog button:hover{transform:none;box-shadow:none}
+.wa-dialog button:is([data-action=close],[data-action=edit],[data-action=unaccept],[data-action^=cancel-],.wa-more){background:var(--surface-raised);color:var(--text-title);border:1px solid var(--input-border);box-shadow:none}
+.wa-dialog button:is([data-action=close],[data-action=edit],[data-action=unaccept],[data-action^=cancel-],.wa-more):hover{background:var(--h3-bg-hover);filter:none}
+.wa-dialog button:is([data-action=delete],[data-action=confirm-delete]){background:color-mix(in srgb,var(--danger) 7%,var(--surface-raised));border:1px solid color-mix(in srgb,var(--danger) 30%,var(--input-border));color:var(--danger);box-shadow:none}
+.wa-dialog button:is([data-action=delete],[data-action=confirm-delete]):hover{background:color-mix(in srgb,var(--danger) 14%,var(--surface-raised));filter:none}
 .wa-dialog :is(button,summary,a):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .wa-dialog button:disabled{opacity:.5;cursor:wait}
 .wa-dialog [hidden]{display:none!important}
@@ -39,9 +43,8 @@
 .wa-editor label{display:block;font-size:var(--text-sm,13px);font-weight:700;margin-top:10px}
 .wa-editor textarea{display:block;width:100%;margin:5px 0;min-height:80px;font:inherit;font-weight:400;font-size:16px;line-height:1.6;resize:vertical;white-space:pre-wrap}
 .wa-editor small{font-size:12px;color:var(--muted);line-height:1.6}
-.wa-error{color:#b53b3b;font-size:13px;line-height:1.7;white-space:pre-wrap}
-body.dark .wa-error{color:#ff9b9b}
-.wa-empty{padding:30px 15px;text-align:center;border:1px dashed var(--input-border);border-radius:var(--radius-panel,16px);color:var(--muted);font-size:var(--text-md,14px);line-height:1.8}
+.wa-error{color:var(--danger);font-size:13px;line-height:1.7;white-space:pre-wrap}
+.wa-empty{padding:30px 15px;text-align:center;border:1px dashed var(--input-border);border-radius:var(--radius-panel,16px);background:var(--h3-bg);color:var(--muted);font-size:var(--text-md,14px);line-height:1.8}
 .wa-more{width:100%;margin-top:12px}
 .wa-review-toggle{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;line-height:1.7;color:var(--text-title);margin:14px 0}
 .wa-review-toggle input{width:17px;height:17px;min-height:0;flex:0 0 17px;padding:0;margin:0;accent-color:var(--accent)}
@@ -55,7 +58,6 @@ body.dark .wa-error{color:#ff9b9b}
 .wa-saved-details p{white-space:pre-wrap;margin:8px 0;color:var(--muted)}
 .wa-delete-confirm{padding:13px;border:1px solid var(--input-border);border-radius:var(--radius-control,12px);background:var(--h3-bg);font-size:var(--text-sm,13px);line-height:1.7;margin-top:12px;scroll-margin:12px}
 .wa-delete-confirm p{font-size:12px;margin:8px 0}
-.wa-delete-confirm [data-action=confirm-delete]{background:#a94747;color:#fff}
 .wa-action-message{color:var(--accent);font-size:13px;line-height:1.7;margin:8px 0}
 .wa-action-message:empty{display:none}
 .wa-finding-actions{margin-top:8px}

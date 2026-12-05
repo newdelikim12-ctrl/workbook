@@ -50,7 +50,7 @@
     container.replaceChildren(root);
     if(options.thumbnail) Object.assign(root.style,{maxHeight:'180px',overflow:'hidden'});
     const status=node('div','cn-media-status','자료를 여는 중…');
-    Object.assign(status.style,{padding:'24px 12px',textAlign:'center',fontSize:'13px',color:'var(--muted,#727781)'});
+    Object.assign(status.style,{padding:'24px 12px',textAlign:'center',fontSize:'13px',color:'var(--muted,#626262)'});
     root.appendChild(status);
     function objectURL(){
       const url=URL.createObjectURL(blob);urls.add(url);return url;
@@ -200,13 +200,13 @@
           const figure=node('figure','cn-pdf-page');
           Object.assign(figure.style,{margin:'0 0 12px',padding:'0',width:'100%'});
           const label=node('figcaption','cn-pdf-page-label',number+' / '+pageCount+'쪽');
-          Object.assign(label.style,{fontSize:'11px',lineHeight:'1.5',padding:'4px 0',color:'var(--muted,#727781)',textAlign:'center'});
+          Object.assign(label.style,{fontSize:'11px',lineHeight:'1.5',padding:'4px 0',color:'var(--muted,#626262)',textAlign:'center'});
           const box=node('div','cn-pdf-page-box');
           Object.assign(box.style,{position:'relative',background:'#fff',overflow:'hidden',boxShadow:'0 1px 4px rgba(0,0,0,.1)'});
           const canvas=node('canvas','cn-pdf-canvas');canvas.width=1;canvas.height=1;canvas.style.display='none';
           canvas.setAttribute('role','img');canvas.setAttribute('aria-label',(item.title||item.fileName||'PDF')+' '+number+'쪽');
           const placeholder=node('div','cn-pdf-placeholder','화면에 오면 페이지를 표시해요');
-          Object.assign(placeholder.style,{position:'absolute',inset:'0',display:'flex',alignItems:'center',justifyContent:'center',padding:'12px',fontSize:'12px',color:'#727781',textAlign:'center'});
+          Object.assign(placeholder.style,{position:'absolute',inset:'0',display:'flex',alignItems:'center',justifyContent:'center',padding:'12px',fontSize:'12px',color:'#626262',textAlign:'center'});
           box.append(canvas,placeholder);figure.append(box,label);fragment.appendChild(figure);
           records.push({number,figure,box,canvas,placeholder,page:number===1?first:null,ratio:base.height/base.width,baseRotation:rotation,
             version:0,visible:!!options.thumbnail||typeof IntersectionObserver==='undefined',queued:false,running:false,again:false,renderedKey:'',desiredKey:'',task:null});

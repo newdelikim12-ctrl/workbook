@@ -6,7 +6,7 @@
 #wrongArchivePanel .war-toggle:active{transform:none;box-shadow:none}
 #wrongArchivePanel .war-heading-label{min-width:0}
 #wrongArchivePanel .war-count{white-space:nowrap}
-#wrongArchivePanel .war-chevron{font-size:var(--fs-md);color:var(--accent-soft);transition:transform .25s}
+#wrongArchivePanel .war-chevron{font-size:var(--fs-md);color:var(--muted);transition:transform .25s}
 #wrongArchivePanel .war-toggle[aria-expanded=true] .war-chevron{transform:rotate(180deg)}
 #wrongArchivePanel .war-content{padding:1px 0 2px}
 #wrongArchivePanel .war-description{margin:var(--space-3,12px) 2px 10px;color:var(--muted);font-size:var(--text-sm,13px);line-height:1.75;word-break:keep-all;overflow-wrap:anywhere}
@@ -17,8 +17,10 @@
 #wrongArchivePanel .war-button:hover{background:var(--h3-bg-hover);box-shadow:none;transform:none;filter:none}
 #wrongArchivePanel .war-button:disabled{opacity:.45;cursor:default}
 #wrongArchivePanel .war-button:focus-visible,#wrongArchivePanel .war-toggle:focus-visible,#wrongArchivePanel .war-details summary:focus-visible,#wrongArchivePanel .war-fold:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
-#wrongArchivePanel .war-restore{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 32%,var(--input-border));background:color-mix(in srgb,var(--accent) 8%,var(--surface-raised,var(--container-bg)))}
-#wrongArchivePanel .war-delete{color:var(--danger)}
+#wrongArchivePanel .war-restore{color:var(--text-title);border-color:color-mix(in srgb,var(--accent) 26%,var(--input-border));background:var(--accent-tint)}
+#wrongArchivePanel .war-restore:hover:not(:disabled){background:color-mix(in srgb,var(--accent) 12%,var(--accent-tint))}
+#wrongArchivePanel .war-delete{color:var(--danger);border-color:color-mix(in srgb,var(--danger) 20%,var(--input-border));background:var(--surface-raised)}
+#wrongArchivePanel .war-delete:hover:not(:disabled){background:color-mix(in srgb,var(--danger) 8%,var(--surface-raised))}
 #wrongArchivePanel .war-summary{margin:8px 2px 4px;color:var(--muted);font-size:var(--text-xs,12px);line-height:1.7;word-break:keep-all;overflow-wrap:anywhere}
 #wrongArchivePanel .war-status{margin:6px 2px;font-size:var(--text-sm,13px);color:var(--accent);line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
 #wrongArchivePanel .war-status:empty{margin:0}
@@ -41,7 +43,7 @@
 #wrongArchivePanel .war-note strong{color:var(--accent);font-weight:700}
 #wrongArchivePanel .war-item-actions{display:flex;gap:7px;justify-content:flex-end;margin-top:10px}
 #wrongArchivePanel .war-item-actions .war-button{min-height:36px;padding:6px 12px}
-#wrongArchivePanel .war-empty{margin:0;padding:23px 14px;border:1px dashed var(--input-border);border-radius:var(--radius-panel,12px);text-align:center;font-size:var(--text-sm,13px);color:var(--muted);line-height:1.8;word-break:keep-all;overflow-wrap:anywhere}
+#wrongArchivePanel .war-empty{margin:0;padding:23px 14px;border:1px dashed var(--input-border);border-radius:var(--radius-panel,12px);background:var(--h3-bg);text-align:center;font-size:var(--text-sm,13px);color:var(--muted);line-height:1.8;word-break:keep-all;overflow-wrap:anywhere}
 #wrongArchivePanel .war-more{display:block;width:100%;margin:8px 0}
 #wrongArchivePanel .war-more[hidden]{display:none}
 #wrongArchivePanel .war-fold{display:block;width:100%;min-height:38px;padding:7px 0;margin-top:8px;border:1px solid var(--input-border);border-radius:var(--radius-control,11px);background:transparent;color:var(--muted);box-shadow:none;font:inherit;font-size:var(--text-sm,13px);cursor:pointer}
