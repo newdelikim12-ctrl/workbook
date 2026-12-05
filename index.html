@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="단어 연습장">
-<meta name="theme-color" content="#e4e4e4">
+<meta name="theme-color" content="#d2dce3">
 <meta name="color-scheme" content="light dark">
 <script>
 // ===== 첫 화면 테마 =====
@@ -16,7 +16,7 @@
 var preference=null;
 try{ preference=localStorage.getItem('darkMode'); }catch(e){}
 var isDark=preference==='1'||(preference!=='0'&&window.matchMedia('(prefers-color-scheme: dark)').matches);
-var scheme=isDark?'dark':'light', color=isDark?'#000000':'#e4e4e4';
+var scheme=isDark?'dark':'light', color=isDark?'#000000':'#d2dce3';
 document.documentElement.dataset.theme=scheme;
 document.documentElement.style.colorScheme=scheme;
 document.documentElement.style.backgroundColor=color;
@@ -65,64 +65,64 @@ for(const type of ['gesturestart','gesturechange']){
   --space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;
   --radius-control:10px;--radius-panel:16px;--radius-card:24px;
   --app-width:720px;
-  --page-bg:#e4e4e4;
-  --container-bg:#efefef;
-  --surface-raised:#f8f8f8;
-  --text-main:#262626;
-  --text-title:#171717;
-  --muted:#5b5b5b;
-  --accent:#333;
-  --accent-soft:#787878;
-  --accent-tint:#e0e0e0;
-  --danger:#9a3333;
-  --danger-tint:#f0e6e6;
-  --card-grad-1:#f6f6f6;
-  --card-grad-2:#dedede;
-  --card-shine:#ffffffb3;
-  --card-line:#bdbdbd;
-  --card-control:#ffffff52;
-  --card-control-hover:#ffffffa6;
-  --h3-bg:#e8e8e8;
-  --h3-bg-hover:#ddd;
+  --page-bg:#d2dce3;
+  --container-bg:#dce5eb;
+  --surface-raised:#e7eef3;
+  --text-main:#283b4a;
+  --text-title:#213342;
+  --muted:#485a68;
+  --accent:#3c586d;
+  --accent-soft:#60798d;
+  --accent-tint:#cad9e4;
+  --danger:#903838;
+  --danger-tint:#eadddf;
+  --card-grad-1:#e2eaf0;
+  --card-grad-2:#c9d7e1;
+  --card-shine:#eef4f780;
+  --card-line:#a9bbc9;
+  --card-control:#eaf1f480;
+  --card-control-hover:#eef4f7bf;
+  --h3-bg:#d4dfe7;
+  --h3-bg-hover:#c7d5e0;
   --li-bg:var(--surface-raised);
-  --li-bg-hover:#ededed;
-  --input-border:#ccc;
-  --field-border:#8c8c8c;
-  --input-bg:#fcfcfc;
-  --progress-track:#d0d0d0;
-  --shadow:#0000000c;
-  --shadow-strong:#00000026;
+  --li-bg-hover:#dae5ed;
+  --input-border:#adbfcc;
+  --field-border:#718493;
+  --input-bg:#edf3f6;
+  --progress-track:#b9c8d4;
+  --shadow:#243c5012;
+  --shadow-strong:#1f374b30;
   --shadow-card:0 1px 2px var(--shadow),0 12px 30px var(--shadow);
-  --overlay:#0008;
-  --result-correct-bg:#ebebeb;
-  --result-correct-bg-hover:#e4e4e4;
+  --overlay:#16273588;
+  --result-correct-bg:#d5e4ed;
+  --result-correct-bg-hover:#c7dbe7;
   --result-wrong-bg:var(--danger-tint);
-  --result-wrong-bg-hover:#ede0e0;
-  --on-1:#3b3b3b;
-  --on-2:#222;
-  --on-text:#fff;
-  --link:#424242;
-  --alt-1:#6b6b6b;
-  --alt-2:#545454;
+  --result-wrong-bg-hover:#e6d6d9;
+  --on-1:#496175;
+  --on-2:#3b5367;
+  --on-text:#ebf1f5;
+  --link:#395a70;
+  --alt-1:#647d90;
+  --alt-2:#546c7e;
 }
 html[data-theme="dark"],body.dark{
   --page-bg:#000;
   --container-bg:#0c0c0c;
   --surface-raised:#171717;
-  --text-main:#eee;
-  --text-title:#f7f7f7;
-  --muted:#acacac;
-  --accent:#e0e0e0;
+  --text-main:#c3c3c3;
+  --text-title:#d5d5d5;
+  --muted:#999;
+  --accent:#b1b1b1;
   --accent-soft:#848484;
   --accent-tint:#2c2c2c;
-  --danger:#f4a3a3;
+  --danger:#d99696;
   --danger-tint:#241919;
   --card-grad-1:#191919;
   --card-grad-2:#0b0b0b;
-  --card-shine:#ffffff0c;
+  --card-shine:#c3c3c309;
   --card-line:#373737;
-  --card-control:#ffffff0c;
-  --card-control-hover:#ffffff1c;
+  --card-control:#bbb1;
+  --card-control-hover:#bbb2;
   --h3-bg:#1a1a1a;
   --h3-bg-hover:#252525;
   --li-bg:var(--surface-raised);
@@ -138,12 +138,12 @@ html[data-theme="dark"],body.dark{
   --result-correct-bg-hover:#2c2c2c;
   --result-wrong-bg:var(--danger-tint);
   --result-wrong-bg-hover:#302020;
-  --on-1:#eee;
-  --on-2:#ccc;
+  --on-1:#aeaeae;
+  --on-2:#949494;
   --on-text:#171717;
-  --link:#ddd;
-  --alt-1:#aeaeae;
-  --alt-2:#8d8d8d;
+  --link:#b8b8b8;
+  --alt-1:#929292;
+  --alt-2:#777;
 }
 html,body,dialog{touch-action:pan-x pan-y}
 body{
@@ -1297,7 +1297,7 @@ body.capture-open #tabBar{position:fixed;left:50%;bottom:max(10px,env(safe-area-
 </script>
 
 <script>
-const APP_VERSION='2026-12-05.129'; // 배포할 때마다 올려주세요
+const APP_VERSION='2026-12-05.130'; // 배포할 때마다 올려주세요
 const _ICONS={book:'<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',list:'<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>',layers:'<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',shuffle:'<polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/>',xcircle:'<circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/>',eye:'<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',eyeoff:'<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>',check:'<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>',plus:'<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/>',repeat:'<polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>',save:'<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>',circle:'<circle cx="12" cy="12" r="10"/>',refresh:'<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>',vol:'<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/>',volx:'<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>',moon:'<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>',edit:'<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/>',branch:'<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>',msg:'<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>',sun:'<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>'};
 function icon(n){return '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+(_ICONS[n]||'')+'</svg>';}
 // Storage access can throw even on reads (private mode / browser policy).
@@ -1906,7 +1906,7 @@ if(soundOn) playSound('add'); // 켤 때 확인음
 }
 
 function applyTheme(isDark){
-var scheme=isDark?'dark':'light', color=isDark?'#000000':'#e4e4e4';
+var scheme=isDark?'dark':'light', color=isDark?'#000000':'#d2dce3';
 document.documentElement.dataset.theme=scheme;
 document.documentElement.style.colorScheme=scheme;
 document.documentElement.style.backgroundColor=color;
