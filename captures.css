@@ -1,4 +1,4 @@
-#captureView{max-width:860px;margin:0 auto;color:var(--text-main);font-family:var(--font-ui,inherit);font-size:var(--text-md,14px);line-height:1.6;min-height:60vh}
+#captureView{max-width:var(--app-width,860px);margin:0 auto;color:var(--text-main);font-family:var(--font-ui,inherit);font-size:var(--text-md,14px);line-height:1.6;min-height:60vh}
 #captureView *{box-sizing:border-box}
 #captureView button,#captureView input,#captureView textarea,#captureView select{font-family:inherit;font-size:var(--text-md,14px)}
 #captureView .clear-x{font-size:12px}
@@ -93,7 +93,6 @@
 #captureView .cn-items[data-mode=list] .cn-item-title{font-size:var(--text-md,14px)}
 #captureView .cn-items[data-mode=list] .cn-caption,#captureView .cn-items[data-mode=list] .cn-note-text{max-height:150px;overflow:auto;font-size:var(--text-sm,13px)}
 #captureView .cn-items[data-mode=list] .cn-item-head{padding:var(--space-3,12px)}
-#captureView .cn-items[data-mode=list] .cn-item:nth-child(odd) .cn-menu-panel{left:0;right:auto}
 #captureView .cn-empty{grid-column:1/-1;display:flex;align-items:center;flex-direction:column;text-align:center;padding:52px 24px;border:1px solid var(--input-border);border-radius:var(--radius-card,18px);background:var(--surface-raised,var(--container-bg));color:var(--text-title);font-size:var(--text-lg,16px)}
 #captureView .cn-empty-symbol{font-size:44px;color:var(--accent-soft);font-weight:300;margin-bottom:10px}
 #captureView .cn-empty p{font-size:var(--text-sm,13px);color:var(--muted);max-width:380px;margin:10px 0 0}
@@ -130,7 +129,6 @@
 #captureView .cn-viewer-controls .cn-icon{min-width:36px;width:36px;font-size:18px;padding:5px}
 #captureView .cn-viewer-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:16px max(14px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));touch-action:pan-x pan-y}
 #captureView .cn-viewer-host{width:100%;min-width:0;margin:0 auto}
-@media(min-width:900px){#captureView .cn-viewer-host{max-width:1200px}}
 @media(max-width:600px){
  #captureView .cn-header{padding:2px 1px 15px;gap:10px}
  #captureView .cn-heading h2{font-size:25px}
@@ -159,10 +157,39 @@
  #captureView .cn-items[data-mode=list] .cn-item-title{font-size:var(--text-sm,13px)}
  #captureView .cn-items[data-mode=list] .cn-item-head{padding:10px;gap:6px}
  #captureView .cn-items[data-mode=list] .cn-menu-trigger{width:28px;min-height:28px}
+ #captureView .cn-items[data-mode=list] .cn-item:nth-child(odd) .cn-menu-panel{left:0;right:auto}
  #captureView .cn-viewer-bar{align-items:flex-start;flex-wrap:wrap;padding-block:10px;gap:8px}
  #captureView .cn-viewer-title{flex-basis:100%;padding:0 2px}
  #captureView .cn-viewer-controls{width:100%;justify-content:space-between;gap:4px}
  #captureView .cn-viewer-scroll{padding:10px}
  #captureView .cn-dialog{padding:18px 16px}
+}
+@media(min-width:600px){
+ #captureView{
+  --cn-reading-width:60rem;
+  --cn-viewer-width:75rem;
+ }
+ #captureView .cn-items[data-mode=feed]{max-width:var(--cn-reading-width);margin-inline:auto}
+ #captureView .cn-items[data-mode=list]{gap:clamp(12px,1.4vw,18px)}
+ #captureView .cn-items[data-mode=list] .cn-media-host{height:clamp(152px,17vw,200px);min-height:0}
+ #captureView .cn-dialog{width:calc(100% - 40px);max-width:35rem;max-height:calc(var(--phone-vv-height,100dvh) - 32px);padding:24px}
+ #captureView .cn-field textarea{min-height:clamp(110px,22dvh,180px)}
+ #captureView .cn-viewer{top:var(--phone-vv-top,0px);bottom:auto;height:var(--phone-vv-height,100dvh)}
+ #captureView .cn-viewer-bar{
+  padding-inline:max(16px,calc((100% - var(--cn-viewer-width))/2),env(safe-area-inset-left)) max(16px,calc((100% - var(--cn-viewer-width))/2),env(safe-area-inset-right));
+ }
+ #captureView .cn-viewer-scroll{scrollbar-gutter:stable both-edges}
+ #captureView .cn-viewer-host{max-width:var(--cn-viewer-width)}
+ #captureView .cn-viewer-host:has(>.cn-media-surface[data-page-count]){max-width:var(--cn-reading-width)}
+}
+@media(min-width:880px){
+ #captureView .cn-items[data-mode=list]{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(min-width:1180px){
+ #captureView .cn-items[data-mode=list]{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(orientation:landscape) and (max-height:500px){
+ #captureView .cn-viewer-bar{padding-block:6px;gap:6px}
+ #captureView .cn-viewer-scroll{padding-block:10px max(10px,env(safe-area-inset-bottom))}
 }
 @media(prefers-reduced-motion:reduce){#captureView *{transition:none!important;scroll-behavior:auto!important}}
