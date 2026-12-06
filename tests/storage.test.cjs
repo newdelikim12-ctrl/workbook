@@ -1718,6 +1718,7 @@ function wrongStudyDeletionSetup(initial=wrongStudyDeletionInitial()){
     render(){calls.render++;},renderDeckPanel(){},renderRecentDecks(){},
     saveRangeMemo(){calls.range++;},showCardActions(){calls.actions++;},
     showWord(word,index){shown.push({word,index});s.context.currentIndex=index;},
+    scrollStudySession(){},
     resetCardView(){calls.reset++;s.context.currentIndex=-1;},
     updateRangeCnt(){},updateCardUndoBtn(){},fitCardExample(){},renderCardNote(){}
   });

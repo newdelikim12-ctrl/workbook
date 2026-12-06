@@ -187,6 +187,77 @@ def card_text_size(page):
     return layout['frontSize']
 
 
+def study_navigation_anchor(page):
+    page.evaluate('''() => {
+        Math.random = () => 0;
+        const scroll = window.scrollTo.bind(window);
+        window.studyScrolls = [];
+        window.scrollTo = (...args) => {
+            if (typeof args[0] === 'object') studyScrolls.push(args[0]);
+            return scroll(...args);
+        };
+    }''')
+    front = page.locator('#front')
+    page.keyboard.press('q')
+    expect(front).to_have_text('open')
+    page.wait_for_function('''() => {
+        const session = document.getElementById('studySession');
+        return Math.abs(session.getBoundingClientRect().top -
+            parseFloat(getComputedStyle(session).scrollMarginTop)) <= 1;
+    }''')
+    anchor = page.evaluate('scrollY')
+    assert anchor > 100
+    assert page.evaluate('studyScrolls.at(-1).behavior') == 'instant'
+
+    def move_away():
+        page.evaluate("() => { window.scrollTo({top:0, behavior:'instant'}); studyScrolls.length = 0; }")
+        assert page.evaluate('scrollY') == 0
+
+    def wait_at_anchor(behavior):
+        page.wait_for_function('anchor => Math.abs(scrollY - anchor) <= 1', arg=anchor, timeout=4000)
+        assert page.evaluate('studyScrolls.at(-1)?.behavior') == behavior
+
+    move_away()
+    page.keyboard.press('ArrowDown')
+    expect(front).to_have_text('fold')
+    wait_at_anchor('instant')
+    assert page.evaluate('words.every(word => !word.mastered)')
+
+    page.emulate_media(reduced_motion='no-preference')
+    move_away()
+    page.keyboard.press('ArrowLeft')
+    expect(front).to_have_text('open')
+    wait_at_anchor('smooth')
+
+    move_away()
+    page.keyboard.press('ArrowUp')
+    expect(page.locator('#back')).to_be_visible()
+    page.evaluate('() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
+    flip_position = page.evaluate('({top: scrollY, requests: studyScrolls})')
+    assert abs(flip_position['top']) <= 1 and not flip_position['requests'], flip_position
+
+    # A leftward touch gesture finishes the same first word without a keyboard.
+    box = page.locator('#card').bounding_box()
+    y = min(box['y'] + box['height'] * 0.5, page.viewport_size['height'] - 20)
+    assert box['y'] < y < box['y'] + box['height'], box
+    touch = page.context.new_cdp_session(page)
+    for kind, fraction in [('touchStart', 0.75), ('touchMove', 0.55), ('touchMove', 0.25), ('touchEnd', None)]:
+        touch.send('Input.dispatchTouchEvent', {
+            'type': kind, 'touchPoints': [] if fraction is None else [
+                {'x': box['x'] + box['width'] * fraction, 'y': y},
+            ],
+        })
+    expect(front).to_have_text('fold')
+    wait_at_anchor('smooth')
+    assert page.evaluate('words[0].mastered && !words[1].mastered')
+
+    move_away()
+    page.keyboard.press('ArrowRight')
+    expect(front).to_contain_text('모두 학습했어요')
+    wait_at_anchor('smooth')
+    assert page.evaluate('words.every(word => word.mastered)')
+
+
 def fold_round_trip(page):
     session = page.evaluate('window.workbookTestSession')
     open_second_card(page)
@@ -300,12 +371,14 @@ def main():
                 )
                 with workbook(browser, base, 360, 800) as page:
                     fold_round_trip(page)
+                with workbook(browser, base, 360, 800) as page:
+                    study_navigation_anchor(page)
                 with workbook(browser, base, 800, 1280) as page:
                     tablet_round_trip(page)
                 browser.close()
         finally:
             server.shutdown()
-    print('Fold resize, tablet orientations, and responsive navigation passed.')
+    print('Fold resize, tablet orientations, study anchor, and responsive navigation passed.')
 
 
 if __name__ == '__main__':
