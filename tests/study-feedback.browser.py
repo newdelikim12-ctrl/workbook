@@ -201,6 +201,8 @@ def run(browser, base):
         expect(page.locator('#toast')).to_contain_text('저장하지 못해')
         assert calls(page) == [] and page.evaluate('!words[1].mastered')
         assert page.evaluate("localStorage.getItem('decks')") == disk
+        expect(page.locator('#storageNotice')).to_be_visible()
+        page.locator('#storageNoticeClose').tap()
         page.evaluate('() => { Storage.prototype.setItem = writeBeforeFeedbackTest; }')
 
         for next_word in ('cat', 'dog', 'eel', 'fox'):
