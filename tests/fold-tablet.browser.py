@@ -192,6 +192,8 @@ def study_navigation_anchor(page):
         Math.random = () => 0;
         const scroll = window.scrollTo.bind(window);
         window.studyScrolls = [];
+        window.studyScrollEnd = null;
+        window.addEventListener('scrollend', () => { studyScrollEnd = scrollY; });
         window.scrollTo = (...args) => {
             if (typeof args[0] === 'object') studyScrolls.push(args[0]);
             return scroll(...args);
@@ -210,11 +212,18 @@ def study_navigation_anchor(page):
     assert page.evaluate('studyScrolls.at(-1).behavior') == 'instant'
 
     def move_away():
-        page.evaluate("() => { window.scrollTo({top:0, behavior:'instant'}); studyScrolls.length = 0; }")
+        page.evaluate('''() => {
+            window.scrollTo({top:0, behavior:'instant'});
+            studyScrolls.length = 0;
+            studyScrollEnd = null;
+        }''')
         assert page.evaluate('scrollY') == 0
 
     def wait_at_anchor(behavior):
-        page.wait_for_function('anchor => Math.abs(scrollY - anchor) <= 1', arg=anchor, timeout=4000)
+        page.wait_for_function('''({anchor, smooth}) =>
+            Math.abs(scrollY - anchor) <= 1 &&
+            (!smooth || (studyScrollEnd !== null && Math.abs(studyScrollEnd - anchor) <= 1))
+        ''', arg={'anchor': anchor, 'smooth': behavior == 'smooth'}, timeout=4000)
         assert page.evaluate('studyScrolls.at(-1)?.behavior') == behavior
 
     move_away()
