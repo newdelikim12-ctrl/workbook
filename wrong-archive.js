@@ -64,7 +64,11 @@ function mutation(kind,ids){
  const count=Number(kind==='restore'?result.restoredCount:result.purgedCount)||0;
  let refreshFailed=false;try{window.afterWrongArchiveChange?.(result);}catch(err){refreshFailed=true;}
  render();
- if(count>0)message((kind==='restore'?count+'개 단어를 원래 오답노트로 복구했어요.':count+'개 단어를 보관함에서 완전히 삭제했어요.')+(refreshFailed?' 화면을 다시 열어 변경 내용을 확인해 주세요.':''));
+ if(count>0){
+  message((kind==='restore'?count+'개 단어를 원래 오답노트로 복구했어요.':count+'개 단어를 보관함에서 완전히 삭제했어요.')+(refreshFailed?' 화면을 다시 열어 변경 내용을 확인해 주세요.':''));
+  window.playSound?.(kind==='restore'?'restore':'delete');
+  if(kind==='restore')window.WorkbookEffects?.play('save',ui.status);
+ }
  else message('대상 단어가 변경되었어요. 보관함을 다시 확인해 주세요.',true);
 }
 function onClick(e){

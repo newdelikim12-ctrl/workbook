@@ -1,0 +1,112 @@
+.workbook-effect-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 9997;
+  overflow: hidden;
+  contain: strict;
+  pointer-events: none;
+  --effect-edge: var(--accent);
+  --effect-wash: var(--accent-soft);
+  --effect-strength: .64;
+}
+
+.workbook-effect-layer[data-kind="learn"] {
+  --effect-edge: #87e0c3;
+  --effect-wash: #55c5a9;
+  --effect-strength: .9;
+}
+
+.workbook-effect-layer[data-kind="review"] {
+  --effect-edge: #9abbf0;
+  --effect-wash: #7199da;
+  --effect-strength: .76;
+}
+
+.workbook-effect-layer:is([data-kind="milestone"], [data-kind="complete"]) {
+  --effect-edge: #f2cb7c;
+  --effect-wash: #8ed9cb;
+  --effect-strength: .96;
+}
+
+.workbook-effect-halo {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px solid color-mix(in srgb, var(--effect-edge) 82%, transparent);
+  background:
+    radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--effect-edge) 13%, transparent), transparent 40%),
+    radial-gradient(ellipse at 96% 100%, color-mix(in srgb, var(--effect-wash) 12%, transparent), transparent 44%);
+  box-shadow:
+    inset 0 0 18px color-mix(in srgb, var(--effect-wash) 16%, transparent),
+    0 0 18px color-mix(in srgb, var(--effect-edge) 20%, transparent);
+  animation: workbook-effect-shine var(--effect-duration) ease-out both;
+}
+
+.workbook-effect-layer:is([data-kind="milestone"], [data-kind="complete"]) .workbook-effect-halo::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border: 1px solid color-mix(in srgb, var(--effect-edge) 52%, transparent);
+  border-radius: inherit;
+  animation: workbook-effect-echo 660ms 70ms ease-out both;
+}
+
+.workbook-effect-particle {
+  position: absolute;
+  display: block;
+  left: var(--piece-x);
+  top: var(--piece-y);
+  width: var(--piece-size);
+  height: var(--piece-size);
+  background: var(--piece-color);
+  animation: workbook-effect-spark var(--piece-duration) var(--piece-delay) ease-out both;
+}
+
+.workbook-effect-particle[data-shape="spark"] {
+  clip-path: polygon(50% 0, 60% 39%, 100% 50%, 60% 61%, 50% 100%, 40% 61%, 0 50%, 40% 39%);
+}
+
+.workbook-effect-particle[data-shape="dot"] { border-radius: 50%; }
+
+.workbook-effect-particle[data-shape="ribbon"] {
+  height: calc(var(--piece-size) * 1.65);
+  border-radius: 2px;
+}
+
+.workbook-effect-particle[data-shape="diamond"] {
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+
+.workbook-effect-layer[data-kind="complete"] .workbook-effect-particle:is([data-shape="ribbon"], [data-shape="diamond"]) {
+  animation-name: workbook-effect-ribbon;
+  animation-timing-function: linear;
+}
+
+@keyframes workbook-effect-shine {
+  0%, 100% { opacity: 0; }
+  18% { opacity: var(--effect-strength); }
+  56% { opacity: calc(var(--effect-strength) * .6); }
+}
+
+@keyframes workbook-effect-echo {
+  0% { transform: scale(1); opacity: .72; }
+  100% { transform: scale(1.04); opacity: 0; }
+}
+
+@keyframes workbook-effect-spark {
+  0% { transform: scale(.15); opacity: 0; }
+  28% { opacity: .94; }
+  57% { transform: translate(var(--crest-x), var(--crest-y)) rotate(var(--piece-spin)) scale(1); opacity: .86; }
+  100% { transform: translate(var(--end-x), var(--end-y)) rotate(var(--piece-spin)) scale(.25); opacity: 0; }
+}
+
+@keyframes workbook-effect-ribbon {
+  0% { transform: scale(.25); opacity: 0; animation-timing-function: cubic-bezier(.22, .82, .43, 1); }
+  14% { opacity: 1; }
+  47% { transform: translate(var(--crest-x), var(--crest-y)) rotateZ(calc(var(--piece-spin) * .45)) rotateY(160deg); }
+  80% { opacity: .88; }
+  100% { transform: translate(var(--end-x), var(--end-y)) rotateZ(var(--piece-spin)) rotateY(480deg) scale(.76); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workbook-effect-layer { display: none; }
+}

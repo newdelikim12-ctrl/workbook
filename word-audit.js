@@ -238,6 +238,8 @@
     }
     ++_sheetImportSeq;const token=++sequence,savedPosition=editPosition,previousState=scanState;
     busy=true;cancelEdit(false);snapshot();ui.message.textContent=previousState==='idle'?'단어를 수정했습니다.':'수정한 항목만 다시 확인하는 중…';render();
+    window.playSound?.('memoSave');
+    window.WorkbookEffects?.play('save',ui.message);
     refreshReadingViews(entry.word);
     if(previousState!=='idle'&&window.WordSpelling){
       const updated=entries.find(e=>e.word===entry.word),result=await checkEntry(updated);
