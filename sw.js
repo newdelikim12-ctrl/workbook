@@ -1,6 +1,6 @@
 // 단어 연습장 서비스워커
-const CACHE='wordbook-v73';
-const RELEASE='2026-12-06.133';
+const CACHE='wordbook-v74';
+const RELEASE='2026-12-06.134';
 const SHELL=["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png", "./captures-store.js?v=2026-12-04.128", "./workbook-backup.js?v=2026-12-04.128", "./workbook-effects.js?v=2026-12-06.133", "./workbook-effects.css?v=2026-12-06.133", "./captures-media.js?v=2026-12-05.129", "./captures.js?v=2026-12-06.133", "./captures.css?v=2026-12-05.132", "./captures-image.js?v=2026-11-17.106", "./captures-editor.js?v=2026-11-29.112", "./captures-editor.css?v=2026-12-05.132", "./vendor/pdfjs/font-assets-01.json", "./vendor/pdfjs/font-assets-02.json", "./vendor/pdfjs/font-assets-03.json", "./vendor/pdfjs/font-assets-04.json", "./vendor/pdfjs/font-assets-05.json", "./vendor/pdfjs/font-assets-06.json", "./vendor/pdfjs/font-assets-07.json", "./vendor/pdfjs/font-assets.json", "./vendor/pdfjs/jbig2_nowasm_fallback.js", "./vendor/pdfjs/openjpeg_nowasm_fallback.js", "./vendor/pdfjs/pdf.min.mjs", "./vendor/pdfjs/pdf.worker.min.mjs", "./word-audit.js?v=2026-12-06.133", "./word-audit.css?v=2026-12-05.129", "./word-spelling.js?v=2026-11-29.114", "./vendor/word-check/nspell.mjs", "./vendor/word-check/en-US.aff", "./vendor/word-check/en-US.dic", "./vendor/word-check/en-GB.aff", "./vendor/word-check/en-GB.dic", "./vendor/word-check/en-extra.txt", "./wrong-archive.js?v=2026-12-06.133", "./wrong-archive.css?v=2026-12-05.129"];
 
 const ROOT_URL=new URL('./',self.registration.scope).href;
