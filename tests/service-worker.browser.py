@@ -74,6 +74,7 @@ class Fixture:
                         <script>
                         function anyDialogOpen(){return false;}
                         function flushDecks(){localStorage.setItem('pwa-flushed', 'yes');return true;}
+                        function retainStorageDraftForReload(){return true;}
                         </script>""" + '<script>' + UPDATER + '</script>'
                     if fixture.bad_html:
                         status, body = 503, '<!doctype html><title>outage</title><div id="error">TEMPORARY_503</div>'

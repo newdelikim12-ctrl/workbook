@@ -454,6 +454,32 @@ body.hide-mean .wl-kor.peek{filter:none;background:transparent;padding:0}
   box-shadow:0 10px 24px var(--shadow-strong);
 }
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0) scale(1);pointer-events:auto}
+#storageNotice{
+  --storage-inset-top:max(8px,env(safe-area-inset-top,0px));
+  --storage-inset-bottom:max(8px,env(safe-area-inset-bottom,0px));
+  position:fixed;z-index:10001;top:calc(var(--phone-vv-top,0px) + var(--storage-inset-top));
+  left:max(10px,env(safe-area-inset-left,0px));right:max(10px,env(safe-area-inset-right,0px));
+  box-sizing:border-box;max-width:34rem;margin:0 auto;padding:10px 12px 11px;
+  max-height:min(20rem,calc(var(--phone-vv-height,100dvh) - var(--storage-inset-top) - var(--storage-inset-bottom)));
+  overflow:auto;overscroll-behavior:contain;
+  background:var(--surface-raised);color:var(--text-main);border:1px solid var(--input-border);
+  border-inline-start:3px solid var(--danger);border-radius:var(--radius-panel);box-shadow:0 10px 28px var(--shadow-strong);
+}
+.storage-notice-head{display:flex;align-items:flex-start;gap:8px}
+#storageNoticeMessage{flex:1;min-width:0;margin:2px 0;font-size:var(--fs-sm);line-height:1.55;white-space:pre-line;overflow-wrap:anywhere;word-break:keep-all}
+.storage-notice-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.storage-notice-actions button{min-height:38px;padding:7px 12px;font-size:var(--fs-sm);line-height:1.35;white-space:normal;box-shadow:none}
+#storageNoticeCopy,#storageNoticeClose{background:var(--h3-bg);color:var(--text-title);border:1px solid var(--input-border)}
+#storageNoticeClose{flex:0 0 34px;min-height:34px;padding:0;line-height:1;font-size:18px;box-shadow:none}
+#storageNoticeDraft{
+  display:block;box-sizing:border-box;width:100%;height:92px;max-height:30dvh;min-height:54px;
+  margin-top:8px;font-size:16px;line-height:1.5;resize:vertical;user-select:text;
+}
+#storageNoticeDraft[hidden]{display:none}
+@media (pointer:coarse){
+  .storage-notice-actions button{min-height:42px}
+  #storageNoticeClose{flex-basis:40px;min-height:40px}
+}
 .cf-back{position:fixed;inset:0;z-index:10000;background:var(--overlay);backdrop-filter:blur(3px);display:none;align-items:center;justify-content:center;padding:22px}
 .cf-back.show{display:flex}
 .cf-box{width:100%;max-width:340px;background:var(--surface-raised);border:1px solid var(--input-border);border-radius:var(--radius-card);padding:22px 20px 16px;box-shadow:0 22px 50px #0005;color:var(--text-main);animation:cfIn .18s ease}
@@ -1238,6 +1264,17 @@ body.capture-open #tabBar{position:fixed;left:50%;bottom:max(10px,env(safe-area-
 </nav>
 
 <div id="toast" class="toast" role="status" aria-atomic="true"></div>
+<aside id="storageNotice" aria-label="단어장 저장 알림" hidden>
+  <div class="storage-notice-head">
+    <p id="storageNoticeMessage" role="status" aria-atomic="true"></p>
+    <button id="storageNoticeClose" type="button" onclick="dismissStorageNotice()" aria-label="저장 알림 닫기">×</button>
+  </div>
+  <div class="storage-notice-actions">
+    <button id="storageNoticeCopy" type="button" onclick="copyStorageDraft()" hidden>변경 내용 복사</button>
+    <button id="storageNoticeRefresh" type="button" onclick="refreshStorageData()">최신 내용 다시 열기</button>
+  </div>
+  <textarea id="storageNoticeDraft" aria-label="저장하지 못한 내용" readonly hidden spellcheck="false"></textarea>
+</aside>
 <div id="wordEditBack" class="cf-back" onclick="if(event.target===this)closeWordEditor(false)">
   <div class="cf-box" role="dialog" aria-modal="true">
     <div class="cf-msg">단어 수정</div>
@@ -1354,17 +1391,28 @@ body.capture-open #tabBar{position:fixed;left:50%;bottom:max(10px,env(safe-area-
 </script>
 
 <script>
-const APP_VERSION='2026-12-06.136'; // 배포할 때마다 올려주세요
+const APP_VERSION='2026-12-06.137'; // 배포할 때마다 올려주세요
 const _ICONS={book:'<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',list:'<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>',layers:'<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',shuffle:'<polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/>',xcircle:'<circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/>',eye:'<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',eyeoff:'<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>',check:'<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>',plus:'<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/>',repeat:'<polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>',save:'<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>',circle:'<circle cx="12" cy="12" r="10"/>',refresh:'<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>',vol:'<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/>',volx:'<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>',moon:'<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>',edit:'<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/>',branch:'<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>',msg:'<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>',sun:'<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>'};
 function icon(n){return '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+(_ICONS[n]||'')+'</svg>';}
 // Storage access can throw even on reads (private mode / browser policy).
 let storageWarningShown=false;
+let storageNoticeTimer=null, storageNoticeDismissed=false, storageDraftVisible=false;
+let storageDeckConflict=false, storageRecoveryText='', copiedStorageDraft='';
+const STORAGE_DRAFT_SESSION='workbook.storageDraft';
 const blockedStorageKeys=new Set();
 const storedJSONSnapshots=new Map();
+function queueStorageNotice(){
+  if(storageNoticeTimer!==null) return;
+  storageNoticeTimer=setTimeout(()=>{
+    storageNoticeTimer=null;
+    drawStorageNotice();
+  },0);
+}
 function warnStorage(){
   if(storageWarningShown) return;
   storageWarningShown=true;
-  setTimeout(()=>alert('데이터를 읽거나 저장하지 못했습니다. 저장 실패한 입력은 창을 닫기 전에 복사해 두세요. 앱을 다시 열어 기존 데이터를 확인한 뒤 다시 저장해 주세요.'),0);
+  storageNoticeDismissed=false;
+  queueStorageNotice();
 }
 const safeStorage={
   getItem(key){try{return localStorage.getItem(key);}catch(e){blockedStorageKeys.add(key);warnStorage();return null;}},
@@ -1490,23 +1538,33 @@ if (!decks.length) {
 
 // Compare against the last disk snapshot before every write. A stale window must not overwrite it.
 let _diskDecks=storedJSONSnapshots.get('decks')??null;
-let _savedModel=_diskDecks;
-let _conflictWarned=false;
+let _savedModel=_diskDecks===null?null:JSON.stringify(decks);
+let _conflictCandidate='', _conflictDraft='', _conflictBackedUp=false;
 const _conflictKey='workbook.unsaved.'+Date.now()+'.'+Math.random().toString(36).slice(2);
+function showDeckStorageConflict(){
+  storageDeckConflict=true;
+  storageNoticeDismissed=false;
+  queueStorageNotice();
+}
 function _writeDecks(verifyUnchanged=false){
   
   try{
     if(blockedStorageKeys.has('decks')){warnStorage();return false;}
     const model=JSON.stringify(decks);
-    if(model===_savedModel&&!verifyUnchanged) return true;
+    if(model===_diskDecks&&!verifyUnchanged) return true;
     const disk=safeStorage.getItem('decks');
     if(blockedStorageKeys.has('decks')) return false;
     if(disk!==_diskDecks){
-      const backedUp=safeStorage.setItem(_conflictKey,model);
-      if(!_conflictWarned){
-        _conflictWarned=true;
-        setTimeout(()=>alert('다른 창에서 단어장이 변경되어 덮어쓰기를 중단했습니다. 이 창의 변경 내용은 '+(backedUp?'별도 보관했습니다.':'저장하지 못했습니다.')+' 저장 실패한 입력은 복사해 두고, 다른 창을 닫은 뒤 앱을 다시 열어 최신 내용을 확인해 주세요.'),0);
+      if(model!==_savedModel&&(model!==_conflictCandidate||!_conflictBackedUp)){
+        if(model!==_conflictCandidate) _conflictDraft=collectStorageDraft();
+        _conflictCandidate=model;
+        _conflictBackedUp=false;
+        try{
+          localStorage.setItem(_conflictKey,model);
+          _conflictBackedUp=true;
+        }catch(_error){ /* The draft is still available in this page. */ }
       }
+      showDeckStorageConflict();
       return false;
     }
     const saved=safeStorage.setItem('decks',model);
@@ -1728,6 +1786,182 @@ function commitOrdinaryRemoval(request,reset=false){
   if(currentIndex<0)resetCardView();render();playSound('delete');return true;
 }
 
+function collectStorageDraft(){
+  const groups=[
+    ['단어 추가','#eng,#kor,#exampleInput'],
+    ['일괄 추가','#bulkRows input,#bulkRows textarea'],
+    ['단어 수정','#editEng,#editKor,#editEx,#lsEditEng,#lsEditKor,#lsEditEx'],
+    ['학습 카드 수정','#wordEditBack.show textarea'],
+    ['단어 메모','#noteBack.show textarea'],
+    ['단어장 이름','#deckNameDialog[open] #deckNameInput']
+  ];
+  return groups.map(([title,selector])=>{
+    const fields=Array.from(document.querySelectorAll?.(selector)||[])
+      .filter(field=>field.value.trim())
+      .map(field=>{
+        const label=field.getAttribute('aria-label')||field.placeholder;
+        return label?label+'\n'+field.value:field.value;
+      });
+    return fields.length?title+'\n'+fields.join('\n\n'):'';
+  }).filter(Boolean).join('\n\n');
+}
+function storageDraftText(){
+  const entered=collectStorageDraft();
+  const failed=_conflictDraft||(!_conflictBackedUp||!entered?_conflictCandidate:'');
+  return [...new Set([storageRecoveryText,failed,entered].filter(Boolean))].join('\n\n');
+}
+function drawStorageNotice(){
+  const notice=document.getElementById?.('storageNotice');
+  if(!notice) return;
+  notice.hidden=storageNoticeDismissed||!(storageDeckConflict||storageWarningShown||storageRecoveryText);
+  if(notice.hidden) return;
+  const host=document.querySelector('#deckNameDialog[open]')||document.body;
+  if(notice.parentElement!==host) host.append(notice);
+  const text=storageDraftText();
+  let message;
+  if(storageDeckConflict){
+    message='다른 화면에서 단어장이 변경됐어요. 최신 내용을 불러와 계속 학습할 수 있어요.';
+    if(text) message+=_conflictCandidate&&!_conflictBackedUp
+      ?' 별도 저장에 실패한 변경은 이 화면에서 복사할 수 있어요.'
+      :' 미저장 입력을 복사해 둘 수 있어요.';
+  }else if(storageWarningShown){
+    message='데이터를 읽거나 저장하지 못했어요. 입력한 내용이 있다면 복사해 두세요.';
+  }else message='최신 단어장을 불러왔어요. 기존 미저장 내용은 아래에서 복사할 수 있어요.';
+  const status=document.getElementById('storageNoticeMessage');
+  if(status.textContent!==message) status.textContent=message;
+  document.getElementById('storageNoticeRefresh').hidden=!storageDeckConflict;
+  document.getElementById('storageNoticeCopy').hidden=!text;
+  const draft=document.getElementById('storageNoticeDraft');
+  draft.hidden=!text||!storageDraftVisible;
+  if(!draft.hidden&&draft.value!==text) draft.value=text;
+}
+function dismissStorageNotice(){
+  storageNoticeDismissed=true;
+  drawStorageNotice();
+}
+async function copyStorageDraft(){
+  const text=storageDraftText();
+  if(!text) return;
+  try{
+    await navigator.clipboard.writeText(text);
+    copiedStorageDraft=text;
+    showToast('미저장 내용을 복사했어요.');
+    return;
+  }catch(_error){ /* A textarea also works when the clipboard is unavailable. */ }
+  storageDraftVisible=true;
+  drawStorageNotice();
+  const draft=document.getElementById('storageNoticeDraft');
+  draft.focus({preventScroll:true});
+  draft.select();
+  draft.setSelectionRange(0,text.length);
+  document.getElementById('storageNoticeMessage').textContent='선택된 미저장 내용을 직접 복사해 주세요.';
+}
+function reconcileDeckStorage(manual=false){
+  if(document.hidden&&!manual) return false;
+  const raw=safeStorage.getItem('decks');
+  if(raw===_diskDecks&&!storageDeckConflict) return true;
+  const draft=collectStorageDraft();
+  const editing=wordEditorOpen()||noteEditorOpen()||document.getElementById('deckNameDialog').open;
+  if(anyDialogOpen()&&(!manual||!editing)||
+     !manual&&(draft||editIndex>=0||lsEditIndex>=0||_conflictCandidate||JSON.stringify(decks)!==_savedModel)){
+    if(!storageDeckConflict) showDeckStorageConflict();
+    if(manual) showToast('열린 창을 닫은 뒤 최신 단어장을 불러와 주세요.');
+    return false;
+  }
+  let latest,savedModel;
+  if(raw!==_diskDecks){
+    try{
+      const parsed=JSON.parse(raw);
+      latest=normalizeDecks(parsed);
+      if(!latest.length||blockedStorageKeys.has('decks')) throw new Error('Unreadable deck storage');
+      savedModel=JSON.stringify(latest);
+      if(savedModel!==JSON.stringify(parsed)){
+        preserveStorage('decks',raw);
+        if(blockedStorageKeys.has('decks')) throw new Error('Deck recovery copy failed');
+      }
+    }catch(_error){
+      if(manual) showToast('최신 단어장을 읽지 못했어요. 현재 입력은 유지됩니다.');
+      else if(!storageDeckConflict) showDeckStorageConflict();
+      return false;
+    }
+  }
+  if(manual){
+    const retained=storageDraftText()||(JSON.stringify(decks)!==_savedModel?JSON.stringify(decks):'');
+    if(retained){
+      storageRecoveryText=retained;
+      storageDraftVisible=true;
+    }
+    closeWordEditor(false);
+    closeNoteEditor(false);
+    const nameDialog=document.getElementById('deckNameDialog');
+    if(nameDialog.open) nameDialog.close();
+  }
+  if(latest){
+    const previousDeck=activeDeckId, viewed=words[currentIndex];
+    const revealed=document.getElementById('card').classList.contains('revealed');
+    let active=latest.find(deck=>deck.id===activeDeckId);
+    if(!active){
+      const savedId=safeStorage.getItem('activeDeckId');
+      active=latest.find(deck=>deck.id===savedId)||latest[0];
+    }
+    ++_sheetImportSeq;
+    clearTimeout(autoPlayTimer);
+    decks=latest;
+    activeDeckId=active.id;
+    ({words,stats,dupes}=active);
+    _diskDecks=raw;
+    _savedModel=savedModel;
+    storedJSONSnapshots.set('decks',raw);
+    recentDeckIds=recentDeckIds.filter(id=>latest.some(deck=>deck.id===id));
+    pushRecentDeck(activeDeckId);
+    afterWordsRemoved();
+    if(activeDeckId!==previousDeck) restoreRangeMemo();
+    const matching=previousDeck===activeDeckId&&viewed
+      ?words.filter(word=>word.eng===viewed.eng&&word.kor===viewed.kor):[];
+    if(matching.length===1){
+      const word=matching[0];
+      showWord(word,words.indexOf(word),true,true);
+      if(revealed&&!bothMode){
+        document.getElementById('card').classList.add('revealed');
+        showExample(exList(word));
+        renderCardNote();
+      }
+    }else{
+      autoPlay=false;
+      resetCardView();
+    }
+    render();
+    renderDeckPanel();
+    renderRecentDecks();
+    renderGlobalSearch();
+    renderLsSearch();
+  }
+  storageDeckConflict=false;
+  _conflictCandidate='';
+  _conflictDraft='';
+  _conflictBackedUp=false;
+  storageNoticeDismissed=false;
+  queueStorageNotice();
+  if(manual&&!storageRecoveryText) showToast('최신 단어장을 불러왔어요.');
+  return true;
+}
+function refreshStorageData(){reconcileDeckStorage(true);}
+function retainStorageDraftForReload(){
+  if(!storageDeckConflict&&!storageWarningShown&&!storageRecoveryText) return true;
+  const draft=storageDraftText();
+  if(!draft||draft===copiedStorageDraft) return true;
+  try{
+    sessionStorage.setItem(STORAGE_DRAFT_SESSION,draft);
+    return true;
+  }catch(_error){
+    storageNoticeDismissed=false;
+    storageDraftVisible=true;
+    drawStorageNotice();
+    showToast('새로고침하기 전에 미저장 내용을 복사해 주세요.');
+    return false;
+  }
+}
+
 // ===== 앱 자체 확인창 (Enter=확인 / Esc=취소) =====
 let _cfCb=null,_cfArmed=false;
 function confirmOpen(){ let b=document.getElementById('confirmBack'); return !!b&&b.classList.contains('show'); }
@@ -1753,7 +1987,7 @@ function needConfirm(msg,again){
   return false;
 }
 document.addEventListener('keydown',function(e){
-  if(!confirmOpen()) return;
+  if(!confirmOpen()||e.target.closest?.('#storageNotice')) return;
   if(e.key==='Enter'&&!e.target.closest?.('#confirmBack button')){ e.preventDefault(); e.stopPropagation(); closeConfirm(true); }
   else if(e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); closeConfirm(false); }
 },true);
@@ -2935,7 +3169,7 @@ if(!pool.length) pool=arr.filter(x=>x.i!==currentIndex);
 if(!pool.length) pool=arr;
 return pool[Math.floor(Math.random()*pool.length)];
 }
-function showWord(w,i,skipHistory){
+function showWord(w,i,skipHistory,quiet=false){
 const content=document.getElementById("cardContent");if(content) content.scrollTop=0;
 if(!skipHistory && currentIndex>=0) cardHistory.push(currentIndex);
 if(cardHistory.length>50) cardHistory.shift();
@@ -2957,7 +3191,7 @@ if(bothMode){
 }
 showCardActions();
 
-if(autoSpeak||autoPlay) speakWord();
+if(!quiet&&(autoSpeak||autoPlay)) speakWord();
 if(autoPlay) scheduleAutoPlay();
 }
 
@@ -3494,7 +3728,7 @@ function closeWordEditor(save_){
   b.classList.remove('show');
 }
 document.addEventListener('keydown',function(e){
-  if(!wordEditorOpen()) return;
+  if(!wordEditorOpen()||e.target.closest?.('#storageNotice')) return;
   let inTextarea=e.target&&e.target.tagName==='TEXTAREA';
   if(e.key==='Enter'&&!e.isComposing&&!e.target.closest?.('#wordEditBack button')&&!(inTextarea&&!e.ctrlKey&&!e.metaKey)){ e.preventDefault(); e.stopPropagation(); closeWordEditor(true); }
   else if(e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); closeWordEditor(false); }
@@ -3550,7 +3784,7 @@ function clearCardNote(){
   showToast('메모를 지웠어요');
 }
 document.addEventListener('keydown',function(e){
-  if(!noteEditorOpen()) return;
+  if(!noteEditorOpen()||e.target.closest?.('#storageNotice')) return;
   if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.isComposing&&e.keyCode!==229){ e.preventDefault(); e.stopPropagation(); closeNoteEditor(true); }
   else if(e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); closeNoteEditor(false); }
 },true);
@@ -5221,6 +5455,32 @@ render();                    // 복원된 섹션 내용 채우기
 let savedTab=safeStorage.getItem('activeTab');
 if(savedTab==='list'||savedTab==='decks'||savedTab==='captures') showTab(savedTab);
 
+window.addEventListener('storage',event=>{
+  if(event.key==='decks'||event.key===null) reconcileDeckStorage();
+});
+window.addEventListener('pageshow',()=>reconcileDeckStorage());
+window.addEventListener('focus',()=>reconcileDeckStorage());
+document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden) reconcileDeckStorage();
+});
+document.addEventListener('input',()=>{
+  if(!storageNoticeDismissed&&(storageDeckConflict||storageWarningShown)) queueStorageNotice();
+});
+document.getElementById('deckNameDialog').addEventListener('close',queueStorageNotice);
+document.getElementById('storageNoticeDraft').addEventListener('copy',event=>{
+  const field=event.currentTarget;
+  if(field.selectionStart===0&&field.selectionEnd===field.value.length) copiedStorageDraft=field.value;
+});
+try{
+  const draft=sessionStorage.getItem(STORAGE_DRAFT_SESSION);
+  if(draft){
+    storageRecoveryText=draft;
+    storageDraftVisible=true;
+    sessionStorage.removeItem(STORAGE_DRAFT_SESSION);
+    queueStorageNotice();
+  }
+}catch(_error){ /* Session storage can be disabled. */ }
+
 // 버튼 자체 효과음이 있으면 공통 탭 소리보다 먼저 재생한다.
 document.addEventListener('click',function(e){
   if(!soundOn||sfxVol===0||!e.target.closest('button')) return;
@@ -5408,6 +5668,7 @@ function openAddWord(){
   },60);
 }
 function reloadApp(){
+  if(!retainStorageDraftForReload()) return;
   exitStudy();
   try{ flushDecks(); }catch(e){}
   playSound('esc');
@@ -5642,7 +5903,7 @@ async function applyUpdate(){
     }
     appUpdateButton.textContent=appUpdateLabel;
     if(anyDialogOpen()){showToast('열려 있는 창을 닫고 업데이트해 주세요.');return;}
-    if(flushDecks())location.reload();
+    if(flushDecks()&&retainStorageDraftForReload())location.reload();
   }finally{appUpdateButton.disabled=false;}
 }
 function checkForUpdate(force=false){

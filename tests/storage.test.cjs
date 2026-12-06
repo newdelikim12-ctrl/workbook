@@ -15,7 +15,7 @@ function setup(initial={},failure=''){
       removeItem(k){if(failure==='write')throw Error('quota');data.delete(k);}
     },
     alert:m=>alerts.push(m),setTimeout:fn=>{timers.push(fn);return timers.length;},clearTimeout(){},
-    window:{addEventListener(){}},document:{addEventListener(){}},
+    window:{addEventListener(){}},document:{addEventListener(){},getElementById(){return null;}},
     invalidateWordIndex(){},showToast(){},console
   });
   vm.runInContext(app.slice(app.indexOf('// Storage access'),app.indexOf('// ===== 앱 자체 확인창')),context);
@@ -32,7 +32,7 @@ test('fresh installation creates a usable default deck',()=>{
 test('malformed JSON is backed up and does not prevent startup',()=>{
   const s=setup({decks:'{broken',words:'[broken',stats:'null',dupes:'{}',recentDeckIds:'42'});
   assert.equal(s.run('words.length'),0);assert.equal(s.data.get('decks.recovery'),'{broken');
-  s.timers.forEach(fn=>fn());assert.equal(s.alerts.length,1);
+  s.timers.forEach(fn=>fn());assert.equal(s.run('storageWarningShown'),true);assert.deepEqual(s.alerts,[]);
 });
 test('wrong shapes are normalized while valid fields are preserved',()=>{
   const raw=JSON.stringify([null,{id:'a',name:42,words:[null,{eng:'cat',kor:'고양이',note:4,example:9,custom:7}],stats:[],dupes:[{eng:'cat',sheets:null}]},{id:'a',words:'bad'}]);
@@ -44,12 +44,13 @@ test('wrong shapes are normalized while valid fields are preserved',()=>{
 });
 test('unavailable storage does not crash initialization',()=>{
   const s=setup({},'read');assert.equal(s.run('decks.length'),1);
-  s.timers.forEach(fn=>fn());assert.equal(s.alerts.length,1);
+  s.timers.forEach(fn=>fn());assert.equal(s.run('storageWarningShown'),true);assert.deepEqual(s.alerts,[]);
 });
-test('failed migration retains legacy data and alerts once',()=>{
+test('failed migration retains legacy data and queues one nonmodal warning',()=>{
   const raw=JSON.stringify([{eng:'cat',kor:'고양이'}]);
   const s=setup({words:raw},'write');assert.equal(s.data.get('words'),raw);
-  assert.equal(s.run('_writeDecks()'),false);s.timers.forEach(fn=>fn());assert.equal(s.alerts.length,1);
+  assert.equal(s.run('_writeDecks()'),false);assert.equal(s.timers.length,1);
+  s.timers.forEach(fn=>fn());assert.equal(s.run('storageWarningShown'),true);assert.deepEqual(s.alerts,[]);
 });
 test('failed recovery backup blocks overwriting damaged original',()=>{
   const s=setup({decks:'broken'},'write');
@@ -94,7 +95,7 @@ test('refresh never recreates recovery decks or replays old snapshots',()=>{
     assert.equal(s.run('words[0].note[0].eng'),'kitten');
     assert.equal(s.run('words.length'),2);
     s.run('flushDecks()');s.timers.forEach(fn=>fn());
-    assert.equal(s.alerts.length,0);
+    assert.equal(s.run('storageWarningShown'),false);assert.deepEqual(s.alerts,[]);
     assert.equal(s.data.get('decks.recovery'),original);
     state=Object.fromEntries(s.data);
   }
@@ -111,6 +112,7 @@ test('stale unchanged window cannot erase newer words; conflicting edits are pre
   const latest=JSON.parse(s.data.get('decks'));latest[0].words.push({eng:'new',kor:'새 단어'});
   const raw=JSON.stringify(latest);s.data.set('decks',raw);
   s.run('flushDecks()');assert.equal(s.data.get('decks'),raw);
+  assert.ok(![...s.data.keys()].some(k=>k.startsWith('workbook.unsaved.')));
   s.run('words.push({eng:"local",kor:"이 창의 단어"})');
   assert.equal(s.run('saveDecks()'),false);assert.equal(s.data.get('decks'),raw);
   const key=[...s.data.keys()].find(k=>k.startsWith('workbook.unsaved.'));
@@ -256,6 +258,28 @@ test('conflicting edits roll back memory without overwriting newer disk data',()
   const latest=JSON.parse(s.data.get('decks'));latest[0].words[0].example='other tab';const raw=JSON.stringify(latest);s.data.set('decks',raw);
   assert.equal(s.run('persistWordEdit(words[0],"cat","고양이",["unsaved"])'),false);
   assert.equal(s.run('words[0].example'),'old');assert.equal(s.data.get('decks'),raw);
+});
+test('a failed conflict backup retains the edit draft in memory without opening a dialog',()=>{
+  const s=setup();installEditHelpers(s);
+  s.run('words.push({eng:"cat",kor:"고양이",example:"old"});saveOnly()');
+  const latest=JSON.parse(s.data.get('decks'));latest[0].words[0].example='other tab';
+  const raw=JSON.stringify(latest);s.data.set('decks',raw);
+  const write=s.context.localStorage.setItem;
+  s.context.localStorage.setItem=(key,value)=>{
+    if(key.startsWith('workbook.unsaved.'))throw Error('quota');
+    write(key,value);
+  };
+  assert.equal(s.run('persistWordEdit(words[0],"cat","고양이",["unsaved"])'),false);
+  assert.equal(s.run('words[0].example'),'old');assert.equal(s.data.get('decks'),raw);
+  assert.equal(JSON.parse(s.run('_conflictCandidate'))[0].words[0].example,'unsaved');
+  assert.equal(s.run('_conflictBackedUp'),false);
+  s.timers.forEach(fn=>fn());
+  assert.equal(s.run('storageWarningShown'),false);assert.deepEqual(s.alerts,[]);
+  s.context.localStorage.setItem=write;
+  assert.equal(s.run('persistWordEdit(words[0],"cat","고양이",["unsaved"])'),false);
+  assert.equal(s.data.get('decks'),raw);
+  assert.equal(s.run('_conflictBackedUp'),true);
+  assert.equal(s.data.get(s.run('_conflictKey')),s.run('_conflictCandidate'));
 });
 test('successful word edits persist and remain after reopening',()=>{
   const s=setup();installEditHelpers(s);s.run('words.push({eng:"cat",kor:"고양이"});saveOnly()');
@@ -686,7 +710,7 @@ function startupStorageFault(initial={},beforeRead=()=>{}){
       removeItem(key){data.delete(key);}
     },
     alert:message=>alerts.push(message),setTimeout:fn=>{timers.push(fn);},clearTimeout(){},
-    window:{addEventListener(){}},document:{addEventListener(){}},
+    window:{addEventListener(){}},document:{addEventListener(){},getElementById(){return null;}},
     invalidateWordIndex(){},showToast(){},console
   });
   vm.runInContext(app.slice(app.indexOf('// Storage access'),app.indexOf('// ===== 앱 자체 확인창')),context);
@@ -704,7 +728,7 @@ test('one failed startup deck read cannot overwrite existing examples and notes 
   assert.equal(s.run('saveDeckData()'),false);
   assert.equal(s.run('safeStorage.removeItem("decks")'),false);
   assert.deepEqual(Object.fromEntries(s.data),initial);
-  s.timers.forEach(fn=>fn());assert.equal(s.alerts.length,1);
+  s.timers.forEach(fn=>fn());assert.equal(s.run('storageWarningShown'),true);assert.deepEqual(s.alerts,[]);
   const reopened=setup(Object.fromEntries(s.data));
   assert.equal(reopened.run('words[0].example.length'),2);
   assert.equal(reopened.run('words[0].note[0].eng'),'kitten');
@@ -738,8 +762,9 @@ test('the startup comparison baseline is the loaded deck snapshot even when anot
   });
   assert.equal(s.run('words.length'),1);
   assert.equal(s.run('_diskDecks'),original);
-  assert.equal(s.run('flushDecks()'),false);
+  s.run('flushDecks()');
   assert.equal(s.data.get('decks'),latest);
+  assert.ok(![...s.data.keys()].some(k=>k.startsWith('workbook.unsaved.')));
   s.run('words[0].example.push("Local addition")');
   assert.equal(s.run('saveDeckData()'),false);
   assert.equal(s.data.get('decks'),latest);
@@ -861,7 +886,7 @@ test('note Enter allows newlines and saves only Ctrl or Command Enter outside Ko
     const s=noteEditorSetup();s.setRows([{eng:'look up\nlook over',kor:'찾아보다\n검토하다'}]);
     const disk=s.data.get('decks');
     let prevented=0,stopped=0;
-    const enter={key:'Enter',keyCode:13,isComposing:false,ctrlKey:false,metaKey:false,
+    const enter={key:'Enter',keyCode:13,isComposing:false,ctrlKey:false,metaKey:false,target:{},
       preventDefault(){prevented++;},stopPropagation(){stopped++;}};
     for(const target of s.rows[0].inputs)s.listeners.keydown({...enter,target});
     s.listeners.keydown({...enter,shiftKey:true});
