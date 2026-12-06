@@ -4,7 +4,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
 
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import TimeoutError as PlaywrightTimeout, expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 LAYER = '.workbook-effect-layer'
@@ -20,9 +20,27 @@ def calls(page):
 
 
 def audio_calls(page):
-    voices = page.evaluate('studyAudio.splice(0)')
-    names = list({voice['cue']: voice['kind'] for voice in voices}.values())
+    # Let the document's deferred generic click handler finish before the next action.
+    voices = page.evaluate('''async () => {
+        await new Promise(resolve => setTimeout(resolve, 0));
+        return studyAudio.splice(0);
+    }''')
+    names = list({voice.get('cue', 0): voice.get('kind', 'unlabeled') for voice in voices}.values())
     return names, [voice['gain'] for voice in voices]
+
+
+def expect_audio(page, *expected):
+    try:
+        page.wait_for_function(
+            'names => names.every(name => studyAudio.some(voice => voice.kind === name))',
+            arg=expected, timeout=3000,
+        )
+    except PlaywrightTimeout as error:
+        details = page.evaluate("() => ({voices:studyAudio, state:audioCtx?.state, hidden:document.hidden})")
+        raise AssertionError((expected, details)) from error
+    names, gains = audio_calls(page)
+    assert names == list(expected), (expected, names)
+    return gains
 
 
 def press_in_quick_succession(page, keys):
@@ -38,6 +56,7 @@ def check_opening_and_navigation(page):
     front = page.locator('#front')
     assert audio_calls(page)[0] == [] and calls(page) == []
     page.locator('#tabDecks').tap()
+    page.wait_for_function("audioCtx?.state === 'running'")
     assert calls(page) == []
     assert set(audio_calls(page)[0]) <= {'tap'}
 
@@ -46,20 +65,20 @@ def check_opening_and_navigation(page):
     expect(front).to_have_text('단어를 선택하세요')
     assert page.evaluate('activeDeckId') == 'opening-check'
     assert calls(page) == ['deck-open']
-    assert audio_calls(page)[0] == ['deckOpen']
+    expect_audio(page, 'deckOpen')
     expect(page.locator(LAYER + '[data-kind="deck-open"]')).to_have_count(1)
 
     page.evaluate('document.activeElement.blur()')
     page.keyboard.press('Space')
     expect(front).to_have_text('paper')
     assert calls(page) == ['start']
-    assert audio_calls(page)[0] == ['start']
+    expect_audio(page, 'start')
     expect(page.locator(LAYER + '[data-kind="start"]')).to_have_count(1)
 
     press_in_quick_succession(page, ['ArrowDown', 'ArrowLeft'])
     expect(front).to_have_text('paper')
     assert calls(page) == []
-    assert audio_calls(page)[0] == ['next', 'prev']
+    expect_audio(page, 'next', 'prev')
     assert page.evaluate('words.every(word => !word.mastered)')
 
     page.locator('#tabList').tap()
@@ -68,20 +87,19 @@ def check_opening_and_navigation(page):
     page.locator('#lsList .ls-row[data-i="1"] .ls-num').tap()
     expect(front).to_have_text('pen')
     assert calls(page) == ['start']
-    assert audio_calls(page)[0] == ['start']
+    expect_audio(page, 'start')
 
     page.keyboard.press('Alt+ArrowRight')
     assert page.evaluate('activeDeckId') == 'study-feedback'
     page.keyboard.press('Alt+ArrowLeft')
     assert page.evaluate('activeDeckId') == 'opening-check'
     assert calls(page) == []
-    assert audio_calls(page)[0] == ['navUp', 'navDown']
+    expect_audio(page, 'navUp', 'navDown')
 
     page.locator('#recentDecksBar .deckbar-chip[data-id="study-feedback"]').tap()
     assert page.evaluate('activeDeckId') == 'study-feedback'
     assert calls(page) == ['deck-open']
-    names, _ = audio_calls(page)
-    assert names == ['deckOpen'], names
+    expect_audio(page, 'deckOpen')
 
 
 def run(browser, base):
@@ -207,8 +225,7 @@ def run(browser, base):
         expect(page.locator('#back')).to_be_hidden()
         assert calls(page) == ['milestone', 'reveal']
         expect(page.locator(LAYER)).to_have_count(0)
-        names, gains = audio_calls(page)
-        assert names == ['milestone', 'flip', 'fold'], names
+        gains = expect_audio(page, 'milestone', 'flip', 'fold')
         assert all(abs(gain - 0.3) < 0.001 for gain in gains), gains
 
         page.emulate_media(reduced_motion='no-preference')
@@ -228,7 +245,7 @@ def run(browser, base):
         assert '모두 학습했어요' in completion['heading'] and completion.get('hidden') == 'true', completion
         assert completion.get('particles', 0) > 10, completion
         assert calls(page) == ['complete', 'start', 'reveal']
-        assert audio_calls(page)[0] == ['complete', 'start', 'flip', 'fold']
+        expect_audio(page, 'complete', 'start', 'flip', 'fold')
         assert page.evaluate("JSON.parse(localStorage.getItem('decks'))[0].words.every(word => word.mastered)")
         expect(front).to_have_text('cat')
 
