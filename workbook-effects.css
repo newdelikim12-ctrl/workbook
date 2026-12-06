@@ -10,6 +10,18 @@
   --effect-strength: .64;
 }
 
+.workbook-effect-layer[data-kind="deck-open"] {
+  --effect-strength: .7;
+  --effect-sweep: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.workbook-effect-layer[data-kind="start"] {
+  --effect-edge: #b9d7f1;
+  --effect-wash: #7abfca;
+  --effect-strength: .92;
+  --effect-sweep: color-mix(in srgb, var(--effect-edge) 23%, transparent);
+}
+
 .workbook-effect-layer[data-kind="learn"] {
   --effect-edge: #87e0c3;
   --effect-wash: #55c5a9;
@@ -39,6 +51,18 @@
     inset 0 0 18px color-mix(in srgb, var(--effect-wash) 16%, transparent),
     0 0 18px color-mix(in srgb, var(--effect-edge) 20%, transparent);
   animation: workbook-effect-shine var(--effect-duration) ease-out both;
+}
+
+.workbook-effect-layer:is([data-kind="deck-open"], [data-kind="start"]) .workbook-effect-halo {
+  overflow: hidden;
+}
+
+.workbook-effect-layer:is([data-kind="deck-open"], [data-kind="start"]) .workbook-effect-halo::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 31%, var(--effect-sweep) 49%, transparent 63%);
+  animation: workbook-effect-sweep var(--effect-duration) cubic-bezier(.24, .56, .36, 1) both;
 }
 
 .workbook-effect-layer:is([data-kind="milestone"], [data-kind="complete"]) .workbook-effect-halo::after {
@@ -85,6 +109,13 @@
   0%, 100% { opacity: 0; }
   18% { opacity: var(--effect-strength); }
   56% { opacity: calc(var(--effect-strength) * .6); }
+}
+
+@keyframes workbook-effect-sweep {
+  0% { transform: translateX(-100%); opacity: 0; }
+  25% { opacity: .8; }
+  70% { opacity: .45; }
+  100% { transform: translateX(100%); opacity: 0; }
 }
 
 @keyframes workbook-effect-echo {

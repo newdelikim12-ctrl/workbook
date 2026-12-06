@@ -265,7 +265,7 @@ test('successful word edits persist and remain after reopening',()=>{
 
 function audioSetup(state='suspended',options={}){
   const instances=[],listeners={},played=[];
-  const param=()=>({value:0,setValueAtTime(){},exponentialRampToValueAtTime(){}});
+  const param=()=>({value:0,setValueAtTime(){},exponentialRampToValueAtTime(){},linearRampToValueAtTime(){}});
   class AudioContext{
     constructor(){this.state=state;this.currentTime=10;this.destination={};this.resumes=0;this.requests=[];instances.push(this);}
     createGain(){return {gain:param(),connect(){}};}
@@ -292,6 +292,24 @@ test('interrupted audio resumes and concurrent effects share the request',async(
   const s=audioSetup('interrupted');const first=s.run('playSound("tap")'),second=s.run('playSound("tap")');
   assert.equal(s.instances[0].resumes,1);s.instances[0].finish();await Promise.all([first,second]);
   assert.deepEqual(s.played,['running','running']);
+});
+test('milestones and quick card gestures each schedule their own effects',async()=>{
+  const s=audioSetup('running');await s.run('playSound("milestone")');
+  const milestoneVoices=s.played.length;
+  await s.run('playSound("tap")');assert.equal(s.played.length,milestoneVoices);
+  s.instances[0].currentTime+=0.020;
+  await s.run('playSound("flip")');assert.ok(s.played.length>milestoneVoices);
+  const flipVoices=s.played.length;
+  s.instances[0].currentTime+=0.020;
+  await s.run('playSound("fold")');assert.ok(s.played.length>flipVoices);
+});
+test('a burst of deliberate effects plays each cue and keeps overlapping effects bounded',async()=>{
+  const s=audioSetup('running');
+  for(let i=0;i<10;i++){
+    const before=s.played.length;
+    await s.run('playSound("correct")');assert.ok(s.played.length>before);
+  }
+  assert.ok(s.run('activeEffects.size')<=4);
 });
 test('failed audio resume stays retryable without rejecting button handlers',async()=>{
   const s=audioSetup();const first=s.run('playSound("tap")');s.instances[0].fail();await first;

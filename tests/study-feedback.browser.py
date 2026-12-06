@@ -19,6 +19,71 @@ def calls(page):
     return page.evaluate('studyFeedbackCalls.splice(0)')
 
 
+def audio_calls(page):
+    voices = page.evaluate('studyAudio.splice(0)')
+    names = list({voice['cue']: voice['kind'] for voice in voices}.values())
+    return names, [voice['gain'] for voice in voices]
+
+
+def press_in_quick_succession(page, keys):
+    # Keep the actions in the same browser task to exercise sound priority while a cue is active.
+    page.evaluate('''keys => {
+        for (const key of keys) {
+            document.body.dispatchEvent(new KeyboardEvent('keydown', {key, bubbles:true, cancelable:true}));
+        }
+    }''', keys)
+
+
+def check_opening_and_navigation(page):
+    front = page.locator('#front')
+    assert audio_calls(page)[0] == [] and calls(page) == []
+    page.locator('#tabDecks').tap()
+    assert calls(page) == []
+    assert set(audio_calls(page)[0]) <= {'tap'}
+
+    page.locator('#deckList .deck-card[data-id="opening-check"]').tap()
+    expect(page.locator('#tabStudy')).to_have_attribute('aria-current', 'page')
+    expect(front).to_have_text('단어를 선택하세요')
+    assert page.evaluate('activeDeckId') == 'opening-check'
+    assert calls(page) == ['deck-open']
+    assert audio_calls(page)[0] == ['deckOpen']
+    expect(page.locator(LAYER + '[data-kind="deck-open"]')).to_have_count(1)
+
+    page.evaluate('document.activeElement.blur()')
+    page.keyboard.press('Space')
+    expect(front).to_have_text('paper')
+    assert calls(page) == ['start']
+    assert audio_calls(page)[0] == ['start']
+    expect(page.locator(LAYER + '[data-kind="start"]')).to_have_count(1)
+
+    press_in_quick_succession(page, ['ArrowDown', 'ArrowLeft'])
+    expect(front).to_have_text('paper')
+    assert calls(page) == []
+    assert audio_calls(page)[0] == ['next', 'prev']
+    assert page.evaluate('words.every(word => !word.mastered)')
+
+    page.locator('#tabList').tap()
+    assert calls(page) == []
+    assert set(audio_calls(page)[0]) <= {'tap'}
+    page.locator('#lsList .ls-row[data-i="1"] .ls-num').tap()
+    expect(front).to_have_text('pen')
+    assert calls(page) == ['start']
+    assert audio_calls(page)[0] == ['start']
+
+    page.keyboard.press('Alt+ArrowRight')
+    assert page.evaluate('activeDeckId') == 'study-feedback'
+    page.keyboard.press('Alt+ArrowLeft')
+    assert page.evaluate('activeDeckId') == 'opening-check'
+    assert calls(page) == []
+    assert audio_calls(page)[0] == ['navUp', 'navDown']
+
+    page.locator('#recentDecksBar .deckbar-chip[data-id="study-feedback"]').tap()
+    assert page.evaluate('activeDeckId') == 'study-feedback'
+    assert calls(page) == ['deck-open']
+    names, _ = audio_calls(page)
+    assert names == ['deckOpen'], names
+
+
 def run(browser, base):
     with browser.new_context(
         viewport={'width': 390, 'height': 844},
@@ -32,16 +97,20 @@ def run(browser, base):
             }));
             localStorage.setItem('decks', JSON.stringify([
                 {id: 'study-feedback', name: '학습 효과 확인', words, stats: {}, dupes: []},
+                {id: 'opening-check', name: '시작 효과 확인', stats: {}, dupes: [],
+                 words: [{eng:'paper', kor:'종이'}, {eng:'pen', kor:'펜'}]},
             ]));
             localStorage.setItem('activeDeckId', 'study-feedback');
-            localStorage.setItem('soundOn', '0');
+            localStorage.setItem('soundOn', '1');
 
             window.studyAudio = [];
-            const start = OscillatorNode.prototype.start;
-            OscillatorNode.prototype.start = function (...args) {
-                studyAudio.push(masterGain.gain.value);
-                return start.apply(this, args);
-            };
+            for (const Source of [OscillatorNode, AudioBufferSourceNode]) {
+                const start = Source.prototype.start;
+                Source.prototype.start = function (...args) {
+                    studyAudio.push({...window.studyVoice, gain:masterGain.gain.value});
+                    return start.apply(this, args);
+                };
+            }
         })();''')
         page = context.new_page()
         page.set_default_timeout(8000)
@@ -52,6 +121,14 @@ def run(browser, base):
         page.evaluate('''() => {
             Math.random = () => 0;
             window.studyFeedbackCalls = [];
+            let cue = 0;
+            for (const [kind, synthesize] of Object.entries(SOUND_EFFECTS)) {
+                SOUND_EFFECTS[kind] = function(...args) {
+                    window.studyVoice = {kind, cue:++cue};
+                    try { return synthesize.apply(this, args); }
+                    finally { window.studyVoice = null; }
+                };
+            }
             const effects = window.WorkbookEffects;
             window.WorkbookEffects = {
                 ...effects,
@@ -61,11 +138,17 @@ def run(browser, base):
                 },
             };
         }''')
+        page.wait_for_load_state('load')
+        expect(page.locator(LAYER)).to_have_count(0)
+        check_opening_and_navigation(page)
 
         front = page.locator('#front')
+        page.locator('#soundBtn').tap()
+        assert page.evaluate("localStorage.getItem('soundOn')") == '0'
+        audio_calls(page)
         page.keyboard.press('q')
         expect(front).to_have_text('ant')
-        assert calls(page) == []
+        assert calls(page) == ['start']
 
         front.tap()
         expect(page.locator('#back')).to_be_visible()
@@ -118,32 +201,41 @@ def run(browser, base):
             volume.press('ArrowRight')
         expect(volume).to_have_value('30')
         page.locator('#volBtn').tap()
-        page.evaluate('studyAudio.length = 0')
-        page.keyboard.press('ArrowRight')
+        audio_calls(page)
+        press_in_quick_succession(page, ['ArrowRight', 'ArrowUp', 'ArrowUp'])
         expect(front).to_have_text('ant')
-        assert calls(page) == ['milestone']
+        expect(page.locator('#back')).to_be_hidden()
+        assert calls(page) == ['milestone', 'reveal']
         expect(page.locator(LAYER)).to_have_count(0)
-        gains = page.evaluate('studyAudio.splice(0)')
-        assert gains and all(abs(gain - 0.3) < 0.001 for gain in gains), gains
+        names, gains = audio_calls(page)
+        assert names == ['milestone', 'flip', 'fold'], names
+        assert all(abs(gain - 0.3) < 0.001 for gain in gains), gains
 
         page.emulate_media(reduced_motion='no-preference')
-        page.locator('#soundBtn').tap()
-        page.evaluate('studyAudio.length = 0')
-        page.keyboard.press('ArrowRight')
-        expect(front).to_contain_text('모두 학습했어요')
-        assert calls(page) == ['complete']
+        completion = page.evaluate('''() => {
+            const press = key => document.body.dispatchEvent(
+                new KeyboardEvent('keydown', {key, bubbles:true, cancelable:true}));
+            press('ArrowRight');
+            const layer = document.querySelector('.workbook-effect-layer[data-kind="complete"]');
+            const result = {
+                heading: document.getElementById('front').innerText,
+                hidden: layer?.getAttribute('aria-hidden'),
+                particles: layer?.querySelectorAll('.workbook-effect-particle').length,
+            };
+            press('y'); press('ArrowUp'); press('ArrowUp');
+            return result;
+        }''')
+        assert '모두 학습했어요' in completion['heading'] and completion.get('hidden') == 'true', completion
+        assert completion.get('particles', 0) > 10, completion
+        assert calls(page) == ['complete', 'start', 'reveal']
+        assert audio_calls(page)[0] == ['complete', 'start', 'flip', 'fold']
         assert page.evaluate("JSON.parse(localStorage.getItem('decks'))[0].words.every(word => word.mastered)")
-        assert page.evaluate('studyAudio.length') == 0
-        celebration = page.locator(LAYER + '[data-kind="complete"]')
-        expect(celebration).to_have_count(1)
-        expect(celebration).to_have_attribute('aria-hidden', 'true')
-        assert celebration.locator('.workbook-effect-particle').count() > 10
+        expect(front).to_have_text('cat')
+
         page.emulate_media(reduced_motion='reduce')
         expect(page.locator(LAYER)).to_have_count(0)
-
-        page.keyboard.press('y')
-        expect(front).to_have_text('cat')
-        assert calls(page) == []
+        page.locator('#soundBtn').tap()
+        audio_calls(page)
         page.locator('#cardNextBtn').tap()
         expect(front).to_have_text('dog')
         assert calls(page) == ['review']
@@ -153,6 +245,7 @@ def run(browser, base):
         assert calls(page) == ['complete']
         assert page.evaluate("""JSON.parse(localStorage.getItem('decks'))[0].words
             .filter(word => word.wrong).every(word => word.wrongResult === 'correct')""")
+        assert audio_calls(page)[0] == []
         assert not errors, errors
 
 
@@ -161,13 +254,12 @@ def main():
         Thread(target=server.serve_forever, daemon=True).start()
         try:
             with sync_playwright() as p:
-                browser = p.chromium.launch(executable_path='/usr/bin/chromium',
-                                            args=['--no-sandbox', '--autoplay-policy=no-user-gesture-required'])
+                browser = p.chromium.launch(executable_path='/usr/bin/chromium', args=['--no-sandbox'])
                 run(browser, f'http://127.0.0.1:{server.server_port}/')
                 browser.close()
         finally:
             server.shutdown()
-    print('Study effects, durable completions, reduced motion, mute, and volume passed.')
+    print('Study opening, navigation, success effects, reduced motion, mute, and volume passed.')
 
 
 if __name__ == '__main__':

@@ -3,9 +3,12 @@
 
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const durations = new Map([
+    ['deck-open', 510], ['start', 780],
     ['reveal', 400], ['learn', 650], ['review', 550],
     ['save', 460], ['milestone', 1050], ['complete', 1750]
   ]);
+  const startup = new Set(['deck-open', 'start']);
+  const celebrations = new Set(['milestone', 'complete']);
   const colors = ['var(--accent)', '#8aafdf', '#8bd9cb', '#f3ca77', '#f9e3a7', '#c7d9ee'];
   const clamp = (value, lower, upper) => Math.min(upper, Math.max(lower, value));
   const random = (lower, upper) => lower + Math.random() * (upper - lower);
@@ -31,6 +34,25 @@
     return {element, rect, left, top, right, bottom, radius: style.borderRadius};
   }
 
+  function watchViewport(update) {
+    let frame = 0;
+    const schedule = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        update();
+      });
+    };
+    window.addEventListener('scroll', schedule, {capture: true, passive: true});
+    window.addEventListener('resize', schedule, {passive: true});
+    schedule();
+    return () => {
+      window.removeEventListener('scroll', schedule, true);
+      window.removeEventListener('resize', schedule);
+      cancelAnimationFrame(frame);
+    };
+  }
+
   function placeHalo(halo, surface) {
     halo.hidden = !surface;
     if (!surface) return;
@@ -54,6 +76,33 @@
     };
     for (const [name, value] of Object.entries(properties)) piece.style.setProperty(name, value);
     fragment.append(piece);
+  }
+
+  function startSparkles(layer, surface, view) {
+    const width = surface.right - surface.left;
+    const height = surface.bottom - surface.top;
+    const edge = Math.min(height * .16, 14);
+    const travel = Math.min(width * .12, 40);
+    const count = view.width <= 440 || view.height <= 470 ? 5 : 8;
+    const fragment = document.createDocumentFragment();
+    const point = (x, y) => ({
+      x: clamp(x, 8, view.width - 8),
+      y: clamp(y, 8, view.height - 8)
+    });
+
+    for (let index = 0; index < count; index++) {
+      const upper = index % 2 === 0;
+      const rowPosition = (Math.floor(index / 2) + 1) / (Math.ceil(count / 2) + 1);
+      const x = surface.left + width * (upper ? rowPosition : 1 - rowPosition);
+      const y = upper ? surface.top + edge : surface.bottom - edge;
+      const driftX = upper ? travel : -travel;
+      const driftY = upper ? -edge : edge;
+      particle(fragment, index % 3 === 0 ? 'spark' : 'dot', upper ? '#dbeafa' : '#a2d9d4',
+        index % 3 === 0 ? 9 : 5, point(x, y),
+        point(x + driftX * .6, y + driftY * 1.1), point(x + driftX, y + driftY * 1.8),
+        530, Math.floor(index / 2) * 55, upper ? 52 : -52);
+    }
+    layer.append(fragment);
   }
 
   function celebrate(layer, kind, surface, view) {
@@ -105,25 +154,14 @@
   }
 
   function stop() {
-    if (!active) return;
-    const {layer, timer, cancelAlignment} = active;
+    const cleanup = active;
     active = null;
-    clearTimeout(timer);
-    cancelAlignment();
-    layer.remove();
+    cleanup?.();
   }
 
-  function play(kind, anchor) {
-    if (document.hidden || motion.matches || !durations.has(kind)) return false;
-    const duration = durations.get(kind);
-    const view = viewport();
-    if (view.width < 30 || view.height < 30) return false;
-    const card = document.getElementById('card');
-    const surface = visibleSurface(anchor, view) || visibleSurface(card, view);
-    const celebration = kind === 'complete' || kind === 'milestone';
-    if (!surface && !celebration) return false;
-
+  function renderEffect(kind, surface, view) {
     stop();
+    const duration = durations.get(kind);
     const layer = document.createElement('div');
     layer.className = 'workbook-effect-layer';
     layer.dataset.kind = kind;
@@ -135,26 +173,58 @@
       halo.className = 'workbook-effect-halo';
       placeHalo(halo, surface);
       layer.append(halo);
-      let frame = 0;
-      const align = () => {
-        if (frame) return;
-        frame = requestAnimationFrame(() => {
-          frame = 0;
-          placeHalo(halo, visibleSurface(surface.element, viewport()));
-        });
-      };
-      window.addEventListener('scroll', align, {capture: true, passive: true});
-      window.addEventListener('resize', align, {passive: true});
-      cancelAlignment = () => {
-        window.removeEventListener('scroll', align, true);
-        window.removeEventListener('resize', align);
-        cancelAnimationFrame(frame);
-      };
+      cancelAlignment = watchViewport(() => placeHalo(halo, visibleSurface(surface.element, viewport())));
     }
-    if (celebration) celebrate(layer, kind, surface, view);
+    if (celebrations.has(kind)) celebrate(layer, kind, surface, view);
+    else if (kind === 'start') startSparkles(layer, surface, view);
     const host = surface?.element.closest('dialog[open], .cf-back.show') || document.body;
     host.append(layer);
-    active = {layer, cancelAlignment, timer: setTimeout(stop, duration + 60)};
+    const timer = setTimeout(stop, duration + 60);
+    active = () => {
+      clearTimeout(timer);
+      cancelAlignment();
+      layer.remove();
+    };
+  }
+
+  function waitForStartup(kind, anchor, card) {
+    if (![anchor, card].some(element => element?.isConnected && element.getClientRects?.().length)) return false;
+    stop();
+    let settleTimer;
+    // Wait for the smooth scroll to settle so the sparks originate on the visible card.
+    const cancelAlignment = watchViewport(() => {
+      clearTimeout(settleTimer);
+      const view = viewport();
+      if (!visibleSurface(anchor, view) && !visibleSurface(card, view)) return;
+      settleTimer = setTimeout(() => {
+        if (motion.matches || document.hidden) {
+          stop();
+          return;
+        }
+        const finalView = viewport();
+        const surface = visibleSurface(anchor, finalView) || visibleSurface(card, finalView);
+        if (surface) renderEffect(kind, surface, finalView);
+      }, 72);
+    });
+    const deadline = setTimeout(stop, 1400);
+    active = () => {
+      clearTimeout(deadline);
+      clearTimeout(settleTimer);
+      cancelAlignment();
+    };
+    return true;
+  }
+
+  function play(kind, anchor) {
+    if (document.hidden || motion.matches || !durations.has(kind)) return false;
+    const view = viewport();
+    if (view.width < 30 || view.height < 30) return false;
+    const card = document.getElementById('card');
+    const surface = visibleSurface(anchor, view) || visibleSurface(card, view);
+    if (!surface && !celebrations.has(kind)) {
+      return startup.has(kind) && waitForStartup(kind, anchor, card);
+    }
+    renderEffect(kind, surface, view);
     return true;
   }
 

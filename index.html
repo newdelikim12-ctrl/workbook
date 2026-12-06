@@ -49,8 +49,8 @@ for(const type of ['gesturestart','gesturechange']){
 <script defer src="workbook-backup.js?v=2026-12-04.128"></script>
 <script defer src="captures-media.js?v=2026-12-05.129"></script>
 <link rel="stylesheet" href="captures-editor.css?v=2026-12-05.132">
-<link rel="stylesheet" href="workbook-effects.css?v=2026-12-06.133">
-<script defer src="workbook-effects.js?v=2026-12-06.133"></script>
+<link rel="stylesheet" href="workbook-effects.css?v=2026-12-06.135">
+<script defer src="workbook-effects.js?v=2026-12-06.135"></script>
 <script defer src="captures-image.js?v=2026-11-17.106"></script>
 <script defer src="captures-editor.js?v=2026-11-29.112"></script>
 <script defer src="captures.js?v=2026-12-06.133"></script>
@@ -1354,7 +1354,7 @@ body.capture-open #tabBar{position:fixed;left:50%;bottom:max(10px,env(safe-area-
 </script>
 
 <script>
-const APP_VERSION='2026-12-06.134'; // 배포할 때마다 올려주세요
+const APP_VERSION='2026-12-06.135'; // 배포할 때마다 올려주세요
 const _ICONS={book:'<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',list:'<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>',layers:'<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',shuffle:'<polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/>',xcircle:'<circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/>',eye:'<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',eyeoff:'<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>',check:'<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>',plus:'<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/>',repeat:'<polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>',save:'<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>',circle:'<circle cx="12" cy="12" r="10"/>',refresh:'<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>',vol:'<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/>',volx:'<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>',moon:'<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>',edit:'<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/>',branch:'<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>',msg:'<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>',sun:'<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>'};
 function icon(n){return '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+(_ICONS[n]||'')+'</svg>';}
 // Storage access can throw even on reads (private mode / browser policy).
@@ -1546,7 +1546,7 @@ function renderRecentDecks(){
   // 모든 단어장을 가로로 나열, 현재 단어장 강조 (좌우로 넘기며 탭해서 선택)
   let html=decks.map(d=>{
     let active=d.id===activeDeckId;
-    return '<button class="deckbar-chip'+(active?' on':'')+'" data-id="'+escapeHtml(d.id)+'" onclick="switchDeck(\''+speakAttr(d.id)+'\')">'+icon('layers')+' '+escapeHtml(d.name)+'</button>';
+    return '<button class="deckbar-chip'+(active?' on':'')+'" data-id="'+escapeHtml(d.id)+'" onclick="switchDeck(\''+speakAttr(d.id)+'\',undefined,true)">'+icon('layers')+' '+escapeHtml(d.name)+'</button>';
   }).join('');
   ['recentDecksBar','lsDeckBar'].forEach(id=>{
     let bar=document.getElementById(id);
@@ -1861,7 +1861,8 @@ let open=p.style.display==='none';
 p.style.display=open?'flex':'none';
 if(open){ updateVolUI(); playSound('tap'); }
 }
-const EFFECT_PRIORITY={tap:0,done:2,correct:2,wrong:2,undo:2,archive:2,restore:2,milestone:3,complete:4};
+const STUDY_FEEDBACK=new Set(['done','correct','wrong','undo','archive','restore','milestone','complete']);
+const MAX_SIMULTANEOUS_EFFECTS=4;
 function releaseEffect(effect){
   effect.output.disconnect?.();
   activeEffects.delete(effect);
@@ -1870,33 +1871,41 @@ function stopEffect(effect,fade=0){
   const now=effect.ctx.currentTime, gain=effect.output.gain;
   gain.cancelScheduledValues?.(now);
   gain.setValueAtTime(fade?1:0,now);
-  if(fade) gain.exponentialRampToValueAtTime(0.0001,now+fade);
+  if(fade) gain.linearRampToValueAtTime(0,now+fade);
   effect.stopping=true;
-  effect.end=now+fade;
+  effect.end=Math.min(effect.end,now+fade);
   for(const source of effect.sources){
     try{ source.stop(effect.end); }catch(e){ /* 이미 끝난 소리 */ }
   }
   if(!fade) releaseEffect(effect);
 }
 function beginEffect(ctx,name){
-  const now=ctx.currentTime, priority=EFFECT_PRIORITY[name]??1;
+  const now=ctx.currentTime;
+  const group=name==='tap'?'tap':STUDY_FEEDBACK.has(name)?'feedback':'action';
   for(const effect of activeEffects){
     if(effect.end<=now) releaseEffect(effect);
   }
   const playing=[...activeEffects].filter(effect=>!effect.stopping);
-  // 같은 조작의 버튼 소리와 학습 효과음이 겹치지 않게 한다.
-  if(playing.some(effect=>effect.priority>priority&&
-    (priority===0||now-effect.start<(effect.priority>=3?0.32:0.13)))) return null;
-  if(priority===0){
-    if(playing.length>=2) return null;
+  if(group==='tap'){
+    // 같은 입력에 따른 공통 클릭음만 줄인다.
+    if(playing.some(effect=>effect.group!=='tap'&&now-effect.start<0.065)||
+      playing.filter(effect=>effect.group==='tap').length>=2) return null;
   }else{
-    if(playing.some(effect=>effect.priority===priority&&now-effect.start<0.035)) return null;
-    for(const effect of playing) stopEffect(effect,0.014);
+    // 학습 알림과 카드 조작음은 각각 재생하고 같은 종류의 이전 소리만 짧게 줄인다.
+    for(const effect of playing){
+      if(effect.group==='tap') stopEffect(effect,0.012);
+      else if(effect.group===group) stopEffect(effect,0.042);
+    }
+  }
+  const overLimit=activeEffects.size+1-MAX_SIMULTANEOUS_EFFECTS;
+  if(overLimit>0){
+    const fading=[...activeEffects].filter(effect=>effect.stopping);
+    for(const effect of fading.slice(0,overLimit)) stopEffect(effect);
   }
   const output=ctx.createGain();
   output.gain.value=1;
   output.connect(masterGain);
-  const effect={ctx,output,priority,start:now+0.004,end:now,sources:new Set(),stopping:false};
+  const effect={ctx,output,group,start:now+0.004,end:now,sources:new Set(),stopping:false};
   activeEffects.add(effect);
   return effect;
 }
@@ -1934,6 +1943,10 @@ function chime(effect,freq,offset,duration,volume){
   tone(effect,freq*2.01,offset,duration*0.76,volume*0.24,undefined,0.008);
   tone(effect,freq*3.02,offset,duration*0.49,volume*0.065,undefined,0.007);
 }
+function glass(effect,freq,offset,duration,volume){
+  tone(effect,freq,offset,duration,volume,undefined,0.008);
+  tone(effect,freq*2.68,offset,duration*0.56,volume*0.145,undefined,0.005);
+}
 function brush(effect,offset,duration,volume,from,to){
   const ctx=effect.ctx, start=effect.start+offset;
   const buffer=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*duration),ctx.sampleRate);
@@ -1962,14 +1975,14 @@ const SOUND_EFFECTS={
     tone(e,NOTE.E4,0,0.062,0.047);
     tone(e,NOTE.E5,0,0.030,0.008,undefined,0.004);
   },
-  next(e){ tone(e,NOTE.D5,0,0.075,0.052,NOTE.E5); brush(e,0.015,0.080,0.063,900,1760); },
-  prev(e){ tone(e,NOTE.A4,0,0.075,0.047,NOTE.G4); brush(e,0.015,0.086,0.055,1450,640); },
-  navUp(e){ tone(e,NOTE.G4,0,0.060,0.057); tone(e,NOTE.C5,0.043,0.080,0.048); },
-  navDown(e){ tone(e,NOTE.C5,0,0.060,0.050); tone(e,NOTE.G4,0.043,0.080,0.050); },
+  next(e){ glass(e,NOTE.D5,0,0.082,0.054); glass(e,NOTE.G5,0.045,0.108,0.047); },
+  prev(e){ glass(e,NOTE.G5,0,0.082,0.047); glass(e,NOTE.D5,0.045,0.108,0.054); },
+  navUp(e){ glass(e,NOTE.G4,0,0.101,0.062); glass(e,NOTE.E5,0.058,0.114,0.054); },
+  navDown(e){ glass(e,NOTE.E5,0,0.101,0.054); glass(e,NOTE.G4,0.058,0.114,0.062); },
   done(e){
-    marimba(e,NOTE.E4,0,0.135,0.097);
-    marimba(e,NOTE.G4,0.059,0.152,0.087);
-    chime(e,NOTE.C5,0.119,0.207,0.083);
+    glass(e,NOTE.E4,0,0.117,0.079);
+    glass(e,NOTE.G4,0.050,0.128,0.072);
+    chime(e,NOTE.C5,0.101,0.176,0.074);
   },
   correct(e){
     marimba(e,NOTE.C5,0,0.129,0.094);
@@ -1993,7 +2006,17 @@ const SOUND_EFFECTS={
     chime(e,NOTE.G5,0.339,0.393,0.075);
     tone(e,NOTE.C5,0.348,0.355,0.052,undefined,0.038);
   },
-  start(e){ marimba(e,NOTE.D5,0,0.116,0.081); chime(e,NOTE.G5,0.061,0.187,0.073); },
+  start(e){
+    marimba(e,NOTE.C4,0,0.158,0.083);
+    marimba(e,NOTE.G4,0.058,0.174,0.079);
+    chime(e,NOTE.E5,0.122,0.227,0.080);
+    tone(e,NOTE.C5,0.135,0.189,0.034,undefined,0.025);
+  },
+  deckOpen(e){
+    marimba(e,NOTE.D4,0,0.126,0.078);
+    marimba(e,NOTE.A4,0.050,0.149,0.075);
+    tone(e,NOTE.D5,0.063,0.152,0.032,undefined,0.013);
+  },
   stop(e){ marimba(e,NOTE.A4,0,0.134,0.071); tone(e,NOTE.C4,0.083,0.184,0.067); },
   archive(e){
     marimba(e,NOTE.G4,0,0.108,0.089);
@@ -3543,6 +3566,11 @@ return arr.filter(x=>x.w.wrong && x.w.wrongResult!=='correct');
 return arr.filter(x=>!x.w.mastered);
 }
 
+function playStudyStart(){
+  playSound('start');
+  window.WorkbookEffects?.play('start');
+}
+
 function randomMode(mode){
 let arr=getDeck(mode);
 if(!arr.length){
@@ -3554,10 +3582,10 @@ lastMode=mode;
 try{ safeStorage.setItem('lastMode',mode); }catch(e){}
 // 새 학습 세션 시작: 이전 세션의 네비게이션 기록 초기화
 cardHistory=[]; recentSeen=[]; currentIndex=-1;
-playSound('start');
 let pick=pickNext(arr);
 showWord(pick.w,pick.i);
 scrollStudySession();
+playStudyStart();
 }
 
 // Explicit study entry frames the whole session on phones; next/flip/autoplay
@@ -3637,6 +3665,10 @@ function nextCard(markDone){
     playSound(review?'correct':'done');
     window.WorkbookEffects?.play(review?'review':'learn');
   }else if(word) playSound('next');
+  else{
+    scrollStudySession();
+    playStudyStart();
+  }
 }
 
 // ===== 객관식 퀴즈 모드 =====
@@ -4937,7 +4969,7 @@ function lsRowHtml(w,i){
   </li>`;
 }
 
-function switchDeck(id,targetTab){
+function switchDeck(id,targetTab,opening=false){
   let d = decks.find(x=>x.id===id);
   if(!d){showToast('존재하지 않는 단어장입니다.');return false;}
   if(!saveDeckData()){showToast('현재 변경 내용을 저장하지 못해 단어장을 전환하지 않았습니다.');return false;}
@@ -4959,7 +4991,13 @@ function switchDeck(id,targetTab){
   showCardActions();
   // 단어장 바에서 고르면 현재 탭 유지, 단어장 관리에서 고르면 학습으로 이동
   showTab(targetTab || safeStorage.getItem('activeTab') || 'study');
-  if((safeStorage.getItem('activeTab')||'study')==='study') scrollStudySession();
+  const tab=safeStorage.getItem('activeTab')||'study';
+  if(tab==='study') scrollStudySession();
+  if(opening){
+    const surfaceId=tab==='study'?'card':tab==='list'?'lsHeader':'recentDecksBar';
+    playSound('deckOpen');
+    window.WorkbookEffects?.play('deck-open',document.getElementById(surfaceId));
+  }
   showToast('📚 '+d.name);return true;
 }
 
@@ -5086,7 +5124,7 @@ function renderDeckPanel(){
 
 // ===== 단어장 길게눌러 드래그로 순서 변경 =====
 let deckDrag={el:null,timer:null,pid:null,sx:0,sy:0,dragging:false,moved:false,suppress:false};
-function deckCardClick(id){ if(deckDrag.suppress) return; switchDeck(id,'study'); }
+function deckCardClick(id){ if(deckDrag.suppress) return; switchDeck(id,'study',true); }
 function deckEndDrag(commit){
   clearTimeout(deckDrag.timer);
   if(deckDrag.el){
@@ -5172,9 +5210,13 @@ render();                    // 복원된 섹션 내용 채우기
 let savedTab=safeStorage.getItem('activeTab');
 if(savedTab==='list'||savedTab==='decks'||savedTab==='captures') showTab(savedTab);
 
-// 모든 버튼에 공통 탭 효과음
+// 버튼 자체 효과음이 있으면 공통 탭 소리보다 먼저 재생한다.
 document.addEventListener('click',function(e){
-if(e.target.closest('button')) playSound('tap');
+  if(!soundOn||sfxVol===0||!e.target.closest('button')) return;
+  const generation=audioGeneration;
+  setTimeout(()=>{
+    if(generation===audioGeneration) playSound('tap');
+  },0);
 },true);
 
 // 탭 숨김 시 자동재생 정지, 복귀 시 재개
@@ -5246,7 +5288,7 @@ function stepDeck(dir){
   let n=(i+dir+decks.length)%decks.length;
   if(n===i){ showToast('단어장이 하나뿐이에요'); return; }
   let d=decks[n];
-  switchDeck(d.id);
+  if(!switchDeck(d.id)) return;
   playSound(dir>0?'navUp':'navDown');
   showToast('📚 '+d.name+' ('+(n+1)+'/'+decks.length+')');
 }
@@ -5260,7 +5302,6 @@ function stepTab(dir){
 }
 // ===== 상단 좌우 스와이프로 탭 전환 =====
 (function(){
-const ORDER=TAB_ORDER;
 let tx=0,ty=0,valid=false;
 function currentTab(){ return safeStorage.getItem('activeTab')||'study'; }
 document.addEventListener('touchstart',function(e){
@@ -5282,12 +5323,7 @@ document.addEventListener('touchend',function(e){
   let dx=e.changedTouches[0].clientX-tx;
   let dy=e.changedTouches[0].clientY-ty;
   if(Math.abs(dx)>60 && Math.abs(dx)>Math.abs(dy)*1.5){
-    let i=ORDER.indexOf(currentTab());
-    if(i<0) i=0;
-    let n=ORDER.length;
-    // 순환(wrap): ←왼쪽 스와이프=다음(학습→목록학습→단어장→학습) / →오른쪽=이전
-    let ni=dx<0 ? (i+1)%n : (i-1+n)%n;
-    showTab(ORDER[ni]);
+    stepTab(dx<0?1:-1);
   }
 });
 })();
@@ -5299,6 +5335,7 @@ function lsOpenInStudy(i){
   showTab('study');
   showWord(words[i],i);
   if(!scrollStudySession()) window.scrollTo({top:0,behavior:'smooth'});
+  playStudyStart();
 }
 // 검색 결과의 주차 배지를 누르면: 그 단어장으로 바꾸고 학습 카드에 그 단어를 띄운다
 function gsOpenWord(deckId,word){
@@ -5319,9 +5356,9 @@ function gsOpenWord(deckId,word){
   }
   cardHistory=[]; recentSeen=[];
   showWord(word,i,true);
-  playSound('start');
   let card=document.getElementById('card');
   if(!scrollStudySession()&&card) card.scrollIntoView({block:'center',behavior:'smooth'});
+  playStudyStart();
   showToast('"'+word.eng+'" 단어장에 띄웠어요');
 }
 function cardOpenInList(){
