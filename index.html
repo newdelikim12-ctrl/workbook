@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="단어 연습장">
-<meta name="theme-color" content="#0e182c">
+<meta name="theme-color" content="#10101a">
 <meta name="color-scheme" content="dark">
 <script>
 // ===== 첫 화면 테마 =====
@@ -16,7 +16,7 @@
 var preference=null;
 try{ preference=localStorage.getItem('darkMode'); }catch(e){}
 var isDark=preference==='1'||(preference!=='0'&&window.matchMedia('(prefers-color-scheme: dark)').matches);
-var scheme=isDark?'dark':'light', color=isDark?'#101010':'#0e182c';
+var scheme=isDark?'dark':'light', color=isDark?'#101010':'#10101a';
 document.documentElement.dataset.theme=scheme;
 document.documentElement.style.colorScheme='dark';
 document.documentElement.style.backgroundColor=color;
@@ -67,45 +67,45 @@ for(const type of ['gesturestart','gesturechange']){
   --space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;
   --radius-control:10px;--radius-panel:16px;--radius-card:24px;
   --app-width:720px;
-  --page-bg:#0e182c;
-  --container-bg:#16233a;
-  --surface-raised:#1d2c46;
-  --text-main:#c8d4e6;
-  --text-title:#d9e3f2;
-  --muted:#a1b0c8;
-  --accent:#a7bddb;
-  --accent-soft:#7187a7;
-  --accent-tint:#2a4063;
-  --danger:#d69b9f;
-  --danger-tint:#372631;
-  --card-grad-1:#213554;
-  --card-grad-2:#131f36;
-  --card-shine:#91abc817;
-  --card-line:#3b5072;
-  --card-control:#a7bddd13;
-  --card-control-hover:#a7bddd27;
-  --h3-bg:#202f4b;
-  --h3-bg-hover:#293b58;
+  --page-bg:#10101a;
+  --container-bg:#191925;
+  --surface-raised:#222132;
+  --text-main:#c5c2d1;
+  --text-title:#dbd7e6;
+  --muted:#a6a2b8;
+  --accent:#b5afd0;
+  --accent-soft:#7c7696;
+  --accent-tint:#302d44;
+  --danger:#d3a0ad;
+  --danger-tint:#352731;
+  --card-grad-1:#29283e;
+  --card-grad-2:#191925;
+  --card-shine:#b7a8d218;
+  --card-line:#454159;
+  --card-control:#b5afd013;
+  --card-control-hover:#b5afd028;
+  --h3-bg:#242336;
+  --h3-bg-hover:#2e2b40;
   --li-bg:var(--surface-raised);
-  --li-bg-hover:#253654;
-  --input-border:#384c6b;
-  --field-border:#667c9a;
-  --input-bg:#121e34;
-  --progress-track:#253750;
-  --shadow:#0308144d;
-  --shadow-strong:#03081499;
+  --li-bg-hover:#2a293e;
+  --input-border:#3d3a50;
+  --field-border:#6e6985;
+  --input-bg:#151520;
+  --progress-track:#2c2a3d;
+  --shadow:#06050e55;
+  --shadow-strong:#06050eaa;
   --shadow-card:0 1px 2px var(--shadow),0 12px 30px var(--shadow);
-  --overlay:#060a16bd;
-  --result-correct-bg:#253957;
-  --result-correct-bg-hover:#2b4264;
+  --overlay:#080710c2;
+  --result-correct-bg:#282c3c;
+  --result-correct-bg-hover:#31364a;
   --result-wrong-bg:var(--danger-tint);
-  --result-wrong-bg-hover:#432d3a;
-  --on-1:#38527d;
-  --on-2:#2b4269;
-  --on-text:#dce6f6;
-  --link:#acc5e5;
-  --alt-1:#7c94b8;
-  --alt-2:#6e87ac;
+  --result-wrong-bg-hover:#41303d;
+  --on-1:#3e3a58;
+  --on-2:#302e45;
+  --on-text:#dfdaec;
+  --link:#bdb6d5;
+  --alt-1:#8780a2;
+  --alt-2:#77718f;
 }
 html[data-theme="dark"],body.dark{
   --page-bg:#101010;
@@ -156,6 +156,10 @@ body{
   color:var(--text-main);
   margin:0;padding:24px 16px;min-height:100vh;
   transition:background .4s ease;
+}
+html[data-theme="light"] body{
+  background-image:radial-gradient(ellipse 54rem 34rem at 24% 0%,#2c253f70,transparent 74%);
+  background-repeat:no-repeat;
 }
 /* 목록학습·단어장 탭에서만 당겨서 새로고침 억제(학습 탭은 새로고침 허용) */
 html.lock-refresh,body.lock-refresh{overscroll-behavior-y:contain}
@@ -611,17 +615,20 @@ textarea.note-in{height:auto;min-height:56px;line-height:1.45;resize:none}
 .ls-empty{text-align:center;color:var(--muted);padding:48px 16px;font-size:var(--fs-lg);line-height:1.7}
 /* 통합 검색 결과 */
 #gSearchResults{margin-top:6px;border:1.5px solid var(--input-border);border-radius:14px;max-height:280px;overflow-y:auto;background:var(--li-bg);padding:4px 6px}
-.gs-row{display:flex;align-items:center;gap:8px;padding:9px 8px;border-bottom:1px solid var(--input-border);font-size:var(--fs-md)}
+.gs-row{display:grid;gap:6px;padding:10px 8px;border-bottom:1px solid var(--input-border);font-size:var(--fs-md)}
 .gs-row:last-child{border-bottom:none}
-.gs-copy{padding:0;border:0;border-radius:3px;background:none;color:inherit;font:inherit;text-align:inherit;overflow-wrap:anywhere;text-decoration:underline dotted var(--link);text-underline-offset:3px;box-shadow:none}
+.gs-text{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 16px}
+.gs-copy{flex:1 1 12rem;min-width:0;max-width:100%;padding:0;border:0;border-radius:3px;background:none;color:inherit;font:inherit;text-align:left;word-break:normal;text-decoration:underline dotted var(--link);text-underline-offset:3px;box-shadow:none}
 .gs-copy:hover,.gs-copy:active{color:var(--link);filter:none;transform:none;box-shadow:none}
-.gs-copy:focus-visible,.gs-example:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.gs-eng{min-width:0;font-weight:700;color:var(--text-main);text-align:left}
-.gs-spk,.gs-example{flex-shrink:0;padding:2px 5px;font-size:var(--fs-sm);line-height:1;background:none;border:none;box-shadow:none;opacity:.55;cursor:pointer}
-.gs-spk:hover,.gs-example:hover{opacity:1;background:none;filter:none}
+.gs-copy:focus-visible,.gs-deck:focus-visible,.gs-spk:focus-visible,.gs-example:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.gs-eng{font-size:var(--text-lg);font-weight:750;color:var(--text-title)}
+.gs-kor{font-weight:600;color:var(--muted)}
+.gs-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.gs-actions{display:flex;flex:0 0 auto;gap:4px}
+.gs-spk,.gs-example{display:inline-flex;align-items:center;justify-content:center;width:34px;min-height:32px;padding:4px;border:1px solid var(--input-border);border-radius:8px;background:var(--container-bg);color:var(--accent);font-size:var(--fs-md);line-height:1;box-shadow:none;cursor:pointer}
+.gs-spk:hover,.gs-example:hover{background:var(--li-bg-hover);filter:none;transform:none}
 .gs-example{text-decoration:none}
-.gs-kor{color:var(--muted);font-weight:600;margin-left:auto;text-align:right;flex-shrink:0;max-width:45%}
-.gs-deck{border:none;box-shadow:none;cursor:pointer;font-family:inherit;line-height:1.4;flex-shrink:0;font-size:var(--fs-xs);font-weight:700;color:var(--accent);background:var(--accent-tint);border-radius:999px;white-space:nowrap;max-width:90px;overflow:hidden;text-overflow:ellipsis;padding:3px 9px}
+.gs-deck{min-width:0;min-height:30px;border:none;box-shadow:none;cursor:pointer;font-family:inherit;line-height:1.4;font-size:var(--fs-xs);font-weight:700;color:var(--accent);background:var(--accent-tint);border-radius:999px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:3px 9px}
 .gs-deck:hover,.gs-deck:active{filter:none;background:var(--input-border)}
 .rp-box{display:none;position:absolute;top:calc(100% + 6px);left:0;right:0;z-index:75;
   background:var(--li-bg);border:1.5px solid var(--input-border);border-radius:14px;
@@ -1391,7 +1398,7 @@ body.capture-open #tabBar{position:fixed;left:50%;bottom:max(10px,env(safe-area-
 </script>
 
 <script>
-const APP_VERSION='2026-12-06.137'; // 배포할 때마다 올려주세요
+const APP_VERSION='2026-12-10.138'; // 배포할 때마다 올려주세요
 const _ICONS={book:'<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',list:'<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>',layers:'<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',shuffle:'<polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/>',xcircle:'<circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/>',eye:'<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',eyeoff:'<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>',check:'<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>',plus:'<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/>',repeat:'<polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>',save:'<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>',circle:'<circle cx="12" cy="12" r="10"/>',refresh:'<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>',vol:'<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/>',volx:'<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>',moon:'<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>',edit:'<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/>',branch:'<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>',msg:'<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>',sun:'<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>'};
 function icon(n){return '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+(_ICONS[n]||'')+'</svg>';}
 // Storage access can throw even on reads (private mode / browser policy).
@@ -2294,7 +2301,7 @@ if(soundOn) playSound('add'); // 켤 때 확인음
 }
 
 function applyTheme(isDark){
-var scheme=isDark?'dark':'light', color=isDark?'#101010':'#0e182c';
+var scheme=isDark?'dark':'light', color=isDark?'#101010':'#10101a';
 document.documentElement.dataset.theme=scheme;
 document.documentElement.style.colorScheme='dark';
 document.documentElement.style.backgroundColor=color;
@@ -2312,8 +2319,8 @@ updateDarkBtn();
 function updateDarkBtn(){
 const button=document.getElementById('darkBtn');
 const isDark=document.body.classList.contains('dark');
-button.innerHTML=isDark?icon('circle')+' 블루':icon('moon')+' 다크모드';
-button.title=isDark?'블루로 전환':'다크모드로 전환';
+button.innerHTML=isDark?icon('circle')+' 블루모드':icon('moon')+' 다크모드';
+button.title=isDark?'블루모드로 전환':'다크모드로 전환';
 }
 document.body.classList.toggle('dark',document.documentElement.dataset.theme==='dark');
 applyTheme(document.body.classList.contains('dark'));
@@ -4702,12 +4709,13 @@ function searchCopyButton(text,className,label){
   return `<button type="button" class="gs-copy ${className}" title="${label}" onclick="copySearchText(this.textContent)" onkeydown="if(event.key==='Enter'||event.key===' ')event.stopPropagation()">${escapeHtml(text)}</button>`;
 }
 function gsResultRow({w,deck}){
-  return '<div class="gs-row">'
-    +'<button type="button" class="gs-deck" title="이 단어장으로 이동해 단어장에 띄우기">'+escapeHtml(deck)+'</button>'
+  return '<div class="gs-row"><div class="gs-text">'
     +searchCopyButton(w.eng,'gs-eng','영어 단어 복사')
-    +'<button class="gs-spk" onclick="event.preventDefault();event.stopPropagation();speakText(\''+speakAttr(w.eng)+'\')" title="발음 듣기" aria-label="발음 듣기">🔊</button>'
-    +'<a class="gs-example" href="https://en.dict.naver.com/#/search?query='+encodeURIComponent(w.eng)+'&range=example" target="_blank" rel="noopener" title="네이버 예문 보기" aria-label="네이버 예문 보기" onkeydown="if(event.key===\'Enter\')event.stopPropagation()">📖</a>'
-    +searchCopyButton(w.kor,'gs-kor','뜻 복사')+'</div>';
+    +searchCopyButton(w.kor,'gs-kor','뜻 복사')+'</div>'
+    +'<div class="gs-meta"><button type="button" class="gs-deck" title="이 단어장으로 이동해 단어장에 띄우기">'+escapeHtml(deck)+'</button>'
+    +'<div class="gs-actions"><button type="button" class="gs-spk" onclick="event.preventDefault();event.stopPropagation();speakText(\''+speakAttr(w.eng)+'\')" title="발음 듣기" aria-label="발음 듣기">'+icon('vol')+'</button>'
+    +'<a class="gs-example" href="https://en.dict.naver.com/#/search?query='+encodeURIComponent(w.eng)+'&range=example" target="_blank" rel="noopener" title="네이버 예문 보기" aria-label="네이버 예문 보기" onkeydown="if(event.key===\'Enter\')event.stopPropagation()">'+icon('book')+'</a>'
+    +'</div></div></div>';
 }
 function externalSearchLinks(query){
   return '<div class="gs-links">'
