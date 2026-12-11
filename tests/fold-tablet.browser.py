@@ -316,6 +316,59 @@ def fold_round_trip(page):
     expect(page.locator('#autoPlaySpeed')).to_have_value('7')
 
 
+def fold_action_framing(page):
+    session = page.evaluate('window.workbookTestSession')
+    page.evaluate('Math.random = () => 0')
+    page.keyboard.press('q')
+    front = page.locator('#front')
+    learn = page.locator('#cardNextBtn')
+    expect(front).to_have_text('open')
+    expect(learn).to_contain_text('학습완료')
+    cover_card = page.locator('#card').bounding_box()
+    assert abs(cover_card['height'] - 344) <= 1, cover_card
+
+    def wait_for_actions():
+        page.wait_for_function('''() => {
+            const viewport = window.visualViewport;
+            const top = viewport?.offsetTop || 0;
+            const bottom = top + Math.min(innerHeight, viewport?.height || innerHeight);
+            const selectors = ['.study-range', '#card', '#cardActions', '#cardNextBtn'];
+            return selectors.every(selector => {
+                const rect = document.querySelector(selector).getBoundingClientRect();
+                return rect.height > 0 && rect.top >= top - 1 && rect.bottom <= bottom + 1;
+            });
+        }''', timeout=4000)
+        assert learn.bounding_box()['height'] >= 44
+
+    wait_for_actions()
+    expected = 'open'
+    for width, height in [(674, 680), (720, 720), (600, 550), (540, 620)]:
+        resize(page, 360, 800, session)
+        page.evaluate("window.scrollTo({top:0, behavior:'instant'})")
+        assert page.evaluate('scrollY') <= 1
+        resize(page, width, height, session)
+        expect(front).to_have_text(expected)
+        wait_for_actions()
+
+        page.evaluate("window.scrollTo({top:0, behavior:'instant'})")
+        page.keyboard.press('ArrowDown')
+        expected = 'fold' if expected == 'open' else 'open'
+        expect(front).to_have_text(expected)
+        wait_for_actions()
+        assert page.evaluate('words.every(word => !word.mastered)')
+
+    # The visible bottom action still works on the unfolded layout.
+    learn.tap()
+    expect(front).to_have_text('fold' if expected == 'open' else 'open')
+    wait_for_actions()
+    assert page.evaluate('words.filter(word => word.mastered).length') == 1
+
+    resize(page, 360, 800, session)
+    refolded_card = page.locator('#card').bounding_box()
+    assert abs(refolded_card['height'] - cover_card['height']) <= 1, (cover_card, refolded_card)
+    assert abs(refolded_card['width'] - cover_card['width']) <= 1, (cover_card, refolded_card)
+
+
 def check_study_columns(page, side_by_side):
     study = page.locator('#studySession').bounding_box()
     words = page.get_by_role('heading', name='전체 단어').bounding_box()
@@ -382,12 +435,14 @@ def main():
                     fold_round_trip(page)
                 with workbook(browser, base, 360, 800) as page:
                     study_navigation_anchor(page)
+                with workbook(browser, base, 360, 800) as page:
+                    fold_action_framing(page)
                 with workbook(browser, base, 800, 1280) as page:
                     tablet_round_trip(page)
                 browser.close()
         finally:
             server.shutdown()
-    print('Fold resize, tablet orientations, study anchor, and responsive navigation passed.')
+    print('Fold resize and study controls, tablet orientations, and responsive navigation passed.')
 
 
 if __name__ == '__main__':
