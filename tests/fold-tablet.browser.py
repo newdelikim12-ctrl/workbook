@@ -327,18 +327,17 @@ def fold_action_framing(page):
     cover_card = page.locator('#card').bounding_box()
     assert abs(cover_card['height'] - 344) <= 1, cover_card
 
-    def wait_for_actions(unfolded=False):
-        frame = page.wait_for_function('''unfolded => {
+    def wait_for_study_frame():
+        frame = page.wait_for_function('''() => {
             const rect = selector => document.querySelector(selector).getBoundingClientRect();
             const viewport = window.visualViewport;
             const top = viewport?.offsetTop || 0;
             const bottom = top + Math.min(innerHeight, viewport?.height || innerHeight);
-            const selectors = ['.study-range', '#card', '#cardActions', '#cardNextBtn'];
-            if (unfolded) selectors.push('#autoPlayBar', '.progress-wrap');
+            const selectors = ['.study-range', '#card', '#cardActions', '#cardNextBtn',
+                               '#autoPlayBar', '.progress-wrap'];
             if (!selectors.map(rect).every(box =>
                 box.height > 0 && box.top >= top - 1 && box.bottom <= bottom + 1
             )) return false;
-            if (!unfolded) return true;
             const range = rect('.study-range');
             const search = rect('#gSearch');
             return {
@@ -348,40 +347,43 @@ def fold_action_framing(page):
                 searchEnd: search.bottom - top,
                 libraryStart: rect('.study-library > h3').top - bottom,
             };
-        }''', arg=unfolded, timeout=4000).json_value()
+        }''', timeout=4000).json_value()
         assert learn.bounding_box()['height'] >= 44
-        if not unfolded:
-            return
         assert frame['gap'] >= 8, (page.viewport_size, frame)
         assert frame['searchEnd'] <= 1 and frame['libraryStart'] >= -1, (page.viewport_size, frame)
         assert min(frame['top'], frame['bottom']) >= 6, (page.viewport_size, frame)
         assert abs(frame['top'] - frame['bottom']) <= 2, (page.viewport_size, frame)
         return frame['top']
 
-    wait_for_actions()
-    for width, height in [(690, 690), (674, 680), (720, 720), (600, 550), (540, 620)]:
-        resize(page, 360, 800, session)
+    cover_anchor = wait_for_study_frame()
+    # Alternate screens so both folding and unfolding must realign the active card.
+    for width, height in [
+        (690, 690), (384, 824), (674, 680), (412, 915), (720, 720),
+        (360, 740), (600, 550), (320, 568), (540, 620),
+    ]:
         page.evaluate("window.scrollTo({top:0, behavior:'instant'})")
         assert page.evaluate('scrollY') <= 1
         resize(page, width, height, session)
         expect(front).to_have_text('open')
-        anchor = wait_for_actions(unfolded=True)
+        anchor = wait_for_study_frame()
 
         # Both navigation directions restore the same frame after manual scrolling.
         for key, expected, offset in [('ArrowDown', 'fold', 0), ('ArrowLeft', 'open', height)]:
             page.evaluate("top => window.scrollTo({top, behavior:'instant'})", offset)
             page.keyboard.press(key)
             expect(front).to_have_text(expected)
-            assert abs(wait_for_actions(unfolded=True) - anchor) <= 1
+            assert abs(wait_for_study_frame() - anchor) <= 1
         assert page.evaluate('words.every(word => !word.mastered)')
 
     # The visible bottom action still works on the unfolded layout.
     learn.tap()
     expect(front).to_have_text('fold')
-    assert abs(wait_for_actions(unfolded=True) - anchor) <= 1
+    assert abs(wait_for_study_frame() - anchor) <= 1
     assert page.evaluate('words.filter(word => word.mastered).length') == 1
 
     resize(page, 360, 800, session)
+    expect(front).to_have_text('fold')
+    assert abs(wait_for_study_frame() - cover_anchor) <= 1
     refolded_card = page.locator('#card').bounding_box()
     assert abs(refolded_card['height'] - cover_card['height']) <= 1, (cover_card, refolded_card)
     assert abs(refolded_card['width'] - cover_card['width']) <= 1, (cover_card, refolded_card)
