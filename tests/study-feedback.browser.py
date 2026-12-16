@@ -104,8 +104,35 @@ def check_opening_and_navigation(page):
     expect(front).to_have_text('paper')
     assert calls(page) == []
     expect_audio(page, 'next', 'prev')
+    page.keyboard.press('ArrowLeft')
+    expect(front).to_have_text('paper')
+    expect(page.locator('#toast')).to_contain_text('첫 번째 단어')
+    assert calls(page) == []
+    expect_audio(page, 'boundary')
     assert page.evaluate('words.every(word => !word.mastered)')
     check_control_feedback(page)
+
+    press_in_quick_succession(page, ['ArrowRight', 'ArrowRight'])
+    expect(front).to_contain_text('모두 학습했어요')
+    assert calls(page) == ['learn', 'complete']
+    expect_audio(page, 'done', 'complete')
+    completed = page.evaluate("localStorage.getItem('decks')")
+    page.keyboard.press('ArrowLeft')
+    expect(front).to_have_text('pen')
+    page.keyboard.press('ArrowUp')
+    expect(page.locator('#back')).to_be_visible()
+    assert calls(page) == ['reveal']
+    expect_audio(page, 'prev', 'flip')
+    page.keyboard.press('ArrowRight')
+    expect(front).to_contain_text('모두 학습했어요')
+    expect(page.locator(LAYER + '[data-kind="complete"]')).to_have_count(1)
+    assert calls(page) == ['complete']
+    expect_audio(page, 'complete')
+    assert page.evaluate("localStorage.getItem('decks')") == completed
+    # Pressing forward on the completion screen itself is not another review.
+    page.keyboard.press('ArrowRight')
+    assert calls(page) == []
+    expect_audio(page)
 
     page.locator('#tabList').tap()
     assert calls(page) == []
@@ -301,6 +328,12 @@ def run(browser, base):
         assert calls(page) == ['complete']
         assert page.evaluate("""JSON.parse(localStorage.getItem('decks'))[0].words
             .filter(word => word.wrong).every(word => word.wrongResult === 'correct')""")
+        page.keyboard.press('ArrowLeft')
+        expect(front).to_have_text('dog')
+        page.locator('#cardNextBtn').tap()
+        expect(front).to_contain_text('오답노트 끝')
+        assert calls(page) == ['complete']
+        expect(page.locator(LAYER)).to_have_count(0)
         assert audio_calls(page)[0] == []
         assert not errors, errors
 
