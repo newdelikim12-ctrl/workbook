@@ -64,6 +64,7 @@
     try{const saved=JSON.parse(safeStorage.getItem(ACCEPTED_KEY)||'[]');accepted=new Set(Array.isArray(saved)?saved.filter(x=>typeof x==='string').map(normalize):[]);}catch(_error){accepted=new Set();}
     mode='duplicates';scanState='idle';findings=[];checked.clear();editing=null;deleting=null;busy=false;ui.editor.hidden=true;ui.message.textContent='';
     snapshot();limit=80;render();ui.dialog.showModal();ui.dialog.querySelector('[data-mode="duplicates"]').focus();
+    window.playSound?.('search');
   }
   function close(){
     if(!isOpen()||!discard())return;
@@ -93,11 +94,13 @@
   }
   function refresh(){
     const saved=position();++sequence;snapshot();deleting=null;deleteError='';renderKeepingPosition(saved);
+    window.playSound?.('search');
   }
   function setMode(next){
     if(mode===next||busy||!discard())return;
     cancelEdit(false);deleting=null;if(scanState==='running'){++sequence;scanState='stopped';}
     mode=next;limit=80;render();
+    window.playSound?.('toggle');
   }
   function position(excludeWord=null){
     const top=ui.dialog.getBoundingClientRect().top,bottom=ui.dialog.getBoundingClientRect().bottom;
@@ -213,12 +216,14 @@
       if(progress%8===0){renderKeepingPosition();await new Promise(resolve=>setTimeout(resolve,0));}
     }
     if(!current())return;scanError=errorMessage;scanState=english?'done':'error';snapshot();renderKeepingPosition();
+    if(scanState==='done')window.playSound?.('done');
   }
   function startEdit(index){
     if(scanState==='running'||busy||!discard())return;
     const entry=entries[index];if(!entry)return;
     editPosition=position(entry.word);deleting=null;editing=entry;ui.eng.value=entry.eng;ui.kor.value=entry.kor;ui.editError.textContent='';ui.editor.hidden=false;ui.scan.disabled=true;
     ui.eng.focus();ui.editor.scrollIntoView({block:'nearest',behavior:'smooth'});
+    window.playSound?.('memo');
   }
   function cancelEdit(restore){const saved=editPosition;editing=null;ui.editor.hidden=true;ui.editError.textContent='';ui.scan.disabled=scanState==='running'||busy;if(restore)restorePosition(saved);}
   function currentEntry(entry){return getAllWordEntries().find(candidate=>candidate.deckId===entry.deckId&&candidate.word===entry.word&&candidate.eng===entry.eng&&candidate.kor===entry.kor);}
@@ -268,6 +273,7 @@
     if(result.isActive){currentIndex=viewed&&viewed!==entry.word?words.indexOf(viewed):-1;afterWordsRemoved();if(currentIndex<0)resetCardView();saveRangeMemo();}
     snapshot();ui.message.textContent=entry.deckName+'의 항목을 삭제했습니다. 다른 위치의 단어는 유지됩니다.';
     refreshReadingViews();render();restorePosition(saved);
+    window.playSound?.('delete');
   }
   function refreshReadingViews(changedWord){
     window.render?.();window.renderDeckPanel?.();window.renderRecentDecks?.();
@@ -288,11 +294,13 @@
     const saved=position(entry.word);
     findings=findings.flatMap(item=>{const issues=item.issues.filter(issue=>issue.field!=='eng'||![term,term+"'s"].includes(normalize(issue.token)));return issues.length?[{entry:item.entry,issues}]:[];});
     ui.message.textContent='‘'+issue.token+'’ 표기를 유지합니다. 다음 검사에서도 제외됩니다.';render();restorePosition(saved);
+    window.playSound?.('toggle');
   }
   function unaccept(term){
     if(busy||scanState==='running')return;
     const next=new Set(accepted);next.delete(term);if(!saveAccepted(next))return;
     ui.message.textContent='‘'+term+'’ 표기는 다음 오탈자 검사부터 다시 확인합니다.';renderKeepingPosition();
+    window.playSound?.('undo');
   }
   window.WordAudit=Object.freeze({open,close,isOpen});
 })();

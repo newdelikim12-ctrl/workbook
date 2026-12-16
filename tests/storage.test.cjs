@@ -460,7 +460,7 @@ function themeDocument(){
   return {document,root,metas};
 }
 function assertTheme(s,isDark){
-  const scheme=isDark?'dark':'light',color=isDark?'#101010':'#10101a';
+  const scheme=isDark?'dark':'light',color=isDark?'#0c0d0f':'#0b0f1b';
   assert.equal(s.root.dataset.theme,scheme);
   assert.equal(s.root.style.colorScheme,'dark');
   assert.equal(s.root.style.backgroundColor,color);

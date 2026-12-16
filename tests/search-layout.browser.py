@@ -18,6 +18,32 @@ class Quiet(SimpleHTTPRequestHandler):
         pass
 
 
+def check_text_contrast(page):
+    # Check the small labels against both themes, including each end of button gradients.
+    ratios = page.evaluate("""() => {
+        const palette = getComputedStyle(document.body);
+        const ctx = document.createElement('canvas').getContext('2d', {willReadFrequently:true});
+        function luminance(name) {
+            const color = palette.getPropertyValue('--' + name);
+            if (!CSS.supports('color', color)) throw new Error('Missing color ' + name);
+            ctx.fillStyle = color;
+            ctx.fillRect(0, 0, 1, 1);
+            const [r, g, b] = Array.from(ctx.getImageData(0, 0, 1, 1).data, channel => {
+                const c = channel / 255;
+                return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4;
+            });
+            return .2126*r + .7152*g + .0722*b;
+        }
+        return [
+            ['text-main', 'surface-raised'], ['muted', 'surface-raised'], ['muted', 'input-bg'],
+            ['accent', 'accent-tint'], ['on-text', 'on-1'], ['on-text', 'on-2'],
+            ['danger', 'danger-tint'], ['success', 'success-tint'],
+        ].map(([ink, base]) => [ink, base, (luminance(ink) + .05) / (luminance(base) + .05)]);
+    }""")
+    for ink, base, ratio in ratios:
+        assert ratio >= 4.5, (ink, base, ratio)
+
+
 def check_search(page, field, results, width):
     page.locator(field).fill(WORD)
     row = page.locator(f'{results} .gs-row')
@@ -71,9 +97,11 @@ def run(browser, base, width):
         theme = page.locator('#darkBtn')
         theme.click()
         expect(theme).to_have_text('블루모드')
-        expect(page.locator('meta[name=theme-color]')).to_have_attribute('content', '#101010')
+        expect(page.locator('meta[name=theme-color]')).to_have_attribute('content', '#0c0d0f')
+        check_text_contrast(page)
         theme.click()
         expect(theme).to_have_text('다크모드')
+        check_text_contrast(page)
         assert page.evaluate("""() => document.querySelector('meta[name=theme-color]').content ===
             getComputedStyle(document.documentElement).getPropertyValue('--page-bg').trim()""")
 

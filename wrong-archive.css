@@ -5,22 +5,23 @@
 #wrongArchivePanel .war-toggle:hover{transform:none;box-shadow:none;filter:none;background:transparent}
 #wrongArchivePanel .war-toggle:active{transform:none;box-shadow:none}
 #wrongArchivePanel .war-heading-label{min-width:0}
-#wrongArchivePanel .war-count{white-space:nowrap}
+#wrongArchivePanel .war-count{white-space:nowrap;color:var(--accent)}
 #wrongArchivePanel .war-chevron{font-size:var(--fs-md);color:var(--muted);transition:transform .25s}
 #wrongArchivePanel .war-toggle[aria-expanded=true] .war-chevron{transform:rotate(180deg)}
 #wrongArchivePanel .war-content{padding:1px 0 2px}
 #wrongArchivePanel .war-description{margin:var(--space-3,12px) 2px 10px;color:var(--muted);font-size:var(--text-sm,13px);line-height:1.75;word-break:keep-all;overflow-wrap:anywhere}
 #wrongArchivePanel .war-tools{display:flex;margin:var(--space-2,8px) 0}
-#wrongArchivePanel .war-search{width:100%;min-width:0;box-sizing:border-box;padding:11px 12px;border:1px solid var(--input-border);border-radius:var(--radius-control,12px);background:var(--input-bg);color:var(--text-main);font:inherit;font-size:var(--text-md,14px)}
+#wrongArchivePanel .war-search{width:100%;min-width:0;box-sizing:border-box;padding:11px 12px;border:1px solid var(--field-border);border-radius:var(--radius-control,12px);background:var(--input-bg);color:var(--text-main);font:inherit;font-size:var(--text-md,14px)}
+#wrongArchivePanel .war-search:focus{border-color:var(--accent)}
 #wrongArchivePanel .war-bulk{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-2,8px);margin:var(--space-2,8px) 0}
 #wrongArchivePanel .war-button{min-width:0;min-height:40px;padding:8px 11px;border:1px solid var(--input-border);border-radius:var(--radius-control,10px);background:var(--h3-bg);color:var(--text-title);box-shadow:none;transform:none;font:inherit;font-size:var(--text-sm,13px);font-weight:650;line-height:1.5;cursor:pointer;white-space:normal;word-break:keep-all}
 #wrongArchivePanel .war-button:hover{background:var(--h3-bg-hover);box-shadow:none;transform:none;filter:none}
 #wrongArchivePanel .war-button:disabled{opacity:.45;cursor:default}
 #wrongArchivePanel .war-button:focus-visible,#wrongArchivePanel .war-toggle:focus-visible,#wrongArchivePanel .war-details summary:focus-visible,#wrongArchivePanel .war-fold:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
-#wrongArchivePanel .war-restore{color:var(--text-title);border-color:color-mix(in srgb,var(--accent) 26%,var(--input-border));background:var(--accent-tint)}
-#wrongArchivePanel .war-restore:hover:not(:disabled){background:color-mix(in srgb,var(--accent) 12%,var(--accent-tint))}
-#wrongArchivePanel .war-delete{color:var(--danger);border-color:color-mix(in srgb,var(--danger) 20%,var(--input-border));background:var(--surface-raised)}
-#wrongArchivePanel .war-delete:hover:not(:disabled){background:color-mix(in srgb,var(--danger) 8%,var(--surface-raised))}
+#wrongArchivePanel .war-restore{color:var(--success);border-color:color-mix(in srgb,var(--success) 32%,var(--input-border));background:var(--success-tint)}
+#wrongArchivePanel .war-restore:hover:not(:disabled){background:color-mix(in srgb,var(--success) 8%,var(--success-tint))}
+#wrongArchivePanel .war-delete{color:var(--danger);border-color:color-mix(in srgb,var(--danger) 32%,var(--input-border));background:var(--danger-tint)}
+#wrongArchivePanel .war-delete:hover:not(:disabled){background:color-mix(in srgb,var(--danger) 8%,var(--danger-tint))}
 #wrongArchivePanel .war-summary{margin:8px 2px 4px;color:var(--muted);font-size:var(--text-xs,12px);line-height:1.7;word-break:keep-all;overflow-wrap:anywhere}
 #wrongArchivePanel .war-status{margin:6px 2px;font-size:var(--text-sm,13px);color:var(--accent);line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
 #wrongArchivePanel .war-status:empty{margin:0}

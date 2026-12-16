@@ -20,7 +20,7 @@ function saved(text,sound='memoSave',anchor=ui.status){
 function hasOpenDialog(){return !!(ui.editor?.open||ui.viewer?.open||state.imageEditorOpening||window.CaptureEditor?.hasOpenDialog?.());}
 function disposeMedia(){state.renderSeq++;state.observer?.disconnect();state.observer=null;for(const h of state.handles){try{h.destroy();}catch(e){}}state.handles.clear();state.mediaHandles.clear();}
 function lock(){root.classList.toggle('cn-busy',state.busy>0);root.setAttribute('aria-busy',String(state.busy>0));root.querySelectorAll('[data-cn-lock]').forEach(b=>{b.disabled=state.busy>0||!state.groups.length;});if(ui.deleteGroup)ui.deleteGroup.disabled=state.busy>0||state.groups.length<=1;}
-async function busy(fn,success){state.busy++;lock();try{const out=await fn();if(success)saved(success);return out;}catch(err){status(errorText(err),true);throw err;}finally{state.busy--;lock();}}
+async function busy(fn,success,sound){state.busy++;lock();try{const out=await fn();if(success)saved(success,sound);return out;}catch(err){status(errorText(err),true);throw err;}finally{state.busy--;lock();}}
 function emptyMessage(title,detail){const box=node('div','cn-empty');box.append(node('div','cn-empty-symbol','▧'),node('strong','',title),node('p','',detail));return box;}
 function alignJumpTarget(){
  if(!jumpTarget?.isConnected)return;
@@ -69,7 +69,9 @@ function mount(){
  ui.replaceFile=node('input');ui.replaceFile.id='cnReplaceFileInput';ui.replaceFile.type='file';ui.replaceFile.accept='image/*';ui.replaceFile.hidden=true;
  ui.restore=node('input');ui.restore.id='cnRestoreInput';ui.restore.type='file';ui.restore.accept='application/json,.json';ui.restore.hidden=true;
  ui.editor=node('dialog','cn-dialog');ui.editor.id='cnEditor';ui.editor.setAttribute('aria-labelledby','cnEditorTitle');ui.editor.addEventListener('cancel',e=>{if(state.editorBusy)e.preventDefault();});ui.editor.addEventListener('close',()=>{if(!ui.editor.open&&!state.editorBusy)ui.editor.replaceChildren();});
- ui.viewer=node('dialog','cn-viewer');ui.viewer.id='cnViewer';ui.viewer.setAttribute('aria-labelledby','cnViewerTitle');ui.viewer.addEventListener('close',()=>{if(!ui.viewer.open)disposeViewer();});
+ ui.viewer=node('dialog','cn-viewer');ui.viewer.id='cnViewer';ui.viewer.setAttribute('aria-labelledby','cnViewerTitle');
+ ui.viewer.addEventListener('cancel',()=>window.playSound?.('esc'));
+ ui.viewer.addEventListener('close',()=>{if(!ui.viewer.open)disposeViewer();});
  root.append(head,groups,ui.drop,tools,ui.status,ui.items,ui.bottomActions,local,ui.scrollNav,ui.file,ui.replaceFile,ui.restore,ui.editor,ui.viewer);
  root.addEventListener('click',onClick);
  const tabBar=document.getElementById('tabBar');
@@ -113,7 +115,7 @@ async function refresh(){
   await window.CaptureStore.ready();const groups=await window.CaptureStore.listGroups();if(seq!==state.loadSeq)return;
   state.groups=groups;if(!groups.some(g=>g.id===state.groupId))state.groupId=groups[0]?.id||null;
   const items=state.groupId?await window.CaptureStore.listItems(state.groupId):[];if(seq!==state.loadSeq)return;
-  state.items=items;pref.set('group',state.groupId||'');renderGroups();renderItems();status('');
+  state.items=items;pref.set('group',state.groupId||'');renderGroups();renderItems();status('');return true;
  }catch(err){if(seq!==state.loadSeq)return;status(errorText(err),true);disposeMedia();ui.items.replaceChildren(emptyMessage('자료를 열지 못했어요','저장 공간 사용이 가능한 브라우저에서 다시 시도해 주세요.'));updateScrollNav();}
 }
 function renderGroups(){
@@ -231,6 +233,7 @@ function editItemInline(item,trigger,key){
  });
  input.focus();
  if(isTitle)input.select();
+ window.playSound?.('memo');
 }
 function revealable(item){return item?.kind==='image'&&!!item.editedFileId;}
 function isRevealed(item){return revealable(item)&&state.revealed.has(item.id);}
@@ -272,12 +275,13 @@ async function toggleReveal(item){
  if(host){state.observer?.unobserve(host);tasks.push(mountMedia(host,item,state.renderSeq));}
  if(ui.viewer.open&&state.viewerItem?.id===item.id)tasks.push(mountViewerMedia(item));
  const results=await Promise.all(tasks);
- if(results.includes(false)&&state.visible&&loadSeq===state.loadSeq&&state.revealTokens.get(item.id)===token&&isRevealed(item)===shown){
+ if(!state.visible||loadSeq!==state.loadSeq||state.revealTokens.get(item.id)!==token||isRevealed(item)!==shown)return;
+ if(results.includes(false)){
   if(before)state.revealed.add(item.id);else state.revealed.delete(item.id);updateRevealButtons(item);
   if(host?.isConnected)mountMedia(host,item,state.renderSeq);
   if(ui.viewer.open&&state.viewerItem?.id===item.id)mountViewerMedia(item);
   status('사진을 전환하지 못했어요. 저장한 사진은 그대로 유지돼요.',true);
- }
+ }else if(results.includes(true))window.playSound?.(shown?'flip':'fold');
 }
 
 function getItem(id){return state.items.find(i=>i.id===id);}
@@ -298,7 +302,7 @@ async function uploadFiles(files,target){
   await window.CaptureStore.addFiles(target.groupId,files,target.afterId);
   await refresh();
   if(target.followEnd&&state.visible&&state.groupId===target.groupId)jumpCapture('end');
- },files.length+'개 자료를 추가했어요.');
+ },files.length+'개 자료를 추가했어요.','add');
 }
 async function refreshReplacedImage(updated){
  const index=state.items.findIndex(item=>item.id===updated.id);
@@ -340,11 +344,27 @@ async function onClick(e){
  const b=e.target.closest('button[data-action]');if(!b||b.disabled)return;const name=b.dataset.action,id=b.dataset.id,item=id?(getItem(id)||(state.viewerItem?.id===id?state.viewerItem:null)):null;
  const menu=b.closest('.cn-item-menu');if(menu)closeItemMenu(menu);
  try{
-  if(name==='group'){if(state.groupId!==id){state.groupId=id;await refresh();}return;}
-  if(name==='mode-feed'||name==='mode-list'){state.mode=name==='mode-feed'?'feed':'list';renderItems();return;}
+  if(name==='group'){
+   if(state.groupId!==id){
+    state.groupId=id;
+    if(await refresh()&&state.visible&&state.groupId===id)window.playSound?.('tap');
+   }
+   return;
+  }
+  if(name==='mode-feed'||name==='mode-list'){
+   const previous=state.mode;
+   state.mode=name==='mode-feed'?'feed':'list';renderItems();
+   if(previous!==state.mode)window.playSound?.('toggle');
+   return;
+  }
   if(name==='upload'||name==='upload-bottom'){selectFiles(null,name==='upload-bottom');return;}
   if(name==='insert-files'){selectFiles(id);return;}
-  if(name==='jump'){jumpCapture(b.dataset.position);return;}
+  if(name==='jump'){
+   const top=window.scrollY;
+   jumpCapture(b.dataset.position);
+   if(window.scrollY!==top)window.playSound?.(window.scrollY>top?'navDown':'navUp');
+   return;
+  }
   if(name==='new-group'){groupDialog();return;}if(name==='rename-group'){groupDialog(state.groups.find(g=>g.id===state.groupId));return;}if(name==='delete-group'){deleteGroupDialog();return;}
   if(name==='new-note'||name==='insert-note'){noteDialog(null,name==='insert-note'?id:null);return;}
   if(name==='edit-title'&&item){editItemInline(item,b,'title');return;}
@@ -357,7 +377,15 @@ async function onClick(e){
    ui.replaceFile.click();return;
   }
   if(name==='view'&&item){openViewer(item);return;}
-  if((name==='up'||name==='down')&&item){await busy(async()=>{await window.CaptureStore.reorderItem(item.id,name==='up'?-1:1);await refresh();});return;}
+  if((name==='up'||name==='down')&&item){
+   await busy(async()=>{
+    await window.CaptureStore.reorderItem(item.id,name==='up'?-1:1);
+    if(!await refresh()||!state.visible)return;
+    const moved=getItem(item.id);
+    if(moved&&moved.order!==item.order)window.playSound?.(name==='up'?'navUp':'navDown');
+   });
+   return;
+  }
   if(name==='move'&&item){moveDialog(item);return;}if(name==='delete-item'&&item){deleteItemDialog(item);return;}if(name==='download'&&item){await downloadItem(item);return;}
   if(name==='export'){await busy(async()=>{status('캡처 백업을 만드는 중…');const blob=await window.CaptureStore.exportArchive();downloadBlob(blob,'캡처노트-백업-'+new Date().toISOString().slice(0,10)+'.json');},'캡처 백업 파일을 저장했어요.');return;}
   if(name==='restore'){ui.restore.click();return;}
@@ -371,10 +399,12 @@ function showDialog(config){
   if(config.success&&config.danger){status(config.success);if(state.visible)window.playSound?.('delete');}
   else if(config.success)saved(config.success,config.sound);
  }catch(err){if(err?.name==='CaptureDeleteConflict')await refresh();error.textContent=errorText(err);}finally{state.editorBusy=false;form.setAttribute('aria-busy','false');controls.forEach(control=>control.disabled=false);if(!ui.editor.open)ui.editor.replaceChildren();}});
- form.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.isComposing&&e.keyCode!==229){e.preventDefault();form.requestSubmit();}});ui.editor.showModal();setTimeout(()=>form.querySelector('input,textarea,select,button')?.focus(),0);
+ form.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.isComposing&&e.keyCode!==229){e.preventDefault();form.requestSubmit();}});ui.editor.showModal();
+ if(config.fields?.some(field=>field.type==='textarea'))window.playSound?.('memo');
+ setTimeout(()=>form.querySelector('input,textarea,select,button')?.focus(),0);
 }
-function groupDialog(group){showDialog({title:group?'목록 이름 변경':'새 목록 만들기',fields:[{name:'name',label:'목록 이름',required:true,maxLength:100,value:group?.name||'',placeholder:'예: 영어 독해, 시험 오답 모음'}],submitLabel:group?'변경':'만들기',success:group?'목록 이름을 변경했어요.':'새 목록을 만들었어요.',onSubmit:async v=>{if(group)await window.CaptureStore.renameGroup(group.id,v.name);else{const added=await window.CaptureStore.createGroup(v.name);state.groupId=added.id;}}});}
-function noteDialog(item,afterId=null){const groupId=state.groupId,expected=item?{text:item.text}:null;showDialog({title:item?'메모 편집':'메모 삽입',fields:[{name:'text',label:'메모',type:'textarea',required:true,rows:7,value:item?.text||'',placeholder:'공부하며 떠오른 생각이나 헷갈리는 내용을 적어 두세요. Enter로 줄바꿈할 수 있어요.'}],success:item?'메모를 수정했어요.':'메모를 추가했어요.',onSubmit:async v=>{if(item)await window.CaptureStore.updateItem(item.id,{text:v.text},{expected});else await window.CaptureStore.addNote(groupId,v.text,afterId);}});}
+function groupDialog(group){showDialog({title:group?'목록 이름 변경':'새 목록 만들기',fields:[{name:'name',label:'목록 이름',required:true,maxLength:100,value:group?.name||'',placeholder:'예: 영어 독해, 시험 오답 모음'}],submitLabel:group?'변경':'만들기',sound:group?'memoSave':'add',success:group?'목록 이름을 변경했어요.':'새 목록을 만들었어요.',onSubmit:async v=>{if(group)await window.CaptureStore.renameGroup(group.id,v.name);else{const added=await window.CaptureStore.createGroup(v.name);state.groupId=added.id;}}});}
+function noteDialog(item,afterId=null){const groupId=state.groupId,expected=item?{text:item.text}:null;showDialog({title:item?'메모 편집':'메모 삽입',fields:[{name:'text',label:'메모',type:'textarea',required:true,rows:7,value:item?.text||'',placeholder:'공부하며 떠오른 생각이나 헷갈리는 내용을 적어 두세요. Enter로 줄바꿈할 수 있어요.'}],success:item?'메모를 수정했어요.':'메모를 추가했어요.',sound:item?'memoSave':'add',onSubmit:async v=>{if(item)await window.CaptureStore.updateItem(item.id,{text:v.text},{expected});else await window.CaptureStore.addNote(groupId,v.text,afterId);}});}
 function fileDialog(item){const expected={title:item.title,caption:item.caption};showDialog({title:'자료 제목·메모',fields:[{name:'title',label:'자료 제목',required:true,maxLength:200,value:item.title||item.fileName||''},{name:'caption',label:'자료 메모',type:'textarea',rows:5,value:item.caption||'',placeholder:'핵심 내용이나 다시 볼 부분을 기록해 보세요.'}],success:'제목과 메모를 저장했어요.',onSubmit:v=>window.CaptureStore.updateItem(item.id,{title:v.title,caption:v.caption},{expected})});}
 function deleteItemDialog(item){
  showDialog({title:'이 자료를 삭제할까요?',description:'“'+(item.title||'내 메모')+'” 자료가 삭제됩니다.',danger:true,submitLabel:'삭제',success:'자료를 삭제했어요.',onSubmit:()=>window.CaptureStore.removeItem(item.id,{expected:item})});
@@ -435,8 +465,13 @@ async function openViewer(item){
  }
  controls.append(closeButton);bar.append(title,controls);
  const scroll=node('div','cn-viewer-scroll'),host=node('div','cn-viewer-host');scroll.append(host);ui.viewer.append(bar,scroll);state.viewerHost=host;state.viewerScroll=scroll;host.append(node('div','cn-media-loading','자료를 여는 중…'));
- rotation.addEventListener('click',()=>{state.viewerAngle=(state.viewerAngle+90)%360;state.viewerHandle?.rotate(state.viewerAngle);});closeButton.addEventListener('click',()=>ui.viewer.close());
- ui.viewer.showModal();closeButton.focus();await mountViewerMedia(item);
+ rotation.addEventListener('click',()=>{
+  state.viewerAngle=(state.viewerAngle+90)%360;state.viewerHandle?.rotate(state.viewerAngle);
+  if(state.viewerHandle&&!state.viewerHandle.error)window.playSound?.('tap');
+ });
+ closeButton.addEventListener('click',()=>{ui.viewer.close();window.playSound?.('esc');});
+ ui.viewer.showModal();closeButton.focus();
+ if(await mountViewerMedia(item))window.playSound?.('tap');
 }
 
 window.CaptureNotebook={open,close,hasOpenDialog};

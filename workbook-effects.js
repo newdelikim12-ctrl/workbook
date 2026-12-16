@@ -9,7 +9,7 @@
   ]);
   const startup = new Set(['deck-open', 'start']);
   const celebrations = new Set(['milestone', 'complete']);
-  const colors = ['var(--accent)', '#8aafdf', '#8bd9cb', '#f3ca77', '#f9e3a7', '#c7d9ee'];
+  const colors = ['var(--accent)', 'var(--info)', 'var(--success)', 'var(--reward)', 'var(--text-title)'];
   const clamp = (value, lower, upper) => Math.min(upper, Math.max(lower, value));
   const random = (lower, upper) => lower + Math.random() * (upper - lower);
   let active = null;
@@ -97,7 +97,7 @@
       const y = upper ? surface.top + edge : surface.bottom - edge;
       const driftX = upper ? travel : -travel;
       const driftY = upper ? -edge : edge;
-      particle(fragment, index % 3 === 0 ? 'spark' : 'dot', upper ? '#dbeafa' : '#a2d9d4',
+      particle(fragment, index % 3 === 0 ? 'spark' : 'dot', upper ? 'var(--effect-edge)' : 'var(--effect-wash)',
         index % 3 === 0 ? 9 : 5, point(x, y),
         point(x + driftX * .6, y + driftY * 1.1), point(x + driftX, y + driftY * 1.8),
         530, Math.floor(index / 2) * 55, upper ? 52 : -52);
@@ -130,7 +130,7 @@
       const start = point(center.x + x * .68, center.y + y * .60);
       const crest = point(center.x + x * 1.06, center.y + y * 1.05);
       const end = point(center.x + x * 1.27, center.y + y * 1.18 + 7);
-      const color = colors[index % 3 ? 4 : 2];
+      const color = index % 3 ? 'var(--effect-edge)' : 'var(--effect-wash)';
       particle(fragment, index % 3 ? 'spark' : 'dot', color, random(5, 13),
         start, crest, end, random(610, 850), (index % 5) * 27, random(-70, 70));
     }

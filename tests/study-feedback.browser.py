@@ -20,7 +20,7 @@ def calls(page):
 
 
 def audio_calls(page):
-    # Let the document's deferred generic click handler finish before the next action.
+    # Include any extra cues queued by the same input.
     voices = page.evaluate('''async () => {
         await new Promise(resolve => setTimeout(resolve, 0));
         return studyAudio.splice(0);
@@ -52,6 +52,31 @@ def press_in_quick_succession(page, keys):
     }''', keys)
 
 
+def check_control_feedback(page):
+    # Wait out the previous cue so a stray button sound could not be masked.
+    page.wait_for_function('activeEffects.size === 0')
+    page.locator('#speakSegEng').tap()
+    assert page.evaluate('studySpeech.splice(0)') == ['paper']
+    expect_audio(page)
+
+    for selector, cue in [
+        ('#darkBtn', 'toggle'), ('#darkBtn', 'toggle'),
+        ('#flipSpeakBtn', 'toggle'), ('#flipSpeakBtn', 'off'),
+        ('#rangeNextBtn', 'navUp'), ('#rangePrevBtn', 'navDown'),
+    ]:
+        page.locator(selector).tap()
+        expect_audio(page, cue)
+    page.keyboard.press('d')
+    page.keyboard.press('a')
+    expect_audio(page, 'navUp', 'navDown')
+    page.locator('#rangeWrap').get_by_role('button', name='전체', exact=True).tap()
+    assert page.evaluate('rangeFrom === null && rangeTo === null')
+    expect_audio(page, 'off')
+    # Showing the word after a note save must not play an extra flip.
+    page.evaluate('cardReveal(true); cardReveal(false)')
+    expect_audio(page)
+
+
 def check_opening_and_navigation(page):
     front = page.locator('#front')
     assert audio_calls(page)[0] == [] and calls(page) == []
@@ -80,6 +105,7 @@ def check_opening_and_navigation(page):
     assert calls(page) == []
     expect_audio(page, 'next', 'prev')
     assert page.evaluate('words.every(word => !word.mastered)')
+    check_control_feedback(page)
 
     page.locator('#tabList').tap()
     assert calls(page) == []
@@ -121,6 +147,11 @@ def run(browser, base):
             localStorage.setItem('activeDeckId', 'study-feedback');
             localStorage.setItem('soundOn', '1');
 
+            window.studySpeech = [];
+            window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+            Object.defineProperty(window, 'speechSynthesis', {value: {
+                cancel() {}, speak(utterance) { studySpeech.push(utterance.text); utterance.onend(); },
+            }});
             window.studyAudio = [];
             for (const Source of [OscillatorNode, AudioBufferSourceNode]) {
                 const start = Source.prototype.start;
@@ -163,7 +194,7 @@ def run(browser, base):
         front = page.locator('#front')
         page.locator('#soundBtn').tap()
         assert page.evaluate("localStorage.getItem('soundOn')") == '0'
-        audio_calls(page)
+        expect_audio(page)
         page.keyboard.press('q')
         expect(front).to_have_text('ant')
         assert calls(page) == ['start']
@@ -214,14 +245,20 @@ def run(browser, base):
 
         page.locator('#soundBtn').tap()
         page.wait_for_function("audioCtx?.state === 'running'")
+        expect_audio(page, 'add')
+        page.wait_for_function('activeEffects.size === 0')
         page.locator('#volBtn').tap()
+        expect_audio(page, 'tap')
         volume = page.locator('#volRange')
         volume.press('Home')
+        expect(volume).to_have_value('0')
+        expect_audio(page)
         for _ in range(3):
             volume.press('ArrowRight')
+            expect_audio(page, 'add')
         expect(volume).to_have_value('30')
         page.locator('#volBtn').tap()
-        audio_calls(page)
+        expect_audio(page)
         press_in_quick_succession(page, ['ArrowRight', 'ArrowUp', 'ArrowUp'])
         expect(front).to_have_text('ant')
         expect(page.locator('#back')).to_be_hidden()

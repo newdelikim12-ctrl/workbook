@@ -7,37 +7,37 @@
   pointer-events: none;
   --effect-edge: var(--accent);
   --effect-wash: var(--accent-soft);
-  --effect-strength: .64;
+  --effect-strength: .52;
 }
 
 .workbook-effect-layer[data-kind="deck-open"] {
-  --effect-strength: .7;
-  --effect-sweep: color-mix(in srgb, var(--accent) 18%, transparent);
+  --effect-strength: .6;
+  --effect-sweep: color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
 .workbook-effect-layer[data-kind="start"] {
-  --effect-edge: #b9d7f1;
-  --effect-wash: #7abfca;
-  --effect-strength: .92;
-  --effect-sweep: color-mix(in srgb, var(--effect-edge) 23%, transparent);
+  --effect-edge: var(--accent);
+  --effect-wash: var(--info);
+  --effect-strength: .74;
+  --effect-sweep: color-mix(in srgb, var(--effect-edge) 18%, transparent);
 }
 
-.workbook-effect-layer[data-kind="learn"] {
-  --effect-edge: #87e0c3;
-  --effect-wash: #55c5a9;
-  --effect-strength: .9;
+.workbook-effect-layer:is([data-kind="learn"], [data-kind="save"]) {
+  --effect-edge: var(--success);
+  --effect-wash: var(--success);
+  --effect-strength: .62;
 }
 
 .workbook-effect-layer[data-kind="review"] {
-  --effect-edge: #9abbf0;
-  --effect-wash: #7199da;
-  --effect-strength: .76;
+  --effect-edge: var(--info);
+  --effect-wash: var(--accent);
+  --effect-strength: .62;
 }
 
 .workbook-effect-layer:is([data-kind="milestone"], [data-kind="complete"]) {
-  --effect-edge: #f2cb7c;
-  --effect-wash: #8ed9cb;
-  --effect-strength: .96;
+  --effect-edge: var(--reward);
+  --effect-wash: var(--success);
+  --effect-strength: .82;
 }
 
 .workbook-effect-halo {

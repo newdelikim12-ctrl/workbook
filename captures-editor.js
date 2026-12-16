@@ -85,8 +85,22 @@ function selectedObject(s){return s.selectedId?s.engine?.getObject?.(s.selectedI
 function selection(s){const object=selectedObject(s),bounds=s.gesture?.type==='object'?s.gesture.draft:object,visible=!!bounds&&s.tool==='select'&&ready(s);s.ui.selection.hidden=!visible;if(!visible)return;s.ui.selection.dataset.objectId=s.selectedId;s.ui.selection.style.left=bounds.x*s.scale+'px';s.ui.selection.style.top=bounds.y*s.scale+'px';s.ui.selection.style.width=bounds.width*s.scale+'px';s.ui.selection.style.height=bounds.height*s.scale+'px';s.ui.objectHint.textContent=object.kind==='mask'?'사각형을 끌어 이동 · 모서리로 자유롭게 크기 조절':'끌어 이동 · 모서리로 비율을 유지하며 크기 조절';}
 function objectPointerDown(s,e,corner=null,body=false){if(!ready(s)||s.gesture||!e.isPrimary||e.button!==0)return;e.preventDefault();const p=point(s,e),id=body||corner?s.selectedId:s.engine.hitTest(p.x,p.y);s.selectedId=id||null;error(s,'');trackPointer(s,e,true);const object=selectedObject(s);if(!object){update(s);return;}const bounds={x:object.x,y:object.y,width:object.width,height:object.height};s.gesture={id:e.pointerId,type:'object',objectId:object.id,kind:object.kind,corner,start:p,bounds,draft:{...bounds}};s.ui.overlay.setPointerCapture(e.pointerId);update(s);preview(s);aim(s);}
 function transformBounds(s,g,p){const b=g.bounds,dx=p.x-g.start.x,dy=p.y-g.start.y;if(Math.abs(dx)+Math.abs(dy)<1e-7)return {...b};if(!g.corner)return {...b,x:clamp(b.x+dx,Math.min(0,b.x),Math.max(b.x,s.engine.width-b.width)),y:clamp(b.y+dy,Math.min(0,b.y),Math.max(b.y,s.engine.height-b.height))};const west=g.corner.includes('w'),north=g.corner.includes('n'),ax=west?b.x+b.width:b.x,ay=north?b.y+b.height:b.y,maxW=west?ax:s.engine.width-ax,maxH=north?ay:s.engine.height-ay;let width=Math.max(2,b.width+(west?-dx:dx)),height=Math.max(2,b.height+(north?-dy:dy));if(g.kind==='mask'){width=clamp(width,2,Math.max(2,maxW));height=clamp(height,2,Math.max(2,maxH));}else{const dw=width/b.width-1,dh=height/b.height-1,factor=clamp(1+(Math.abs(dw)>=Math.abs(dh)?dw:dh),Math.max(2/b.width,2/b.height),Math.max(Math.max(2/b.width,2/b.height),Math.min(maxW/b.width,maxH/b.height)));width=b.width*factor;height=b.height*factor;}return {x:west?ax-width:ax,y:north?ay-height:ay,width,height};}
-async function importImage(s,file){if(!ready(s)||!file)return;s.importing=true;const seq=++s.importSeq;clearGesture(s);hideAim(s,true);error(s,'');update(s);try{const id=await s.engine.addImage(file);if(current!==s||s.closed||seq!==s.importSeq)return;s.importing=false;s.selectedId=id;tool(s,'select');draw(s);error(s,'');}catch(err){if(current===s&&!s.closed&&seq===s.importSeq){s.importing=false;error(s,friendly(err));update(s);}}}
-function mutate(s,method,arg){if(!ready(s))return false;try{const changed=s.engine[method](arg);if(changed){clearDraft(s);if(['line','stroke','text','mask'].includes(method))s.selectedId=s.engine.lastObjectId||s.selectedId;error(s,'');draw(s);}else update(s);return !!changed;}catch(err){error(s,friendly(err));update(s);return false;}}
+async function importImage(s,file){if(!ready(s)||!file)return;s.importing=true;const seq=++s.importSeq;clearGesture(s);hideAim(s,true);error(s,'');update(s);try{const id=await s.engine.addImage(file);if(current!==s||s.closed||seq!==s.importSeq)return;s.importing=false;s.selectedId=id;tool(s,'select');draw(s);error(s,'');window.playSound?.('add');}catch(err){if(current===s&&!s.closed&&seq===s.importSeq){s.importing=false;error(s,friendly(err));update(s);}}}
+// One cue per successful command, whether issued by touch or keyboard.
+// Drawing, masking and dragging stay silent even when repeated.
+const editSounds={undo:'undo',redo:'restore',reset:'restore',deleteObject:'delete',rotate:'tap',crop:'tap',text:'tap'};
+function mutate(s,method,arg){
+ if(!ready(s))return false;
+ try{
+  const changed=s.engine[method](arg);
+  if(!changed){update(s);return false;}
+  clearDraft(s);
+  if(['line','stroke','text','mask'].includes(method))s.selectedId=s.engine.lastObjectId||s.selectedId;
+  error(s,'');draw(s);
+  if(editSounds[method])window.playSound?.(editSounds[method]);
+  return true;
+ }catch(err){error(s,friendly(err));update(s);return false;}
+}
 function tool(s,value){if(!ready(s))return;clearGesture(s);hideAim(s,true);s.crop=null;if(value!=='text')s.textAnchor=null;if(s.tool==='mask')s.maskColor=s.ui.color.value;else s.inkColor=s.ui.color.value;s.tool=value;s.ui.color.value=value==='mask'?s.maskColor:s.inkColor;error(s,'');update(s);layout(s);}
 function pointerDown(s,e){
  if(!ready(s)||s.gesture||!e.isPrimary||(e.button!==undefined&&e.button!==0))return;
@@ -123,7 +137,13 @@ function close(){return current?finish(current,{saved:false},false):true;}
 function listen(s,target,type,fn,extra={}){target.addEventListener(type,fn,{...extra,signal:s.abort.signal});}
 function attach(s){
  const ui=s.ui;listen(s,dialog,'cancel',e=>{if(e.target!==dialog)return;e.preventDefault();finish(s,{saved:false},true);});listen(s,dialog,'close',()=>{if(current===s&&!dialog.open)finish(s,{saved:false},true);});
- listen(s,dialog,'click',e=>{const t=e.target.closest('[data-cne-tool]');if(t){tool(s,t.dataset.cneTool);return;}const b=e.target.closest('[data-cne-action]');if(!b||b.disabled)return;const a=b.dataset.cneAction;
+ listen(s,dialog,'click',e=>{const t=e.target.closest('[data-cne-tool]');if(t){
+  const previous=s.tool;
+  tool(s,t.dataset.cneTool);
+  if(previous!==s.tool)window.playSound?.('tap');
+  return;
+ }
+ const b=e.target.closest('[data-cne-action]');if(!b||b.disabled)return;const a=b.dataset.cneAction;
  if(a==='cancel'){finish(s,{saved:false},true);return;}if(a==='save'){save(s);return;}if(!ready(s))return;
  if(a==='add-image'){ui.imageInput.click();return;}if(a==='delete-object'&&s.selectedId){clearDraft(s);mutate(s,'deleteObject',s.selectedId);return;}
  if(a==='rotate'){mutate(s,'rotate');return;}if(a==='undo'||a==='redo'){clearDraft(s);mutate(s,a);preview(s);return;}if(a==='reset'){if(mutate(s,'reset')){ui.text.value='';configureSizes(s);update(s);}return;}

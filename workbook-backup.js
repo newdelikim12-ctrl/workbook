@@ -98,6 +98,7 @@
         box.value=raw;
         status('백업 텍스트를 만들었어요. 복사를 눌러 다른 기기로 옮길 수 있어요.');
       }
+      window.playSound?.('memoSave');
     }catch(error){
       status(error.message||'전체 백업을 만들지 못했어요.',true);
     }finally{setBusy(false);}
@@ -112,6 +113,7 @@
       if(navigator.clipboard?.writeText){
         await navigator.clipboard.writeText(box.value);
         status('백업을 복사했어요.');
+        window.playSound?.('memoSave');
         return;
       }
     }catch(_error){}
@@ -121,6 +123,7 @@
     try{
       if(document.execCommand('copy')){
         status('백업을 복사했어요.');
+        window.playSound?.('memoSave');
         return;
       }
     }catch(_error){}

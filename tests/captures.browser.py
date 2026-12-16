@@ -155,6 +155,7 @@ def dialog_regressions(browser,base,image_path):
         actual=page.evaluate('id=>CaptureStore.listItems().then(items=>items.find(i=>i.id===id))',image['id'])
         assert actual['title']==image['title'] and actual['caption']=='Other window memo'
         page.locator('#cnEditor').get_by_role('button',name='취소',exact=True).click()
+        page.evaluate("()=>{window.captureCues=[];window.realPlaySound=window.playSound;window.playSound=cue=>captureCues.push(cue)}")
         page.evaluate("()=>{window.dialogRealStore=CaptureStore;window.CaptureStore={...CaptureStore,addNote:(...args)=>new Promise((resolve,reject)=>{window.rejectDialogSave=reject})};}")
         page.locator('[data-action=new-note]').click();page.locator('#cnField-text').fill('Pending save draft\nKeep every line')
         page.locator('#cnEditor button[type=submit]').click();page.wait_for_function('typeof rejectDialogSave==="function"')
@@ -164,9 +165,22 @@ def dialog_regressions(browser,base,image_path):
         page.evaluate("()=>rejectDialogSave(new DOMException('full','QuotaExceededError'))")
         page.wait_for_selector('#cnEditor .cn-dialog-error:not(:empty)')
         assert page.locator('#cnField-text').is_enabled() and page.locator('#cnField-text').input_value()=='Pending save draft\nKeep every line'
+        assert page.evaluate('captureCues.splice(0)')==['memo']  # No save cue on failure.
         page.evaluate('()=>{window.CaptureStore=dialogRealStore}')
         page.locator('#cnEditor button[type=submit]').click();page.wait_for_function("()=>CaptureStore.listItems().then(items=>items.some(i=>i.text==='Pending save draft\\nKeep every line'))")
         page.wait_for_function('!document.querySelector("#cnEditor").open')
+        expect(page.locator('#cnStatus')).to_contain_text('메모를 추가했어요')
+        assert page.evaluate('captureCues.splice(0)')==['add']
+        page.locator('.cn-note-text').filter(has_text='Pending save draft').click()
+        field=page.locator('.cn-memo-form textarea')
+        field.fill('Updated saved note')
+        field.press('Control+Enter')
+        expect(page.locator('#cnStatus')).to_contain_text('메모를 저장했어요')
+        assert page.evaluate('captureCues.splice(0)')==['memo','memoSave']
+        for mode in ('list','list','feed'):
+            page.locator(f'[data-action=mode-{mode}]').click()
+        assert page.evaluate('captureCues.splice(0)')==['toggle','toggle']
+        page.evaluate('window.playSound=realPlaySound')
         before=page.evaluate('()=>CaptureStore.ready()')
         page.locator('[data-action=new-note]').click();page.locator('#cnField-text').fill('Canceled by leaving captures')
         page.evaluate("showTab('study')");assert not page.locator('#cnEditor').evaluate('(dialog)=>dialog.open')
