@@ -59,9 +59,20 @@ def check_control_feedback(page):
     assert page.evaluate('studySpeech.splice(0)') == ['paper']
     expect_audio(page)
 
+    # Only the turn sound gets quieter during pronunciation. A quick return
+    # to the front should use the same level without changing the volume slider.
+    volume = page.evaluate('masterGain.gain.value')
+    for cue, speech in [('toggle', ['종이', 'paper']), ('off', [])]:
+        page.locator('#flipSpeakBtn').tap()
+        expect_audio(page, cue)
+        press_in_quick_succession(page, ['ArrowUp', 'ArrowUp'])
+        assert page.evaluate('studySpeech.splice(0)') == speech
+        assert calls(page) == ['reveal']
+        assert set(page.evaluate('studyAudio.map(v => v.level)')) == {0.5 if speech else 1}
+        assert set(expect_audio(page, 'flip', 'fold')) == {volume}
+
     for selector, cue in [
         ('#darkBtn', 'toggle'), ('#darkBtn', 'toggle'),
-        ('#flipSpeakBtn', 'toggle'), ('#flipSpeakBtn', 'off'),
         ('#rangeNextBtn', 'navUp'), ('#rangePrevBtn', 'navDown'),
     ]:
         page.locator(selector).tap()
@@ -200,7 +211,7 @@ def run(browser, base):
             let cue = 0;
             for (const [kind, synthesize] of Object.entries(SOUND_EFFECTS)) {
                 SOUND_EFFECTS[kind] = function(...args) {
-                    window.studyVoice = {kind, cue:++cue};
+                    window.studyVoice = {kind, cue:++cue, level:args[0].output.gain.value};
                     try { return synthesize.apply(this, args); }
                     finally { window.studyVoice = null; }
                 };
