@@ -192,7 +192,48 @@ def hover_checks(page):
         assert not page.locator('#cnePointer').evaluate('(e)=>e.hidden')
         assert draft(page)==before and action(page,'save').is_disabled()
     finally:session.detach()
+    tool(page,'line')
+    x,y=coordinate(page,.995,.45)
+    page.mouse.move(x,y)
+    page.locator('.cne-guide').wait_for(state='visible')
+    assert page.locator('#cnePointer').get_attribute('data-sample')=='line'
+    assert page.locator('#cneViewport').evaluate('v=>v.scrollWidth<=v.clientWidth+1')
+    assert draft(page)==before and action(page,'undo').is_disabled()
     tool(page,'pan');assert page.locator('#cnePointer').evaluate('(e)=>e.hidden')
+
+
+def ink_preview(page):
+    initial=draft(page)
+    session=page.context.new_cdp_session(page)
+    def touch(kind,x,y):
+        session.send('Input.dispatchTouchEvent',{'type':kind,'touchPoints':[{'x':x,'y':y,'id':1}]})
+    try:
+        for name in ('line','draw','highlight'):
+            tool(page,name)
+            x,y=coordinate(page,.18,.22)
+            end_x,end_y=coordinate(page,.74,.58)
+            touch('touchStart',x,y)
+            page.locator('#cneLoupe').wait_for(state='visible')
+            touch('touchMove',end_x,end_y)
+            # Only the freehand pen follows vertical motion during a locked stroke.
+            target_y=end_y if name=='draw' else y
+            poll(page,"""([x,y])=>{
+              const r=document.querySelector('#cnePointer').getBoundingClientRect();
+              return Math.abs(r.x+r.width/2-x)<3 && Math.abs(r.y+r.height/2-y)<3;
+            }""",[end_x,target_y])
+            assert page.locator('.cne-guide').is_visible()==(name!='draw')
+            assert page.locator('#cneLoupe').evaluate("""(lens,[x,y])=>{
+              const r=lens.getBoundingClientRect(),v=document.querySelector('#cneViewport').getBoundingClientRect();
+              return r.left>=v.left && r.right<=v.right && r.top>=v.top && r.bottom<=v.bottom &&
+                !(r.left<x && x<r.right && r.top<y && y<r.bottom);
+            }""",[end_x,target_y])
+            assert draft(page)==initial and action(page,'save').is_disabled()
+            session.send('Input.dispatchTouchEvent',{'type':'touchCancel','touchPoints':[]})
+            page.locator('#cneLoupe').wait_for(state='hidden')
+            assert page.locator('.cne-guide').is_hidden() and page.locator('#cnePointer').is_hidden()
+            assert draft(page)==initial and action(page,'undo').is_disabled()
+    finally:
+        session.detach()
 
 
 def mask_drag(page, actual_touch):
@@ -234,6 +275,7 @@ def run_width(browser, base, width, paths):
     with fresh(browser,base,width,paths) as (page,first,second,note):
         original_record=record(page,first);original=image_data(page,first,'original')
         open_editor(page,first);hover_checks(page)
+        if width==320:ink_preview(page)
         mask=mask_drag(page,width==320)
         save(page,first)
         edited=image_data(page,first);clean=image_data(page,first,'clean')

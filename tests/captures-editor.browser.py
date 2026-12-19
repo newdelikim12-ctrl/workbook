@@ -388,6 +388,60 @@ def delayed_open_races(browser, base, image_path):
     return {'case': 'delayed file reads', 'closeReopenCannotOpenStaleEditor': True, 'groupChangeCannotOpenStaleEditor': True}
 
 
+def highlighter(browser, base, image_path):
+    with fresh(browser, base, 390, image_path) as (page, image_id):
+        def pixel(y, layer='#cneCanvas'):
+            return page.locator(layer).evaluate(
+                "(c,y)=>Array.from(c.getContext('2d').getImageData(200,y,1,1).data)", y)
+
+        open_editor(page, image_id)
+        original = draft(page)
+        tool(page, 'draw')
+        choose_color(page)
+        pen_width = page.locator('#cneWidth').input_value()
+        tool(page, 'highlight')
+        lock = page.locator('#cneHighlightLock')
+        assert lock.is_checked()
+
+        # Drag diagonally. The preview should stay at the start height over white.
+        page.mouse.move(*point(page, 0.15, 0.25))
+        page.mouse.down()
+        page.mouse.move(*point(page, 0.85, 0.75), steps=8)
+        page.evaluate('() => new Promise(requestAnimationFrame)')
+        r, g, b, alpha = pixel(75, '#cneOverlay')
+        assert min(r, g) > b and 0 < alpha < 255
+        assert draft(page) == original
+        page.mouse.up()
+        expected = [round(255 - (255 - c) * alpha / 255) for c in (r, g, b)]
+        assert all(abs(a - b) <= 2 for a, b in zip(pixel(75), expected))
+        assert pixel(150) == [255, 255, 255, 255]
+        straight = draft(page)
+        action(page, 'undo').click()
+        assert draft(page) == original
+        action(page, 'redo').click()
+        assert draft(page) == straight
+
+        lock.uncheck()
+        touch_drag(page, [(0.15, 0.5), (0.5, 0.78), (0.85, 0.5)])
+        assert pixel(234)[2] < 255 and pixel(150)[2] == 255
+        marked = draft(page)
+        tool(page, 'draw')
+        assert page.locator('#cneColor').input_value() == '#ff0000'
+        assert page.locator('#cneWidth').input_value() == pen_width
+        save(page, image_id)
+        assert stored_image(page, image_id)['hash'] == marked['hash']
+        open_editor(page, image_id)
+        assert draft(page) == marked
+        tool(page, 'select')
+        highlights = page.locator('#cneObjectSelect option').filter(has_text='형광펜')
+        assert highlights.count() == 2
+        page.locator('#cneObjectSelect').select_option(highlights.last.get_attribute('value'))
+        action(page, 'delete-object').click()
+        assert draft(page) == straight
+        action(page, 'cancel').click()
+    return {'case': 'highlighter', 'translucentPreview': True, 'freehandTouch': True, 'reeditable': True}
+
+
 def batched_pointer_preview(browser, base, image_path):
     with fresh(browser, base, 390, image_path) as (page, image_id):
         before_store=stored_image(page,image_id)
@@ -433,6 +487,9 @@ def main():
                 report = delayed_open_races(browser, base, image_path)
                 reports.append(report)
                 print(json.dumps({'completed': report}, ensure_ascii=False), flush=True)
+            report = highlighter(browser, base, image_path)
+            reports.append(report)
+            print(json.dumps({'completed': report}, ensure_ascii=False), flush=True)
             report=batched_pointer_preview(browser,base,image_path)
             reports.append(report)
             print(json.dumps({'completed':report},ensure_ascii=False),flush=True)
