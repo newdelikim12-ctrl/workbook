@@ -98,6 +98,10 @@ def tool(page, name):
     page.locator(f'{EDITOR} [data-cne-tool="{name}"]').click()
 
 
+def editor_button(page, name):
+    return page.locator(EDITOR).get_by_role('button', name=name, exact=True)
+
+
 def open_editor(page, item_id, viewer=False):
     if viewer:
         click_menu(image_card(page, item_id), 'view')
@@ -110,8 +114,8 @@ def open_editor(page, item_id, viewer=False):
         const {width,height}=viewport.querySelector('#cneOverlay').getBoundingClientRect();
         return width>0&&height>0&&width<=viewport.clientWidth&&height<=viewport.clientHeight;
     }"""), 'Photo should fit the editor viewport'
-    assert page.locator(f'{EDITOR} [data-cne-action^="zoom"], {EDITOR} [data-cne-action="fit"]').count() == 0
-    assert page.locator('#cneOverlay').evaluate('el=>getComputedStyle(el).touchAction') == 'pan-x pan-y'
+    for name in ['확대', '축소', '화면에 맞추기']:
+        assert editor_button(page, name).is_visible(), name
     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'), 'Editor causes page overflow'
 
 
@@ -147,6 +151,19 @@ def touch_drag(page, positions):
     finally:
         session.detach()
     assert page.evaluate('editorPointerTypes') == ['touch']
+
+
+def confirm_position(page, x, y, touch=False):
+    if touch:
+        page.touchscreen.tap(x, y)
+    else:
+        page.mouse.click(x, y)
+    editor_button(page, '위치 확정').click()
+
+
+def draw_stroke(page, positions, touch=False):
+    confirm_position(page, *point(page, *positions[0]), touch=touch)
+    (touch_drag if touch else drag)(page, positions)
 
 
 def choose_color(page):
@@ -246,7 +263,7 @@ def run_width(browser, base, width, image_path):
         before = draft(page)
         tool(page, 'line')
         choose_color(page)
-        drag(page, [(0.15, 0.25), (0.75, 0.25)])
+        draw_stroke(page, [(0.15, 0.25), (0.75, 0.25)])
         line = draft(page)
         assert line['red'] > 100 and line['hash'] != before['hash']
         action(page, 'undo').click()
@@ -255,10 +272,7 @@ def run_width(browser, base, width, image_path):
         assert draft(page)['hash'] == line['hash']
         tool(page, 'draw')
         draw_path = [(0.15, 0.55), (0.3, 0.65), (0.45, 0.5), (0.6, 0.6)]
-        if width == 320:
-            touch_drag(page, draw_path)
-        else:
-            drag(page, draw_path)
+        draw_stroke(page, draw_path, touch=width == 320)
         drawn = draft(page)
         assert drawn['red'] > line['red']
         tool(page, 'text')
@@ -291,7 +305,7 @@ def run_width(browser, base, width, image_path):
         assert draft(page)['hash'] == annotated['hash']
         metadata_before = page.evaluate('CaptureStore.ready()')
         tool(page, 'draw');choose_color(page)
-        drag(page, [(0.8, 0.15), (0.8, 0.65)])
+        draw_stroke(page, [(0.8, 0.15), (0.8, 0.65)])
         assert draft(page)['hash'] != annotated['hash']
         action(page, 'cancel').click()
         page.locator(EDITOR).wait_for(state='hidden')
@@ -320,7 +334,7 @@ def run_width(browser, base, width, image_path):
         # Failed IndexedDB writes keep the actual editor pixels and full draft available.
         open_editor(page, image_id)
         tool(page, 'line');choose_color(page)
-        drag(page, [(0.1, 0.15), (0.85, 0.15)])
+        draw_stroke(page, [(0.1, 0.15), (0.85, 0.15)])
         failed_draft = draft(page)
         metadata_before = page.evaluate('CaptureStore.ready()')
         page.evaluate("""()=>{window.editorOriginalPut=IDBObjectStore.prototype.put;
@@ -388,6 +402,70 @@ def delayed_open_races(browser, base, image_path):
     return {'case': 'delayed file reads', 'closeReopenCannotOpenStaleEditor': True, 'groupChangeCannotOpenStaleEditor': True}
 
 
+def editor_zoom(browser, base, image_path):
+    with fresh(browser, base, 390, image_path) as (page, image_id):
+        open_editor(page, image_id)
+        original = draft(page)
+        overlay = page.locator('#cneOverlay')
+
+        def width():
+            return overlay.bounding_box()['width']
+
+        fitted = width()
+        editor_button(page, '확대').click()
+        editor_button(page, '확대').click()
+        enlarged = width()
+        editor_button(page, '축소').click()
+        assert fitted < width() < enlarged
+        editor_button(page, '화면에 맞추기').click()
+        assert abs(width() - fitted) < 1
+
+        page.mouse.move(*point(page, 0.5, 0.5))
+        page.keyboard.down('Control')
+        page.mouse.wheel(0, -120)
+        page.keyboard.up('Control')
+        page.wait_for_function("w=>document.querySelector('#cneOverlay').getBoundingClientRect().width>w", arg=fitted)
+        editor_button(page, '화면에 맞추기').click()
+
+        # Start a real pen stroke before adding the second finger to pinch.
+        tool(page, 'draw')
+        choose_color(page)
+        fitted = width()
+        x, y = point(page, 0.5, 0.5)
+        confirm_position(page, x - 60, y, touch=True)
+        session = page.context.new_cdp_session(page)
+        try:
+            def touch(kind, *offsets):
+                points = [{'x': x + dx, 'y': y, 'id': i} for i, dx in enumerate(offsets, 1)]
+                session.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': points})
+
+            touch('touchStart', -60)
+            touch('touchMove', -40)
+            page.evaluate('() => new Promise(requestAnimationFrame)')
+            assert overlay.evaluate(PIXEL_SUMMARY)['red'] > 0
+            touch('touchStart', -40, 40)
+            touch('touchMove', -80, 80)
+            touch('touchEnd')
+        finally:
+            session.detach()
+        assert width() > fitted
+        assert draft(page) == original and overlay.evaluate(PIXEL_SUMMARY)['red'] == 0
+        assert action(page, 'undo').is_disabled() and action(page, 'save').is_disabled()
+
+        # The zoomed gesture must still land on the original photo coordinates.
+        editor_button(page, '위치 취소').click()
+        draw_stroke(page, [(0.4, 0.4), (0.6, 0.4)], touch=True)
+        assert page.locator('#cneCanvas').evaluate(
+            "c=>Array.from(c.getContext('2d').getImageData(200,120,1,1).data)") == [255, 0, 0, 255]
+        marked = draft(page)
+        editor_button(page, '화면에 맞추기').click()
+        assert abs(width() - fitted) < 1 and draft(page) == marked
+        action(page, 'undo').click()
+        assert draft(page) == original and action(page, 'undo').is_disabled()
+        action(page, 'cancel').click()
+    return {'case': 'editor zoom', 'buttonsAndWheel': True, 'pinchCancelsPen': True, 'zoomedTouchAccuracy': True}
+
+
 def highlighter(browser, base, image_path):
     with fresh(browser, base, 390, image_path) as (page, image_id):
         def pixel(y, layer='#cneCanvas'):
@@ -402,6 +480,11 @@ def highlighter(browser, base, image_path):
         tool(page, 'highlight')
         lock = page.locator('#cneHighlightLock')
         assert lock.is_checked()
+
+        # The first drag only positions the tip. A second tap can adjust it.
+        drag(page, [(0.3, 0.4), (0.7, 0.6)])
+        assert draft(page) == original and action(page, 'undo').is_disabled()
+        confirm_position(page, *point(page, 0.15, 0.25))
 
         # Drag diagonally. The preview should stay at the start height over white.
         page.mouse.move(*point(page, 0.15, 0.25))
@@ -422,7 +505,7 @@ def highlighter(browser, base, image_path):
         assert draft(page) == straight
 
         lock.uncheck()
-        touch_drag(page, [(0.15, 0.5), (0.5, 0.78), (0.85, 0.5)])
+        draw_stroke(page, [(0.15, 0.5), (0.5, 0.78), (0.85, 0.5)], touch=True)
         assert pixel(234)[2] < 255 and pixel(150)[2] == 255
         marked = draft(page)
         tool(page, 'draw')
@@ -447,6 +530,7 @@ def batched_pointer_preview(browser, base, image_path):
         before_store=stored_image(page,image_id)
         open_editor(page, image_id);tool(page, 'draw');choose_color(page)
         original=draft(page)
+        confirm_position(page, *point(page, 40/400, 50/300))
         start=point(page,40/400,50/300);page.mouse.move(start[0],start[1]);page.mouse.down()
         counts=page.evaluate("""async()=>{
           const canvas=document.querySelector('#cneOverlay'),context=canvas.getContext('2d'),clear=context.clearRect;
@@ -487,6 +571,9 @@ def main():
                 report = delayed_open_races(browser, base, image_path)
                 reports.append(report)
                 print(json.dumps({'completed': report}, ensure_ascii=False), flush=True)
+            report = editor_zoom(browser, base, image_path)
+            reports.append(report)
+            print(json.dumps({'completed': report}, ensure_ascii=False), flush=True)
             report = highlighter(browser, base, image_path)
             reports.append(report)
             print(json.dumps({'completed': report}, ensure_ascii=False), flush=True)

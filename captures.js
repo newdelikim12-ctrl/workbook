@@ -3,7 +3,7 @@
 'use strict';
 const root=document.getElementById('captureView');
 if(!root) return;
-const state={mounted:false,visible:false,groups:[],items:[],groupId:null,mode:'feed',query:'',loadSeq:0,renderSeq:0,handles:new Set(),mediaHandles:new Map(),revealed:new Set(),revealTokens:new Map(),observer:null,busy:0,uploadTarget:null,replaceTarget:null,viewerHandle:null,viewerSeq:0,viewerItem:null,viewerHost:null,viewerScroll:null,viewerAngle:0,editorBusy:false,imageEditorOpening:false,imageEditorSeq:0};
+const state={mounted:false,visible:false,groups:[],items:[],groupId:null,mode:'feed',query:'',loadSeq:0,renderSeq:0,handles:new Set(),mediaHandles:new Map(),revealed:new Set(),revealTokens:new Map(),observer:null,busy:0,uploadTarget:null,replaceTarget:null,viewerHandle:null,viewerZoom:null,viewerSeq:0,viewerItem:null,viewerHost:null,viewerScroll:null,viewerAngle:0,editorBusy:false,imageEditorOpening:false,imageEditorSeq:0};
 let ui={},jumpTarget=null;
 const node=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
 const action=(label,name,cls='cn-button',id)=>{const b=node('button',cls,label);b.type='button';b.dataset.action=name;if(id)b.dataset.id=id;return b;};
@@ -435,7 +435,7 @@ async function editImage(item){
  }catch(err){status(errorText(err),true);}
  finally{if(seq===state.imageEditorSeq)state.imageEditorOpening=false;}
 }
-function disposeViewer(){state.viewerSeq++;try{state.viewerHandle?.destroy();}catch(e){}state.viewerHandle=null;state.viewerItem=null;state.viewerHost=null;state.viewerScroll=null;}
+function disposeViewer(){state.viewerSeq++;state.viewerZoom?.destroy();state.viewerZoom=null;try{state.viewerHandle?.destroy();}catch(e){}state.viewerHandle=null;state.viewerItem=null;state.viewerHost=null;state.viewerScroll=null;}
 async function mountViewerMedia(item){
  const host=state.viewerHost,scroll=state.viewerScroll,seq=++state.viewerSeq;
  const current=()=>seq===state.viewerSeq&&ui.viewer.open&&state.viewerItem?.id===item.id&&state.viewerHost===host;
@@ -443,14 +443,14 @@ async function mountViewerMedia(item){
  try{
   const blob=await window.CaptureStore.getFile(displayFileId(item));if(!current())return;
   const height=host.getBoundingClientRect().height,left=scroll.scrollLeft,top=scroll.scrollTop;
-  if(height>0)host.style.minHeight=height+'px';host.setAttribute('aria-busy','true');host.dataset.revealed=String(isRevealed(item));
+  if(height>0)host.style.minHeight=height+'px';host.setAttribute('aria-busy','true');state.viewerZoom.refresh();host.dataset.revealed=String(isRevealed(item));
   try{state.viewerHandle?.destroy();}catch(e){}state.viewerHandle=null;
   const angle=state.viewerAngle,handle=await window.CaptureMedia.mount(host,{...displayItem(item),rotation:angle},blob);
   if(!current()){handle?.destroy();return;}
   state.viewerHandle=handle;if(state.viewerAngle!==angle)handle?.rotate(state.viewerAngle);
   host.style.minHeight='';scroll.scrollTo({left,top});return !handle?.error;
  }catch(err){if(!current())return;status(errorText(err),true);if(!state.viewerHandle)host.replaceChildren(node('div','cn-media-error','자료를 열지 못했어요. 닫은 뒤 메뉴에서 원본을 저장해 주세요.'));return false;}
- finally{if(current()){host.style.minHeight='';host.removeAttribute('aria-busy');}}
+ finally{if(current()){host.style.minHeight='';host.removeAttribute('aria-busy');state.viewerZoom.refresh();}}
 }
 async function openViewer(item){
  if(ui.viewer.open)return;disposeViewer();state.viewerItem=item;state.viewerAngle=item.rotation||0;
@@ -465,6 +465,12 @@ async function openViewer(item){
  }
  controls.append(closeButton);bar.append(title,controls);
  const scroll=node('div','cn-viewer-scroll'),host=node('div','cn-viewer-host');scroll.append(host);ui.viewer.append(bar,scroll);state.viewerHost=host;state.viewerScroll=scroll;host.append(node('div','cn-media-loading','자료를 여는 중…'));
+ state.viewerZoom=window.CaptureMedia.zoom({
+  dialog:ui.viewer,viewport:scroll,surface:host,
+  ready:()=>!!state.viewerHandle&&!state.viewerHandle.error&&!host.hasAttribute('aria-busy'),
+  resize:scale=>{host.style.setProperty('--cn-zoom',scale);state.viewerHandle.resize();}
+ });
+ bar.insertBefore(state.viewerZoom.controls,controls);
  rotation.addEventListener('click',()=>{
   state.viewerAngle=(state.viewerAngle+90)%360;state.viewerHandle?.rotate(state.viewerAngle);
   if(state.viewerHandle&&!state.viewerHandle.error)window.playSound?.('tap');

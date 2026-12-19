@@ -112,9 +112,12 @@ def check_manual(page,item_id,before,note):
 def create_annotations(page,overlays):
     result={}
     before=ids(page);r.tool(page,'mask');r.color(page,'#111111');r.drag(page,(.1,.15),(.33,.35));result['mask']=new_id(page,before)
-    before=ids(page);r.tool(page,'line');r.color(page,'#ff0000');r.drag(page,(.52,.15),(.9,.15));result['line']=new_id(page,before)
+    before=ids(page);r.tool(page,'line');r.color(page,'#ff0000')
+    page.mouse.click(*r.coordinate(page,.52,.15));r.position_control(page,'확정').click()
+    r.drag(page,(.52,.15),(.9,.15));result['line']=new_id(page,before)
     before=ids(page);r.tool(page,'draw');r.color(page,'#ff0000')
-    start=r.coordinate(page,.08,.72);page.mouse.move(*start);page.mouse.down()
+    start=r.coordinate(page,.08,.72);page.mouse.click(*start);r.position_control(page,'확정').click()
+    page.mouse.move(*start);page.mouse.down()
     for point in [(.22,.85),(.4,.7)]:page.mouse.move(*r.coordinate(page,*point),steps=8)
     page.mouse.up();result['stroke']=new_id(page,before)
     before=ids(page);r.tool(page,'text');page.mouse.click(*r.coordinate(page,.5,.75));page.locator('#cneText').fill('Editable note');r.action(page,'text-apply').click();result['text']=new_id(page,before)

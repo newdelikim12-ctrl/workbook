@@ -101,6 +101,10 @@ def tool(page, name):
     page.locator(f'{EDITOR} [data-cne-tool="{name}"]').click()
 
 
+def position_control(page, name):
+    return page.locator(EDITOR).get_by_role('button', name='위치 ' + name, exact=True)
+
+
 def open_editor(page, item_id):
     open_menu_action(page, item_id, 'edit-image').click()
     page.wait_for_selector(f'{EDITOR}[open][data-state="ready"]')
@@ -204,33 +208,72 @@ def hover_checks(page):
 
 def ink_preview(page):
     initial=draft(page)
+    overlay=page.locator('#cneOverlay')
+    blank=overlay.evaluate(SUMMARY)
+    lens=page.locator('#cneLoupe')
     session=page.context.new_cdp_session(page)
-    def touch(kind,x,y):
-        session.send('Input.dispatchTouchEvent',{'type':kind,'touchPoints':[{'x':x,'y':y,'id':1}]})
+    def touch(kind,position=None):
+        points=[{'x':position[0],'y':position[1],'id':1}] if position else []
+        session.send('Input.dispatchTouchEvent',{'type':kind,'touchPoints':points})
+
+    def check_tip(position):
+        poll(page,"""([x,y])=>{
+          const r=document.querySelector('#cnePointer').getBoundingClientRect();
+          return Math.abs(r.x+r.width/2-x)<3 && Math.abs(r.y+r.height/2-y)<3;
+        }""",position)
+        assert lens.is_visible()
+
     try:
         for name in ('line','draw','highlight'):
             tool(page,name)
-            x,y=coordinate(page,.18,.22)
-            end_x,end_y=coordinate(page,.74,.58)
-            touch('touchStart',x,y)
-            page.locator('#cneLoupe').wait_for(state='visible')
-            touch('touchMove',end_x,end_y)
-            # Only the freehand pen follows vertical motion during a locked stroke.
-            target_y=end_y if name=='draw' else y
-            poll(page,"""([x,y])=>{
-              const r=document.querySelector('#cnePointer').getBoundingClientRect();
-              return Math.abs(r.x+r.width/2-x)<3 && Math.abs(r.y+r.height/2-y)<3;
-            }""",[end_x,target_y])
+            # Dragging and retapping adjust the target without laying down any ink.
+            touch('touchStart',coordinate(page,.18,.22))
+            lens.wait_for(state='visible')
+            end=coordinate(page,.74,.58)
+            touch('touchMove',end)
+            check_tip(end)
+            assert overlay.evaluate(SUMMARY)==blank
+            touch('touchEnd')
+            check_tip(coordinate(page,.74,.58))
             assert page.locator('.cne-guide').is_visible()==(name!='draw')
-            assert page.locator('#cneLoupe').evaluate("""(lens,[x,y])=>{
+            page.touchscreen.tap(*coordinate(page,.18,.22))
+            check_tip(coordinate(page,.18,.22))
+            assert draft(page)==initial and overlay.evaluate(SUMMARY)==blank
+            assert action(page,'undo').is_disabled() and action(page,'save').is_disabled()
+            position_control(page,'확정').tap()
+
+            # A cancelled drawing gesture removes the stroke but keeps its confirmed start.
+            start=coordinate(page,.18,.22)
+            end=coordinate(page,.74,.58)
+            touch('touchStart',start)
+            touch('touchMove',end)
+            tip=end if name=='draw' else (end[0],start[1])
+            check_tip(tip)
+            assert page.locator('.cne-guide').is_visible()==(name!='draw')
+            assert lens.evaluate("""(lens,[x,y])=>{
               const r=lens.getBoundingClientRect(),v=document.querySelector('#cneViewport').getBoundingClientRect();
               return r.left>=v.left && r.right<=v.right && r.top>=v.top && r.bottom<=v.bottom &&
                 !(r.left<x && x<r.right && r.top<y && y<r.bottom);
-            }""",[end_x,target_y])
+            }""",tip)
+            assert overlay.evaluate(SUMMARY)!=blank
             assert draft(page)==initial and action(page,'save').is_disabled()
-            session.send('Input.dispatchTouchEvent',{'type':'touchCancel','touchPoints':[]})
-            page.locator('#cneLoupe').wait_for(state='hidden')
+            touch('touchCancel')
+            check_tip(start)
+            assert overlay.evaluate(SUMMARY)==blank
+            assert draft(page)==initial and action(page,'undo').is_disabled()
+            touch('touchStart',start)
+            touch('touchMove',end)
+            touch('touchEnd')
+            marked=draft(page)
+            assert marked!=initial and overlay.evaluate(SUMMARY)==blank
+
+            # The next gesture has to be confirmed again. Cancelling it preserves the last stroke.
+            page.touchscreen.tap(*coordinate(page,.5,.8))
+            position_control(page,'취소').tap()
+            lens.wait_for(state='hidden')
             assert page.locator('.cne-guide').is_hidden() and page.locator('#cnePointer').is_hidden()
+            assert draft(page)==marked
+            action(page,'undo').click()
             assert draft(page)==initial and action(page,'undo').is_disabled()
     finally:
         session.detach()
@@ -271,11 +314,37 @@ def assert_manual(page, first, original, note):
     assert page.evaluate('async id=>(await CaptureStore.listItems()).find(i=>i.id===id)',note['id'])==note
 
 
+def confirmed_endpoint(page):
+    # Adjust after confirmation, zoom in, then tap just the end of a horizontal mark.
+    initial=draft(page)
+    tool(page,'highlight')
+    control=lambda name:page.locator(EDITOR).get_by_role('button',name=name,exact=True)
+    page.touchscreen.tap(*coordinate(page,.3,.55))
+    position_control(page,'확정').tap()
+    control('다시 조정').tap()
+    page.touchscreen.tap(*coordinate(page,.36,.25))
+    position_control(page,'확정').tap()
+    control('확대').tap()
+    poll(page,"""([x,y])=>{
+      const r=document.querySelector('#cnePointer').getBoundingClientRect();
+      return Math.abs(r.left+r.width/2-x)<2 && Math.abs(r.top+r.height/2-y)<2;
+    }""",coordinate(page,.36,.25))
+    assert draft(page)==initial and action(page,'undo').is_disabled()
+    page.touchscreen.tap(*coordinate(page,.71,.6))
+    painted=page.locator('#cneCanvas').evaluate("""c=>[120,190,256,301].map(x=>
+        c.getContext('2d').getImageData(x,75,1,1).data[2]<250)""")
+    assert painted==[False,True,True,False]
+    action(page,'undo').click()
+    control('화면에 맞추기').tap()
+    assert draft(page)==initial and action(page,'undo').is_disabled()
+
+
 def run_width(browser, base, width, paths):
     with fresh(browser,base,width,paths) as (page,first,second,note):
         original_record=record(page,first);original=image_data(page,first,'original')
         open_editor(page,first);hover_checks(page)
         if width==320:ink_preview(page)
+        if width==390:confirmed_endpoint(page)
         mask=mask_drag(page,width==320)
         save(page,first)
         edited=image_data(page,first);clean=image_data(page,first,'clean')
@@ -288,6 +357,8 @@ def run_width(browser, base, width, paths):
         # Reopened edits retain the first mask in the annotated image, while their
         # clean image excludes both old masks and new ink after rotation/cropping.
         open_editor(page,first);tool(page,'line');color(page,'#ff0000')
+        page.mouse.click(*coordinate(page,.15,.3))
+        position_control(page,'확정').click()
         drag(page,(.15,.3),(.85,.3));action(page,'rotate').click()
         tool(page,'crop');drag(page,(.1,.1),(.9,.9));action(page,'crop-apply').click()
         geometry=draft(page);assert geometry['mask']>10000 and geometry['red']>0
@@ -319,7 +390,11 @@ def run_width(browser, base, width, paths):
         poll(page,"()=>document.querySelector('#cnViewer .cn-capture-image').style.transform.includes('rotate(90deg)')")
         transform=page.locator('#cnViewer .cn-capture-image').evaluate('(e)=>e.style.transform')
         surface=page.locator('#cnViewer .cn-media-surface')
+        viewer=page.locator('#cnViewer')
+        fitted=surface.evaluate('(e)=>e.offsetWidth')
+        viewer.get_by_role('button',name='확대',exact=True).click()
         surface_width=surface.evaluate('(e)=>e.offsetWidth')
+        assert surface_width>fitted
         scroll=page.locator('#cnViewer .cn-viewer-scroll').evaluate('(e)=>{e.scrollTop=20;return e.scrollTop;}')
         assert peek(page,first,True,viewer=True)['hash']==clean['hash']
         assert surface.evaluate('(e)=>e.offsetWidth')==surface_width
@@ -363,8 +438,9 @@ def run_width(browser, base, width, paths):
             assert hashlib.sha256(Path(downloaded.value.path()).read_bytes()).hexdigest()==original['blobHash']
 
     return {'width':width,'mouseAndPenHoverWithoutEdits':True,'actualTouchAim':width==320,
+            'confirmEachStroke':width==320,'cancelledStrokeKeepsAnchor':width==320,
             'opaqueMask':True,'undoRedo':True,'cleanReopenedGeometry':True,'independentPhotoPeek':True,
-            'temporaryRevealNoWrites':True,'rapidToggle':True,'fixedWidthViewerAndList':True,'maskedReload':True,
+            'temporaryRevealNoWrites':True,'rapidToggle':True,'viewerZoomPreservedOnReveal':True,'confirmThenZoomAndTapEnd':width==390,'maskedReload':True,
             'originalAndNotesPreserved':True,'twoBlobQuotaRollback':width==390}
 
 

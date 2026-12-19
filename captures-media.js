@@ -86,11 +86,11 @@
       record.placeholder.textContent='화면에 오면 페이지를 표시해요';
       if(record.page&&!record.running){try{record.page.cleanup();}catch(e){}}
     }
-    function layoutRecord(record){
+    function layoutRecord(record,cssWidth=width()){
       const base=record.page?record.page.getViewport({scale:1,rotation:angle((record.page.rotate||0)+rotation)}):null;
       const ratio=base?base.height/base.width:(angle(rotation-record.baseRotation)%180===90?1/record.ratio:record.ratio);
-      record.box.style.width='100%';record.box.style.height=(width()*ratio)+'px';
-      record.desiredKey=[Math.round(width()),rotation,Math.min(window.devicePixelRatio||1,2)].join(':');
+      record.box.style.width='100%';record.box.style.height=(cssWidth*ratio)+'px';
+      record.desiredKey=[Math.round(cssWidth),rotation,Math.min(window.devicePixelRatio||1,2)].join(':');
     }
     async function renderRecord(record){
       const version=record.version;
@@ -156,7 +156,7 @@
         Object.assign(image.style,{position:'absolute',left:'50%',top:'50%',width:imageWidth*scale+'px',height:imageHeight*scale+'px',maxWidth:'none',maxHeight:'none',transform:'translate(-50%,-50%) rotate('+rotation+'deg)'});
       }
       for(const record of records){
-        const oldKey=record.desiredKey;layoutRecord(record);
+        const oldKey=record.desiredKey;layoutRecord(record,currentWidth);
         if(oldKey!==record.desiredKey){record.version++;if(record.task){try{record.task.cancel();}catch(e){}}}
         schedule(record);
       }
@@ -172,6 +172,7 @@
         for(const url of urls) URL.revokeObjectURL(url);urls.clear();
         root.remove();
       },
+      resize:onResize,
       rotate(value){if(destroyed) return;rotation=angle(value);layout();},
       get pageCount(){return pageCount;},
       get error(){return errorText;}
@@ -235,5 +236,108 @@
     }catch(error){fail(error);}
     return handle;
   }
-  window.CaptureMedia=Object.freeze({mount});
+  // Share the same local zoom controls across the viewer and the editor.
+  // The media's native dimensions and the editor's undo history stay untouched.
+  function zoom({dialog,viewport,surface,resize,ready,canPan=()=>true,onPinch,focusPoint}){
+    const abort=new AbortController(),contacts=new Map(),steps=[.5,.75,1,1.25,1.5,2,2.5,3,4,5,6];
+    const listen=(el,type,fn)=>el.addEventListener(type,fn,{capture:true,passive:false,signal:abort.signal});
+    const controls=node('div','cn-zoom');
+    controls.setAttribute('role','group');controls.setAttribute('aria-label','배율');
+    let value=1,pinch=null,pan=null;
+    function button(text,label,change){
+      const b=node('button','',text);b.type='button';b.title=label;b.setAttribute('aria-label',label);
+      listen(b,'click',()=>{if(ready()){step(change);window.playSound?.('tap');}});
+      controls.append(b);return b;
+    }
+    const minus=button('−','축소',-1),fit=button('100%','화면에 맞추기',0),plus=button('+','확대',1);
+    function refresh(){
+      const inactive=!ready();
+      minus.disabled=inactive||value<=steps[0];plus.disabled=inactive||value>=steps.at(-1);fit.disabled=inactive;
+      const ratio=Math.round(value*100)+'%';
+      if(fit.textContent!==ratio)fit.textContent=ratio;
+      fit.title=ratio+' · 화면에 맞추기';
+    }
+    function anchor(x,y){
+      const r=surface.getBoundingClientRect();
+      return {u:(x-r.left)/Math.max(r.width,1),v:(y-r.top)/Math.max(r.height,1)};
+    }
+    function apply(next,x,y,focus){
+      const scale=Math.max(steps[0],Math.min(steps.at(-1),next));
+      if(value!==scale){value=scale;resize(scale);refresh();}
+      if(!focus){viewport.scrollTo(0,0);return;}
+      // Keep the same image coordinate under the fingers or mouse wheel.
+      const r=surface.getBoundingClientRect();
+      viewport.scrollBy(r.left+focus.u*r.width-x,r.top+focus.v*r.height-y);
+    }
+    function step(direction){
+      if(!direction){apply(1);return;}
+      const r=viewport.getBoundingClientRect(),target=focusPoint?.();
+      const x=target?.x??r.left+r.width/2,y=target?.y??r.top+r.height/2;
+      const next=direction>0?steps.find(n=>n>value+.005):steps.findLast(n=>n<value-.005);
+      apply(next??(direction>0?steps.at(-1):steps[0]),x,y,anchor(x,y));
+    }
+    listen(dialog,'keydown',e=>{
+      if(!ready()||e.altKey||!(e.ctrlKey||e.metaKey)||!['+','=','-','0'].includes(e.key))return;
+      e.preventDefault();step(e.key==='0'?0:e.key==='-'?-1:1);
+    });
+    listen(viewport,'wheel',e=>{
+      if(!ready()||!(e.ctrlKey||e.metaKey)||!e.deltaY)return;
+      e.preventDefault();
+      const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?viewport.clientHeight:1);
+      apply(value*Math.exp(-delta*.002),e.clientX,e.clientY,anchor(e.clientX,e.clientY));
+    });
+    function pair(){
+      const [a,b]=contacts.values();
+      return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,distance:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))};
+    }
+    function startPinch(){
+      const {x,y,distance}=pair();
+      pinch={focus:anchor(x,y),distance,value};pan=null;
+    }
+    function take(e){e.stopPropagation();if(e.cancelable)e.preventDefault();}
+    const position=e=>({x:e.clientX,y:e.clientY});
+    listen(viewport,'pointerdown',e=>{
+      if(!ready()||e.button!==0||e.target.closest('a'))return;
+      const touch=e.pointerType==='touch';
+      if(touch)contacts.set(e.pointerId,position(e));
+      if(touch&&contacts.size>=2){
+        take(e);
+        if(contacts.size===2){onPinch?.();startPinch();}
+        for(const id of contacts.keys())viewport.setPointerCapture(id);
+      }else if(canPan()&&!pinch){
+        take(e);viewport.setPointerCapture(e.pointerId);
+        pan={id:e.pointerId,x:e.clientX+viewport.scrollLeft,y:e.clientY+viewport.scrollTop};
+        viewport.classList.add('cn-panning');
+      }
+    });
+    listen(viewport,'pointermove',e=>{
+      if(contacts.has(e.pointerId))contacts.set(e.pointerId,position(e));
+      if(pinch&&contacts.has(e.pointerId)){
+        take(e);
+        if(contacts.size===2&&ready()){
+          const {x,y,distance}=pair();
+          apply(pinch.value*distance/pinch.distance,x,y,pinch.focus);
+        }
+      }else if(pan?.id===e.pointerId){
+        take(e);viewport.scrollTo(pan.x-e.clientX,pan.y-e.clientY);
+      }
+    });
+    function end(e){
+      const touch=contacts.delete(e.pointerId);
+      if(touch&&pinch){
+        take(e);
+        if(contacts.size===2)startPinch();
+        if(!contacts.size)pinch=null;
+      }
+      if(pan?.id===e.pointerId){take(e);pan=null;}
+      if(!pan&&!pinch)viewport.classList.remove('cn-panning');
+    }
+    listen(viewport,'pointerup',end);listen(viewport,'pointercancel',end);
+    window.addEventListener('blur',()=>{
+      contacts.clear();pinch=pan=null;viewport.classList.remove('cn-panning');
+    },{signal:abort.signal});
+    refresh();
+    return {controls,refresh,get value(){return value;},destroy:()=>abort.abort()};
+  }
+  window.CaptureMedia=Object.freeze({mount,zoom});
 })();

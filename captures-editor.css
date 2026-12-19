@@ -57,7 +57,7 @@
 #cneDialog .cne-selection-panel .cne-panel-hint{flex-basis:100%;font-size:10px;line-height:1.4}
 #cneDialog .cne-button[data-cne-action=delete-object],#cneDialog .cne-error{color:var(--danger);background:var(--danger-tint);border-color:color-mix(in srgb,var(--danger) 32%,var(--input-border))}
 #cneDialog .cne-error{flex-shrink:0;margin:0;padding:8px 16px;border-bottom-style:solid;border-bottom-width:1px;font-size:12px;line-height:1.6;white-space:pre-wrap}
-#cneDialog .cne-viewport{position:relative;flex:1;min-height:100px;padding:14px;overflow:auto;overscroll-behavior:contain;touch-action:pan-x pan-y;background:var(--page-bg,var(--container-bg))}
+#cneDialog .cne-viewport{position:relative;flex:1;min-height:100px;padding:14px;overflow:auto;overscroll-behavior:contain;touch-action:none;overflow-anchor:none;background:var(--page-bg,var(--container-bg))}
 #cneDialog .cne-plane{display:flex;align-items:center;justify-content:center;position:relative;min-width:1px;min-height:1px}
 #cneDialog .cne-stage{position:relative;flex-shrink:0;box-shadow:0 2px 15px var(--shadow-strong);background:#fff}
 #cneDialog .cne-canvas,#cneDialog .cne-overlay{position:absolute;inset:0;display:block;width:100%;height:100%;max-width:none;max-height:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
@@ -106,7 +106,7 @@
  #cneDialog .cne-history{justify-content:space-between;gap:4px}
  #cneDialog .cne-history .cne-button{flex:1;padding:6px 5px;font-size:11px}
  #cneDialog .cne-options{gap:10px;padding-top:7px}
- #cneDialog .cne-viewport{padding:10px;min-height:90px}
+ #cneDialog .cne-viewport{padding:10px;min-height:min(90px,20vh)}
  #cneDialog .cne-footer{padding:6px 10px max(6px,env(safe-area-inset-bottom));font-size:10px;gap:6px}
  #cneDialog .cne-panel-hint{font-size:10px;min-width:80px}
  #cneDialog .cne-text-panel textarea{min-height:60px;font-size:16px}
@@ -123,7 +123,7 @@
  #cneDialog :is(.cne-tools,.cne-history,.cne-options,.cne-crop-panel,.cne-text-panel,.cne-selection-panel){max-width:var(--cne-controls-width);margin-inline:auto}
 }
 @media(max-height:500px){#cneDialog .cne-header{padding-block:6px}#cneDialog .cne-tools{max-width:none}#cneDialog .cne-tool{min-height:36px;flex-direction:row;padding:5px}#cneDialog .cne-tool svg{width:15px;height:15px}#cneDialog .cne-controls{max-height:43vh;padding-block:6px}#cneDialog .cne-footer{padding-block:4px}}
-@media(min-width:760px) and (max-height:500px) and (orientation:landscape){
+@media(min-width:540px) and (max-height:500px) and (orientation:landscape){
  #cneDialog[open]{
   display:grid;
   grid-template-columns:clamp(236px,28vw,310px) minmax(0,1fr);
@@ -137,7 +137,7 @@
   border-bottom:0;border-inline-end:1px solid var(--input-border);
  }
  #cneDialog .cne-tools{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
- #cneDialog .cne-tool{min-height:40px;flex-direction:column;padding:4px 2px;word-break:keep-all}
+ #cneDialog .cne-tools .cne-tool{grid-column:auto;min-height:40px;flex-direction:column;padding:4px 2px;word-break:keep-all}
  #cneDialog :is(.cne-history,.cne-text-actions){flex-wrap:wrap}
  #cneDialog .cne-history .cne-button{flex:1;min-width:0;padding:4px 2px;font-size:11px}
  #cneDialog .cne-marker-options{justify-content:center;gap:5px 9px}
@@ -148,3 +148,18 @@
  #cneDialog .cne-footer{grid-row:4}
 }
 @media(prefers-reduced-motion:reduce){#cneDialog *{transition:none!important;scroll-behavior:auto!important}}
+#cneDialog .cne-viewport.cn-panning,#cneDialog .cn-panning .cne-overlay{cursor:grabbing!important}
+#cneDialog .cne-overlay{touch-action:none}
+#cneDialog .cne-position{display:flex;gap:5px;flex-shrink:0}
+#cneDialog .cne-position[hidden]{display:none}
+#cneDialog .cne-position .cne-button{min-height:38px;min-width:72px}
+#cneDialog .cne-pointer.cne-fixed{box-shadow:0 0 0 2px #fff,0 0 0 4px #13735e}
+#cneDialog .cne-hint{flex:1}
+@media(max-width:790px){#cneDialog .cne-dimensions{display:none}}
+@media(max-width:539px){
+ #cneDialog .cne-footer:has(.cne-position:not([hidden])){flex-wrap:wrap}
+ #cneDialog .cne-footer:has(.cne-position:not([hidden])) .cne-hint{flex-basis:100%;text-align:center;font-size:12px}
+}
+@media(max-width:355px){
+ #cneDialog .cne-position .cne-button{min-width:63px}
+}

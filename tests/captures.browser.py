@@ -22,6 +22,31 @@ def click_menu(card, name):
     card.locator('.cn-item-menu summary').click()
     card.locator(f'.cn-item-menu [data-action="{name}"]').click()
 
+def pinch_and_pan_pdf(page,scroll,first_page,fit):
+    fitted=first_page.bounding_box()
+    x=fitted['x']+fitted['width']/2
+    y=fitted['y']+fitted['height']/2
+    session=page.context.new_cdp_session(page)
+    def touch(kind,*offsets):
+        points=[{'x':x+dx,'y':y,'id':i} for i,dx in enumerate(offsets,1)]
+        session.send('Input.dispatchTouchEvent',{'type':kind,'touchPoints':points})
+    try:
+        touch('touchStart',-40,40)
+        touch('touchMove',-80,80)
+        touch('touchEnd')
+        assert first_page.bounding_box()['width']>fitted['width']*1.5
+        assert page.evaluate('visualViewport.scale')==1
+        start=scroll.evaluate('(e)=>e.scrollLeft')
+        touch('touchStart',0)
+        touch('touchMove',-50)
+        touch('touchEnd')
+        assert scroll.evaluate('(e)=>e.scrollLeft')>start+30
+    finally:
+        session.detach()
+    fit.click()
+    expect(fit).to_have_text('100%')
+    assert abs(first_page.bounding_box()['width']-fitted['width'])<1
+
 def replace_capture_photo(page, card, replacement, image_width):
     before=page.evaluate('CaptureStore.ready()')
     cards=page.locator('#cnItems .cn-item')
@@ -352,12 +377,31 @@ def run():
                 click_menu(pdf_card, 'view');page.wait_for_selector('#cnViewer .cn-pdf-page')
                 viewer=page.locator('#cnViewer')
                 assert viewer.locator('.cn-pdf-page').count()==3
-                assert viewer.get_by_role('button',name='확대',exact=True).count()==0
-                assert viewer.get_by_role('button',name='축소',exact=True).count()==0
+                zoom_in=viewer.get_by_role('button',name='확대',exact=True)
+                zoom_out=viewer.get_by_role('button',name='축소',exact=True)
+                fit=viewer.get_by_role('button',name='화면에 맞추기',exact=True)
+                for button in (zoom_in,zoom_out,fit):
+                    expect(button).to_be_visible()
                 scroll=viewer.locator('.cn-viewer-scroll')
                 assert scroll.evaluate('(e)=>{e.scrollTop=100;return e.scrollTop>0&&e.scrollWidth<=e.clientWidth;}')
                 first_page=viewer.locator('.cn-pdf-page-box').first
                 assert first_page.evaluate('(e)=>e.clientHeight>e.clientWidth')
+                fit_width=first_page.bounding_box()['width']
+                for button,direction in [(zoom_in,1),(zoom_out,-1)]:
+                    button.click()
+                    page.wait_for_function("""([width,direction])=>{
+                      const pages=document.querySelectorAll('#cnViewer .cn-pdf-page-box');
+                      return pages.length===3 && [...pages].every(p=>(p.getBoundingClientRect().width-width)*direction>1);
+                    }""",arg=[fit_width,direction])
+                    fit.click()
+                    page.wait_for_function("""width=>{
+                      const pages=document.querySelectorAll('#cnViewer .cn-pdf-page-box');
+                      return pages.length===3 && [...pages].every(p=>Math.abs(p.getBoundingClientRect().width-width)<1);
+                    }""",arg=fit_width)
+                    assert scroll.evaluate('(e)=>e.scrollWidth<=e.clientWidth')
+                    expect(fit).to_have_text('100%')
+                if width==390:
+                    pinch_and_pan_pdf(page,scroll,first_page,fit)
                 viewer.get_by_role('button',name='오른쪽으로 회전').click()
                 assert first_page.evaluate('(e)=>e.clientHeight<e.clientWidth')
                 viewer.get_by_role('button',name='자료 보기 닫기').click()
@@ -460,7 +504,7 @@ def run():
                 page.locator('#tabList').click();assert page.locator('#listStudyView').is_visible()
                 page.locator('#tabStudy').click();assert page.locator('#studyView').is_visible()
                 assert not errors,errors
-                reports.append({'width':width,'multiFilePDFNotesAndFixedWidthViewer':True,'reload':True,'wordDataUnchanged':True,'offlineBackup':width==390,'photoReplacement':width==390,'errors':errors})
+                reports.append({'width':width,'multiFilePDFNotesAndViewerZoom':True,'reload':True,'wordDataUnchanged':True,'offlineBackup':width==390,'photoReplacement':width==390,'errors':errors})
                 context.close()
             reports.append(dialog_regressions(browser,base,one))
             reports.append(navigation_regression(browser,base,one,document))

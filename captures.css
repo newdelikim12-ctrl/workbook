@@ -125,12 +125,12 @@
 #captureView .cn-viewer{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:var(--page-bg,var(--container-bg));color:var(--text-main);overflow:hidden}
 #captureView .cn-viewer[open]{display:flex;flex-direction:column}
 #captureView .cn-viewer-bar{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3,12px);flex-shrink:0;padding:12px max(14px,env(safe-area-inset-right)) 12px max(14px,env(safe-area-inset-left));background:var(--surface-raised,var(--container-bg));border-bottom:1px solid var(--input-border);z-index:2}
-#captureView .cn-viewer-title{font-size:var(--text-md,14px);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#captureView .cn-viewer-title{flex:1;font-size:var(--text-md,14px);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #captureView .cn-viewer-controls{display:flex;align-items:center;gap:5px;flex-shrink:0;flex-wrap:wrap;max-width:100%}
 #captureView .cn-viewer-controls .cn-button{min-height:40px;padding:7px 10px;font-size:var(--text-xs,12px)}
 #captureView .cn-viewer-controls .cn-icon{min-width:36px;width:36px;font-size:18px;padding:5px}
-#captureView .cn-viewer-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:16px max(14px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));touch-action:pan-x pan-y}
-#captureView .cn-viewer-host{width:100%;min-width:0;margin:0 auto}
+#captureView .cn-viewer-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:16px max(14px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));touch-action:none;overflow-anchor:none;cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#captureView .cn-viewer-host{width:calc(100% * var(--cn-zoom,1));min-width:0;margin:0 auto}
 @media(max-width:600px){
  #captureView .cn-header{padding:2px 1px 15px;gap:10px}
  #captureView .cn-heading h2{font-size:25px}
@@ -160,8 +160,8 @@
  #captureView .cn-items[data-mode=list] .cn-item-head{padding:10px;gap:6px}
  #captureView .cn-items[data-mode=list] .cn-menu-trigger{width:28px;min-height:28px}
  #captureView .cn-items[data-mode=list] .cn-item:nth-child(odd) .cn-menu-panel{left:0;right:auto}
- #captureView .cn-viewer-bar{align-items:flex-start;flex-wrap:wrap;padding-block:10px;gap:8px}
- #captureView .cn-viewer-title{flex-basis:100%;padding:0 2px}
+ #captureView .cn-viewer-bar{align-items:center;flex-wrap:wrap;padding-block:10px;gap:8px}
+ #captureView .cn-viewer-title{padding:0 2px}
  #captureView .cn-viewer-controls{width:100%;justify-content:space-between;gap:4px}
  #captureView .cn-viewer-scroll{padding:10px}
  #captureView .cn-dialog{padding:18px 16px}
@@ -181,8 +181,8 @@
   padding-inline:max(16px,calc((100% - var(--cn-viewer-width))/2),env(safe-area-inset-left)) max(16px,calc((100% - var(--cn-viewer-width))/2),env(safe-area-inset-right));
  }
  #captureView .cn-viewer-scroll{scrollbar-gutter:stable both-edges}
- #captureView .cn-viewer-host{max-width:var(--cn-viewer-width)}
- #captureView .cn-viewer-host:has(>.cn-media-surface[data-page-count]){max-width:var(--cn-reading-width)}
+ #captureView .cn-viewer-host{max-width:calc(var(--cn-viewer-width) * var(--cn-zoom,1))}
+ #captureView .cn-viewer-host:has(>.cn-media-surface[data-page-count]){max-width:calc(var(--cn-reading-width) * var(--cn-zoom,1))}
 }
 @media(min-width:880px){
  #captureView .cn-items[data-mode=list]{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -195,3 +195,10 @@
  #captureView .cn-viewer-scroll{padding-block:10px max(10px,env(safe-area-inset-bottom))}
 }
 @media(prefers-reduced-motion:reduce){#captureView *{transition:none!important;scroll-behavior:auto!important}}
+
+#captureView .cn-viewer-scroll.cn-panning{cursor:grabbing}
+#captureView .cn-viewer-host .cn-media-surface:has(>.cn-capture-image){overflow:hidden}
+#captureView .cn-zoom{display:inline-flex;align-items:stretch;flex:none;border:1px solid var(--input-border);border-radius:var(--radius-control,11px);background:var(--h3-bg)}
+#captureView .cn-zoom button{min-width:36px;min-height:36px;padding:0 5px;border:0;border-radius:inherit;line-height:1;font-size:21px;font-weight:500;cursor:pointer;background:transparent;color:var(--text-title);touch-action:manipulation}
+#captureView .cn-zoom button:nth-child(2){width:56px;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;border-inline:1px solid var(--input-border);border-radius:0;color:var(--accent)}
+#captureView .cn-zoom button:is(:hover,:focus-visible):not(:disabled){background:var(--accent-tint)}
