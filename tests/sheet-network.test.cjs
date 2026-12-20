@@ -26,9 +26,22 @@ function exampleSetup(fetch){
     setTimeout(callback){const id=++nextId;timers.set(id,callback);return id;},
     clearTimeout(id){timers.delete(id);}
   });
-  vm.runInContext(sourceBetween('async function fetchT(','// CORS 프록시 경유'),context);
+  vm.runInContext(sourceBetween('async function fetchT(','function exampleText('),context);
   return {timers,request:(url,timeout=10)=>context.fetchT(url,timeout)};
 }
+
+test('Naver example ranking accepts whole phrases and regular forms, rejecting unrelated fragments',()=>{
+  const context=vm.createContext({});
+  vm.runInContext(sourceBetween('function exampleKey(','async function getExamples('),context);
+  const select=(word,...sentences)=>plain(context.rankExamples(
+    sentences.map(en=>({en,ko:''})),word,''
+  )).map(item=>item.en);
+  assert.deepEqual(select('art','We start now.','They like art…','I study art.'),['I study art.']);
+  assert.deepEqual(select('go','Thank God.'),[]);
+  assert.deepEqual(select('study','She studied law.'),['She studied law.']);
+  assert.deepEqual(select('make','They are making tea.'),['They are making tea.']);
+  assert.deepEqual(select('look up','Look at me.','Look up the address.','LOOK UP the address.'),['Look up the address.']);
+});
 
 test('example fetch timeout aborts a real streaming response that stalls after headers',async()=>{
   let response,bodyStarted=false;
