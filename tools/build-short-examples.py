@@ -1,4 +1,4 @@
-"""Select short, unchanged examples from Tatoeba's English detailed TSV.
+"""Select contextual and short examples from Tatoeba's English detailed TSV.
 
 Run with python tools/build-short-examples.py eng_sentences_detailed.tsv
 after decompressing the English download at https://tatoeba.org/en/downloads.
@@ -30,19 +30,19 @@ SKIP = re.compile(
 COMMON_NAMES = {'tom', 'mary', 'sami', 'layla', 'fadil', 'mennad', 'baya', 'dan', 'john', 'ziri', 'rima'}
 
 
-def candidates(path):
+def candidates(path, pattern=LINE, max_chars=72):
     with path.open(encoding='utf-8') as source:
         for row in source:
             sid, lang, sentence, author, *_ = row.split('\t')
             if (lang != 'eng' or not sid.isdigit() or author in ('', r'\N') or
-                    len(sentence) > 72 or not LINE.fullmatch(sentence)):
+                    len(sentence) > max_chars or not pattern.fullmatch(sentence)):
                 continue
-            words = sentence[:-1].lower().split()
+            words = sentence[:-1].lower().replace(',', '').split()
             if not SKIP.search(sentence.lower()):
                 yield sid, author, sentence, words
 
 
-def select(path):
+def short_examples(path):
     # Rank the context around a word by how often those words occur in this corpus.
     freq = Counter(w for *_, words in candidates(path) for w in words)
     # Include useful everyday senses and phrasal verbs that word frequency alone misses.
@@ -75,6 +75,64 @@ def select(path):
             if sentence not in selected or score < selected[sentence][0]:
                 selected[sentence] = (score, sid, author)
     return sorted((score, int(sid), author, text) for text, (score, sid, author) in selected.items())
+
+
+# Sentences with an extra detail or a second clause, still short enough for a phone.
+CONTEXT_LINE = re.compile(r"[A-Z][a-zA-Z'-]*,?(?: [a-zA-Z]+(?:['-][a-zA-Z]+)*,?){6,13} [a-zA-Z]+(?:['-][a-zA-Z]+)*[.?!]")
+CONNECTORS = set('because when whenever while until if unless although since before after once whereas which whose who despite'.split())
+
+
+def contextual(path, short):
+    # Use familiar supporting vocabulary around the less familiar target.
+    frequency = Counter(w for _, _, _, text in short for w in text[:-1].lower().split())
+    best = {}
+    counts = Counter()
+    # Illustrative examples for common words and phrases, in reading order.
+    preferred = [12242392, 6025149, 47556, 4264458, 881626, 56221, 10171151, 43917,
+                 2985287, 6765536, 271158, 519453, 11164916, 8741032, 2455956, 13848711,
+                 2662586, 14011666, 11744178, 9166002, 8985188, 9025758, 252062, 3695303,
+                 13219737, 8566373, 27591, 741168, 508251, 4121161, 11617896, 12549983,
+                 11744119, 7544767, 10168251, 11570884, 2042738, 14051796, 2464834]
+    first = {str(sid): i - len(preferred) - 10 for i, sid in enumerate(preferred)}
+    chosen = {}
+    for sid, author, text, words in candidates(path, CONTEXT_LINE, 104):
+        if len(text) < 34 or text.count(',') > 2:
+            continue
+        if sid in first:
+            chosen[text] = (first[sid], int(sid), author, text)
+        tokens = text.split()
+        distinct = set(words)
+        costs = [max(0, 6 - frequency[w].bit_length()) for w in words]
+        clause = not CONNECTORS.isdisjoint(distinct)
+        base = (sum(costs) + 2 * abs(len(words) - 11) + 3 * (len(words) - len(distinct))
+                + 5 * len(COMMON_NAMES.intersection(distinct)) + 3 * (text[-1] != '.')
+                + abs(len(text) - 62) / 8 - 9 * clause)
+        for i, w in enumerate(words):
+            if not w.isalpha() or w in COMMON_NAMES or (i and tokens[i][0].isupper() and w != 'i'):
+                continue
+            counts[w] += 1
+            choices = best.setdefault(w, [])
+            score = base - costs[i]
+            if len(choices) < 2 or score < choices[-1][0]:
+                choices.append((score, int(sid), author, text))
+                choices.sort()
+                del choices[2:]
+    # Keep one example per term, plus an alternative for more common words.
+    for word, options in best.items():
+        if counts[word] < 3 and word not in frequency:
+            continue
+        for entry in options[:2 if counts[word] >= 30 else 1]:
+            if entry[3] not in chosen or entry < chosen[entry[3]]:
+                chosen[entry[3]] = entry
+    return sorted(chosen.values())
+
+
+def select(path):
+    short = short_examples(path)
+    # Keep the complete previous collection and its credits for saved examples.
+    # Append it after the new choices, omitting repetitions of the same sentence.
+    existing = {row[3] for row in short}
+    return [row for row in contextual(path, short) if row[3] not in existing] + short
 
 
 if __name__ == '__main__':

@@ -37,6 +37,9 @@ test('Local example ranking accepts whole phrases and regular forms, rejecting u
   const select=(word,...sentences)=>plain(context.rankExamples(
     sentences.map((en,i)=>i+'\tWriter\t'+en).join('\n'),word
   )).map(item=>item.en);
+  const richer='If you practice, you will become a better player.';
+  const shorter='I need more practice.';
+  assert.deepEqual(select('practice',shorter,richer),[richer,shorter]);
   assert.deepEqual(select('art','We start now.','They need a cart.','I study art.'),['I study art.']);
   assert.deepEqual(select('go','Thank God.'),[]);
   assert.deepEqual(select('writer','We are ready.'),[]);

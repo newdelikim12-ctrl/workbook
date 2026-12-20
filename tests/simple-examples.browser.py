@@ -1,4 +1,4 @@
-"""One tap saves a short example from the bundled collection, even offline."""
+"""A tap prefers a contextual example and keeps old examples available offline."""
 import re
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -18,9 +18,9 @@ class Quiet(SimpleHTTPRequestHandler):
         pass
 
 
-def assert_example(text, word):
+def assert_example(text, word, min_words=8):
     assert re.search(rf'\b{word}\b', text, re.I), text
-    assert 3 <= len(text.split()) <= 10 and text.endswith(('.', '?', '!')), text
+    assert min_words <= len(text.split()) <= 15 and text.endswith(('.', '?', '!')), text
     with (ROOT / EXAMPLES.lstrip('/')).open(encoding='utf-8') as source:
         for line in source:
             if line.endswith(f'\t{text}\n'):
@@ -36,6 +36,29 @@ def assert_credit(row, source):
     expect(links.first).to_have_attribute('href', f'https://tatoeba.org/en/sentences/show/{sentence_id}')
     expect(links.last).to_have_text('CC BY 2.0 FR')
     expect(links.last).to_have_attribute('href', 'https://creativecommons.org/licenses/by/2.0/fr/')
+
+
+def assert_card_fits(page, sentence):
+    example = page.locator('#cardExample .card-ex').last
+    expect(example).to_be_visible()
+    expect(example).to_contain_text(sentence)
+    fits = example.evaluate(r"""async example => {
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const frame = example.closest('#cardContent').getBoundingClientRect();
+        const box = example.getBoundingClientRect();
+        // pre-wrap can hang whitespace beyond the line. Measure each visible word.
+        const text = document.createRange(), node = example.firstChild;
+        const lines = [];
+        for (const match of node.textContent.matchAll(/\S+/g)) {
+            text.setStart(node, match.index);
+            text.setEnd(node, match.index + match[0].length);
+            lines.push(...text.getClientRects());
+        }
+        return box.top >= frame.top - 1 && box.bottom <= frame.bottom + 1 &&
+            lines.length > 0 && lines.every(line =>
+                line.left >= frame.left - 1 && line.right <= frame.right + 1);
+    }""")
+    assert fits, (page.viewport_size, sentence)
 
 
 def run(context, base):
@@ -104,12 +127,18 @@ def run(context, base):
     source = assert_example(examples[1], 'affect')
     expect(page.locator('#cardExample')).to_be_hidden()
     assert not page.locator('#card').evaluate("card=>card.classList.contains('revealed')")
+    page.set_viewport_size({'width': 320, 'height': 640})
+    page.evaluate('cardReveal(true)')
+    assert_card_fits(page, examples[1])
     page.reload()
     assert page.evaluate('exList(words[0])') == examples
     page.evaluate('showWord(words[0],0,true,true);openWordEditor()')
     rows = page.locator('#wordEditExRows .example-edit-row')
     expect(rows.first.locator('.example-credit')).to_be_hidden()
     assert_credit(rows.last, source)
+    assert rows.last.locator('textarea').evaluate("""field =>
+        field.scrollHeight <= field.clientHeight + 1 && field.scrollWidth <= field.clientWidth + 1
+    """)
     page.evaluate('closeWordEditor(false)')
 
     page.evaluate('showWord(words[1],1,true,true);cardReveal(true)')
@@ -125,7 +154,7 @@ def run(context, base):
     expect(page.locator('#cardExample')).to_be_visible()
     sentence, = page.evaluate('exList(words[1])')
     assert_example(sentence, 'sleep')
-    expect(page.locator('#cardExample')).to_contain_text(sentence)
+    assert_card_fits(page, sentence)
     saved = page.evaluate('JSON.stringify(decks)')
 
     # Exhaust the candidates to check normalized duplicate detection.
@@ -167,7 +196,9 @@ def offline(context, base):
         localStorage.setItem('soundOn', '0');
         localStorage.setItem('activeDeckId', 'a');
         localStorage.setItem('decks', JSON.stringify([{id:'a',name:'단어장',words:[
-          {eng:'metric',kor:'미터법의'}, {eng:'narrative',kor:'이야기'}
+          {eng:'metric',kor:'미터법의'}, {eng:'narrative',kor:'이야기'},
+          {eng:'apple',kor:'사과',example:'I eat an apple.'},
+          {eng:'trapezoid',kor:'사다리꼴'}
         ]}]));
     }""")
     page.wait_for_function('!!navigator.serviceWorker.controller', timeout=60000)
@@ -176,18 +207,30 @@ def offline(context, base):
     page.evaluate('showWord(words[0],0,true,true)')
     page.locator('#cardExampleAddBtn').tap()
     page.wait_for_function('exList(words[0]).length===1')
-    assert_example(page.evaluate('exList(words[0])[0]'), 'metric')
+    assert_example(page.evaluate('exList(words[0])[0]'), 'metric', min_words=7)
 
     page.evaluate('showWord(words[1],1,true,true);openWordEditor()')
     page.locator('#wordEditExRows button[title="예문 자동으로 가져오기"]').tap()
     example = page.locator('#wordEditExRows textarea')
     expect(example).not_to_have_value('')
-    source = assert_example(example.input_value(), 'narrative')
+    source = assert_example(example.input_value(), 'narrative', min_words=7)
     assert_credit(page.locator('#wordEditExRows'), source)
     example.fill('I wrote this myself.')
     expect(page.locator('#wordEditExRows .example-credit')).to_be_hidden()
     page.evaluate('closeWordEditor(false)')
     assert not page.evaluate('exList(words[1])')
+
+    # A short example saved with the previous release still has its own attribution.
+    page.evaluate('showWord(words[2],2,true,true);openWordEditor()')
+    expect(example).to_have_value('I eat an apple.')
+    assert_credit(page.locator('#wordEditExRows'), ('1098565', 'cntrational'))
+    page.evaluate('closeWordEditor(false)')
+
+    # The collection only has short examples for this less common word.
+    page.evaluate('showWord(words[3],3,true,true)')
+    page.locator('#cardExampleAddBtn').tap()
+    page.wait_for_function('exList(words[3]).length===1')
+    assert_example(page.evaluate('exList(words[3])[0]'), 'trapezoid', min_words=3)
 
 
 if __name__ == '__main__':
