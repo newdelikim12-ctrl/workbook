@@ -1,4 +1,4 @@
-"""Search results keep English readable on narrow study and list screens."""
+"""Search results stay readable and can add a word pair to the current card."""
 import json
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -10,6 +10,7 @@ from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 WORD = 'counterbalance'
+MEANING = '균형을 맞추다. 반대쪽에 힘이나 무게를 주어 서로 상쇄하게 하다.'
 DECK = '오답노트 · 자주 헷갈리는 단어 다시 보기'
 
 
@@ -45,12 +46,15 @@ def check_text_contrast(page):
 
 
 def check_search(page, field, results, width):
-    page.locator(field).fill(WORD)
+    if page.locator(field).input_value() != WORD:
+        page.locator(field).fill(WORD)
     row = page.locator(f'{results} .gs-row')
     expect(row.locator('.gs-eng')).to_have_text(WORD)
     expect(row.locator('.gs-deck')).to_have_text(DECK)
     expect(row.locator('.gs-spk')).to_be_visible()
     expect(row.locator('.gs-example')).to_be_visible()
+    expect(row.locator('.gs-add-note')).to_be_visible()
+    assert page.locator(results).evaluate('box => box.scrollWidth <= box.clientWidth + 1')
 
     layout = row.evaluate('''row => {
         const english = row.querySelector('.gs-eng');
@@ -72,23 +76,74 @@ def check_search(page, field, results, width):
     return row
 
 
+def check_note_additions(page, row):
+    # The same headword with a different meaning is a separate note.
+    original = {'eng': WORD, 'kor': '균형추'}
+    imported = {'eng': WORD, 'kor': MEANING}
+    local = {'eng': "one's own", 'kor': '자기 자신의'}
+    source = page.evaluate("decks.find(d => d.id === 'review').words")
+    button = row.locator('.gs-add-note')
+    expect(page.locator('#gSearchResults .gs-note-target strong')).to_have_text('house')
+    button.press('Enter')
+    expect(page.locator('#gSearch')).to_have_value(WORD)
+    expect(page.locator('#front')).to_have_text('house')
+    expect(page.locator('#cardNote')).to_be_hidden()
+    expect(page.locator('#noteBack')).to_be_hidden()
+    assert page.evaluate("activeDeckId === 'main' && currentIndex === 0 && !document.querySelector('#card.revealed')")
+    assert page.evaluate('words[0].note') == [original, imported]
+    # A second press must not append a duplicate.
+    expect(button).to_contain_text('추가됨')
+    button.click()
+    assert page.evaluate('words[0].note') == [original, imported]
+
+    page.locator('#front').click()
+    expect(page.locator('#cardNote .nt-kor')).to_have_text([original['kor'], MEANING])
+    page.get_by_role('heading', name='전체 단어').click()
+    page.locator('#allWordsTools summary').click()
+    page.locator('#searchBox').fill('자기')
+    expect(page.locator('#allWordsList .wl-eng')).to_have_text([local['eng']])
+    page.locator('#allWordsList .gs-add-note').click()
+    expect(page.locator('#searchBox')).to_have_value('자기')
+    expect(page.locator('#cardNote')).to_be_visible()
+    expect(page.locator('#cardNote .nt-eng')).to_have_text([WORD, WORD, local['eng']])
+    expected = [original, imported, local]
+    assert page.evaluate('words[0].note') == expected
+    assert page.evaluate("decks.find(d => d.id === 'review').words") == source
+    assert page.evaluate('!words[1].note')
+
+    page.reload(wait_until='load')
+    page.evaluate('lsOpenInStudy(0)')
+    page.locator('#cardNoteAdd').click()
+    rows = page.locator('#noteRows .note-row')
+    expect(rows).to_have_count(len(expected))
+    for index, pair in enumerate(expected):
+        fields = rows.nth(index).locator('textarea')
+        expect(fields.nth(0)).to_have_value(pair['eng'])
+        expect(fields.nth(1)).to_have_value(pair['kor'])
+    page.keyboard.press('Escape')
+
+
 def run(browser, base, width):
     with browser.new_context(viewport={'width': width, 'height': 840},
                              service_workers='block') as context:
         context.route('**/*', lambda route: route.continue_() if route.request.url.startswith(base)
                       else route.abort())
         context.add_init_script('''(() => {
-            const {word, deck} = %s;
+            if (localStorage.getItem('decks')) return;
+            const {word, meaning, deck} = %s;
             localStorage.setItem('decks', JSON.stringify([
-                {id: 'main', name: '기본 단어장', words: [{eng: 'house', kor: '집'}]},
+                {id: 'main', name: '기본 단어장', words: [
+                    {eng: 'house', kor: '집', note: [{eng: word, kor: '균형추'}]},
+                    {eng: "one's own", kor: '자기 자신의'},
+                ]},
                 {id: 'review', kind: 'wrong', name: deck, words: [
-                    {eng: word, kor: '균형을 맞추다. 반대쪽에 힘이나 무게를 주어 서로 상쇄하게 하다.', wrong: true},
+                    {eng: word, kor: meaning, wrong: true},
                 ]},
             ]));
             localStorage.setItem('activeDeckId', 'main');
             localStorage.setItem('darkMode', '0');
             localStorage.setItem('soundOn', '0');
-        })();''' % json.dumps({'word': WORD, 'deck': DECK}))
+        })();''' % json.dumps({'word': WORD, 'meaning': MEANING, 'deck': DECK}))
         page = context.new_page()
         errors = []
         page.on('pageerror', lambda error: errors.append(str(error)))
@@ -105,10 +160,18 @@ def run(browser, base, width):
         assert page.evaluate("""() => document.querySelector('meta[name=theme-color]').content ===
             getComputedStyle(document.documentElement).getPropertyValue('--page-bg').trim()""")
 
-        check_search(page, '#gSearch', '#gSearchResults', width)
+        if width == 320:
+            idle = check_search(page, '#gSearch', '#gSearchResults', width)
+            expect(idle.locator('.gs-add-note')).to_be_disabled()
+        page.evaluate('lsOpenInStudy(0)')
+        row = check_search(page, '#gSearch', '#gSearchResults', width)
+        if width == 320:
+            check_note_additions(page, row)
         page.locator('#tabList').click()
         page.locator('#lsSearchFab').click()
         row = check_search(page, '#lsGSearch', '#lsSearchResults', width)
+        if width == 320:
+            expect(row.locator('.gs-add-note')).to_contain_text('추가됨')
         row.locator('.gs-deck').click()
         expect(page.locator('#front')).to_have_text(WORD)
         assert page.evaluate("activeDeckId === 'review'")
@@ -126,7 +189,7 @@ def main():
                 browser.close()
         finally:
             server.shutdown()
-    print('Narrow and wide search results, deck navigation, and theme controls passed.')
+    print('Narrow and wide search results, note additions, deck navigation, and theme controls passed.')
 
 
 if __name__ == '__main__':

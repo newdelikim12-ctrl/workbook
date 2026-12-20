@@ -146,7 +146,7 @@ function cardDisplaySetup(wordRecords=[],initial){
   const unexpectedFetch=url=>{requests.push(url);throw Error('Card display must not request generated information');};
   Object.assign(s.context,{currentIndex:-1,cardHistory:[],recentSeen:[],cardDir:'e2k',bothMode:false,lastMode:'all',
     autoPlay:false,autoSpeak:false,flipSpeak:false,autoPlaySpeed:3,fetch:unexpectedFetch,fetchT:unexpectedFetch,
-    fitCardExample(){},playSound(){},icon:()=>'',startCardTimer(){},updateBothModeBtn(){},updateCardDirBtn(){},
+    fitCardExample(){},updateSearchNotes(){},playSound(){},icon:()=>'',startCardTimer(){},updateBothModeBtn(){},updateCardDirBtn(){},
     updateAutoSpeakBtn(){},updateAutoPlayBtn(){},updateSpeakBtns(){},updateCardUndoBtn(){}});
   s.context.document.getElementById=element;
   for(const [start,end] of [
@@ -2089,6 +2089,23 @@ test('wrong marking commits original flags and a complete review copy with exact
   assert.deepEqual(copy.words[0].example,['Keep.']);assert.equal(copy.words[0].note[0].kor,'메모');assert.equal(copy.words[0].custom,7);
   assert.equal(copy.words[0].mastered,false);assert.equal(copy.words[0].wrong,false);assert.equal(s.data.get('wrongDeckId'),copy.id);
   s.run('words[0].eng="  ＣＡＴ  ";markWrong(0)');assert.equal(s.run('decks.find(d=>d.kind==="wrong").words.length'),1);
+});
+test('adding a search result rolls back the card and its review copy on quota or conflict',()=>{
+  for(const failure of ['quota','conflict']){
+    const s=learningMutationSetup();installEditHelpers(s);
+    s.run('markWrong(0)');
+    const before=s.run('JSON.stringify(decks)');
+    const saved=JSON.parse(s.data.get('decks'));
+    if(failure==='quota')s.context.localStorage.setItem=()=>{throw Error('full');};
+    else{saved[1].name='Newer deck';s.data.set('decks',JSON.stringify(saved));}
+    const disk=s.data.get('decks');
+    Object.assign(s.context,{noteEditorOpen:()=>false,cardDir:'e2k',renderCardNote(){assert.fail('Unexpected success');}});
+    vm.runInContext(app.slice(app.indexOf('function searchNoteDestination('),app.indexOf('function gsResultRow(')),s.context);
+    s.run('addSearchNote({dataset:{eng:"fish",kor:"물고기"}})');
+    assert.equal(s.run('JSON.stringify(decks)'),before);
+    assert.equal(s.data.get('decks'),disk);
+    assert.match(s.toasts.at(-1),/메모를 추가하지 못했어요/);
+  }
 });
 test('weekly word edits follow the original into the wrong notebook and preserve review progress',()=>{
   const s=learningMutationSetup();installEditHelpers(s);
