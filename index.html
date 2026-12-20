@@ -519,10 +519,12 @@ body.hide-mean .wl-kor.peek{filter:none;background:transparent;padding:0}
 .note-in{width:100%;box-sizing:border-box;margin-top:10px;padding:11px 12px;font-size:var(--fs-md)}
 .cf-add-row{width:100%;margin-top:8px;padding:8px;background:var(--h3-bg);border:1px dashed var(--accent-soft);color:var(--text-main);font-size:var(--fs-sm);box-shadow:none}
 #noteDelBtn{width:100%;margin-top:8px;padding:6px;background:transparent;color:var(--danger);font-size:var(--fs-sm);box-shadow:none}
-.example-edit-row{display:flex;gap:6px;align-items:flex-start}
+.example-edit-row{display:grid;grid-template-columns:minmax(0,1fr) 34px 28px;gap:6px;align-items:start}
+.example-credit{grid-column:1/-1;font-size:var(--fs-xs);color:var(--muted);overflow-wrap:anywhere}
+.example-credit a{color:inherit;text-underline-offset:2px}
 .example-edit-row textarea{resize:none}
 .example-edit-row button,.note-row .nr-del{flex:0 0 auto;margin-top:10px;width:34px;height:40px;padding:0;border:1px solid var(--input-border);background:var(--h3-bg);color:var(--text-main);font-size:var(--fs-lg);line-height:1;box-shadow:none}
-.example-edit-row :last-child,.note-row .nr-del{width:28px;color:var(--danger)}
+.example-edit-row button:last-of-type,.note-row .nr-del{width:28px;color:var(--danger)}
 .example-edit-row button:hover,.note-row .nr-del:hover{background:var(--h3-bg-hover);filter:none}
 textarea.note-in{height:auto;min-height:56px;line-height:1.45;resize:none}
 .note-row{display:flex;gap:6px;align-items:flex-start}
@@ -1068,8 +1070,8 @@ body.capture-open #tabBar{position:fixed;left:50%;bottom:max(10px,env(safe-area-
 <div class="flashcard" id="card" onclick="cardClick()">
 <div class="card-toolbar" onclick="event.stopPropagation()">
 <button id="cardListBtn" onclick="event.stopPropagation();cardOpenInList()" title="목록학습에서 이 단어 보기"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg> <span class="lbl">목록</span></button>
-<div class="card-example-actions" role="group" aria-label="네이버 예문">
-<button id="cardExampleAddBtn" type="button" disabled onclick="addCardExample()" title="네이버에서 예문 하나를 찾아 바로 저장" aria-label="네이버 예문 추가">＋ 예문</button>
+<div class="card-example-actions" role="group" aria-label="예문 도구">
+<button id="cardExampleAddBtn" type="button" disabled onclick="addCardExample()" title="짧은 영어 예문 하나를 찾아 바로 저장" aria-label="짧은 영어 예문 추가">＋ 예문</button>
 <button id="cardNaverBtn" type="button" disabled onclick="event.stopPropagation();openNaverExample()" onkeydown="if(event.key==='Enter'||event.key===' ')event.stopPropagation()" title="네이버 예문 보기 (P)" aria-label="네이버 예문 보기 (P)" aria-keyshortcuts="P"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h3l4 3v-3h2"/><path d="M7 8h10M7 12h5M16 20l5-5M17 15h4v4"/></svg></button>
 </div>
 <button id="cardDirBtn" onclick="event.stopPropagation();toggleCardDir()" title="영어/한글 먼저 보기 전환"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg> <span class="lbl">영→한</span></button>
@@ -1503,7 +1505,7 @@ body.capture-open #tabBar{position:fixed;left:50%;bottom:max(10px,env(safe-area-
 </script>
 
 <script>
-const APP_VERSION='2026-12-20.149'; // 배포할 때마다 올려주세요
+const APP_VERSION='2026-12-20.150'; // 배포할 때마다 올려주세요
 const _ICONS={
   trash:'<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/>',
   book:'<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',list:'<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>',layers:'<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',shuffle:'<polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/>',xcircle:'<circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/>',eye:'<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',eyeoff:'<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>',check:'<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>',plus:'<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/>',repeat:'<polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>',save:'<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>',circle:'<circle cx="12" cy="12" r="10"/>',refresh:'<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>',vol:'<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/>',volx:'<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>',moon:'<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>',edit:'<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/>',branch:'<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>',msg:'<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>',sun:'<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>'};
@@ -3799,8 +3801,12 @@ function addExRow(text){
   let del=document.createElement('button');
   del.type='button'; del.textContent='🗑'; del.title='예문 줄 삭제';del.setAttribute('aria-label',del.title);
   del.onclick=function(){ row.remove(); if(!box.children.length) addExRow(); };
-  row.appendChild(ta); row.appendChild(fill); row.appendChild(del);
+  const credit=document.createElement('small');
+  credit.className='example-credit';
+  row.append(ta,fill,del,credit);
   box.appendChild(row);
+  ta.addEventListener('input',()=>updateExampleCredit(ta,credit));
+  updateExampleCredit(ta,credit);
   return ta;
 }
 function wordEditorOpen(){ let b=document.getElementById('wordEditBack'); return !!b&&b.classList.contains('show'); }
@@ -4195,8 +4201,9 @@ function openNaverExample(){
   showToast('네이버 예문을 새 창에서 열었어요');
 }
 
-// 네이버 예문만 사용한다. 뜻과 기존 예문은 이 기기에서만 비교한다.
-const _exCache=new Map();
+// 설치할 때 저장한 짧은 예문 모음에서만 찾는다. 검색어는 외부에 보내지 않는다.
+const exampleBookURL='./vendor/examples/short-en.txt?v=2026-12-20.150';
+let exampleBookPromise=null;
 async function fetchT(url,ms){
   let c=new AbortController(); let t=setTimeout(()=>c.abort(),ms||3000);
   try{
@@ -4206,61 +4213,82 @@ async function fetchT(url,ms){
     return response;
   }finally{clearTimeout(t);}
 }
-function exampleText(value){
-  if(typeof value!=='string')return '';
-  // Strip search highlights, then decode escaped punctuation as plain text.
-  const field=document.createElement('textarea');
-  field.innerHTML=value.replace(/<[^>]*>/g,'');
-  return field.value.replace(/\s+/g,' ').trim();
+async function loadExampleBook(){
+  const response=await fetchT(exampleBookURL,8000);
+  if(!response.ok)throw Error('Example book unavailable');
+  // Keep one compact string. Parse only matching rows instead of allocating
+  // tens of thousands of objects and an index on the first tap.
+  const text=(await response.text()).replaceAll('\r','');
+  if(!/^\d+\t[^\t\n]+\t[A-Z]/m.test(text))throw Error('Empty example book');
+  return text;
 }
-async function naverExamples(word){
-  const url='https://en.dict.naver.com/api3/enko/search?query='+encodeURIComponent(word)+'&range=example&page=1';
-  const response=await fetchT(url,4500);
-  if(!response.ok)return [];
-  const json=await response.json();
-  const items=json?.searchResultMap?.searchResultListMap?.EXAMPLE?.items;
-  if(!Array.isArray(items))return [];
-  return items.slice(0,20).map(item=>({
-    en:exampleText(item?.expExample1),ko:exampleText(item?.expExample2)
-  }));
+function exampleAt(text,offset){
+  if(offset<0)return null;
+  const start=text.lastIndexOf('\n',offset)+1,end=text.indexOf('\n',offset);
+  const [id,author,en]=text.slice(start,end<0?undefined:end).split('\t');
+  // Ignore matches in headers and contributor names.
+  if(!/^\d+$/.test(id)||!author||!en||offset<start+id.length+author.length+1)return null;
+  return {id,author,en};
+}
+function exampleBook(){
+  if(!exampleBookPromise){
+    exampleBookPromise=loadExampleBook().catch(error=>{
+      exampleBookPromise=null;
+      throw error;
+    });
+  }
+  return exampleBookPromise;
+}
+// 원문과 작성자는 예문 모음에 보관한다. 메모, 백업이나 읽어 주는 문장에는 섞지 않는다.
+async function updateExampleCredit(input,credit){
+  const text=input.value.trim();
+  credit.hidden=true;
+  if(!/[.!?]$/.test(text)||/[\r\n\t]/.test(text))return;
+  const book=await exampleBook().catch(()=>null);
+  const source=book&&exampleAt(book,book.indexOf('\t'+text+'\n'));
+  if(!source||!credit.isConnected||input.value.trim()!==text)return;
+  const original=document.createElement('a');
+  original.href='https://tatoeba.org/en/sentences/show/'+source.id;
+  original.textContent='Tatoeba · '+source.author;
+  const license=document.createElement('a');
+  license.href='https://creativecommons.org/licenses/by/2.0/fr/';
+  license.textContent='CC BY 2.0 FR';
+  for(const link of [original,license]){link.target='_blank';link.rel='noopener noreferrer';}
+  credit.replaceChildren(original,' · ',license);
+  credit.hidden=false;
 }
 function exampleKey(text){
   return text.normalize('NFKC').toLowerCase().replace(/[’‘]/g,"'").replace(/\s+/g,' ').trim();
 }
-function rankExamples(list,word,meaning){
-  const term=exampleKey(word).replace(/[^a-z0-9']+/g,' ').trim();
-  if(!term)return [];
-  const forms=[term+'s',term+'es',term+'ed',term+'ing'];
-  if(term.endsWith('e'))forms.push(term+'d',term.slice(0,-1)+'ing');
-  if(/[^aeiou]y$/.test(term))forms.push(term.slice(0,-1)+'ies',term.slice(0,-1)+'ied');
-  const tokens=meaning.match(/[가-힣]+/g)||[];
-  const keywords=tokens.map(t=>t.replace(/(하다|되다|이다|을|를|이|가|에|의|다)$/,'')).filter(t=>t.length>=2);
-  const seen=new Set(),ranked=[];
-  for(const {en,ko} of list){
-    const text=exampleKey(en);
-    if(!text||seen.has(text)||en.length>160||!text.includes(' ')||/(?:…|\.\.\.)$/.test(text))continue;
-    // Match whole words and phrases, so e.g. "art" never picks "start".
-    const words=' '+text.replace(/[^a-z0-9']+/g,' ')+' ';
-    const exact=words.includes(' '+term+' ');
-    if(!exact&&!forms.some(form=>words.includes(' '+form+' ')))continue;
-    seen.add(text);
-    const sense=keywords.some(key=>ko.includes(key));
-    const score=(sense?100:0)+(exact?30:0)+(/[.!?]["'”]?$/.test(en)?12:0)-Math.abs(en.length-38)/5;
-    ranked.push({en,ko,score});
+function rankExamples(book,word){
+  const term=exampleKey(word).replace(/[-‐‑]/g,' ').replace(/\s+/g,' ');
+  if(!/^[a-z]+(?:[' ][a-z]+)*$/.test(term))return [];
+  // Match whole terms, including conjugated phrasal verbs such as "looked up".
+  const [head,...tail]=term.split(' ');
+  const forms=[head+'s',head+'es',head+'ed',head+'ing'];
+  if(head.endsWith('e'))forms.push(head+'d',head.slice(0,-1)+'ing');
+  if(/[^aeiou]y$/.test(head))forms.push(head.slice(0,-1)+'ies',head.slice(0,-1)+'ied');
+  const variants=[term,...forms.map(form=>[form,...tail].join(' '))];
+  // Terms above contain only ASCII letters, apostrophes and spaces.
+  const pattern=new RegExp('[\\t -]('+variants.join('|').replaceAll(' ','[ -]')+')(?=[ .!?-])','gi');
+  const seen=new Set(),exact=[],other=[];
+  // The book is already ordered by simplicity. Keep the exact spelling ahead of variants.
+  for(const match of book.matchAll(pattern)){
+    const item=exampleAt(book,match.index);
+    if(!item)continue;
+    const key=exampleKey(item.en);
+    if(seen.has(key))continue;
+    seen.add(key);
+    const same=match[1].toLowerCase().replaceAll('-',' ')===term;
+    (same?exact:other).push(item);
+    if(exact.length>=12)break;
   }
-  return ranked.sort((a,b)=>b.score-a.score);
+  return exact.concat(other).slice(0,12);
 }
-async function getExamples(word,meaning=''){
-  const query=word.trim();
-  if(!query||query.length>120)return [];
-  let items=_exCache.get(query);
-  if(!items){
-    items=await naverExamples(query);
-    if(!items.length)return [];
-    if(_exCache.size>=200)_exCache.delete(_exCache.keys().next().value);
-    _exCache.set(query,items);
-  }
-  return rankExamples(items,query,meaning);
+async function getExamples(word){
+  if(!word?.trim()||word.length>120)return [];
+  const book=await exampleBook();
+  return rankExamples(book,word);
 }
 
 let pendingCardExample=null;
@@ -4280,11 +4308,12 @@ async function addCardExample(){
   const request=pendingCardExample={word,deckId:activeDeckId};
   updateCardExampleButton();
   try{
-    const list=await getExamples(eng,kor).catch(()=>[]);
+    const list=await getExamples(eng).catch(()=>null);
     if(pendingCardExample!==request||activeDeckId!==request.deckId||words[currentIndex]!==word||
        word.eng!==eng||word.kor!==kor||JSON.stringify(previous)!==JSON.stringify(exList(word))||
        wordEditorOpen()||editIndex===currentIndex||lsEditIndex===currentIndex)return;
-    if(!list.length)return showToast('네이버 예문을 가져오지 못했어요.');
+    if(!list)return showToast('예문 모음을 불러오지 못했어요. 다시 시도해 주세요.');
+    if(!list.length)return showToast('이 단어에 맞는 짧은 예문이 없어요.');
     const saved=new Set(previous.map(exampleKey));
     const next=list.find(item=>!saved.has(exampleKey(item.en)));
     if(!next)return showToast('추가할 새 예문이 없어요.');
@@ -4292,7 +4321,7 @@ async function addCardExample(){
     if(!persistWordEdit(word,eng,kor,examples))return;
     if(document.getElementById('card').classList.contains('revealed'))showExample(examples);
     playSound('memoSave');
-    showToast('네이버 예문을 하나 추가했어요.');
+    showToast('짧은 예문을 하나 추가했어요.');
   }finally{
     if(pendingCardExample===request){pendingCardExample=null;updateCardExampleButton();}
   }
@@ -4310,16 +4339,18 @@ async function exampleFill(inputId,word){
   const fields=inputId==='lsEditEx'?['lsEditEng','lsEditKor']:inputId==='editEx'?['editEng','editKor']:['wordEditEng','wordEditKor'];
   const head=document.getElementById(fields[0]),meaning=document.getElementById(fields[1]);
   const query=head?.value.trim()??word.trim(),sense=meaning?.value||'';
-  let list=await getExamples(query,sense).catch(()=>[]);
+  let list=await getExamples(query).catch(()=>null);
   if((head?.value.trim()??word.trim())!==query||(meaning?.value||'')!==sense)return;
   if(seq!==_exFillSeq) return;            // 그 사이 다른 단어로 다시 눌렀음
   if(target&&_editTarget!==target) return; // 수정 대상이 바뀌었으면 넣지 않음
   // 같은 id로 다른 단어의 수정칸이 다시 생기거나 사용자가 직접 쓴 내용은 덮어쓰지 않는다.
   if(document.getElementById(inputId)!==inp||inp.value!==originalValue) return;
-  if(!list.length) return showToast('예문을 찾지 못했어요. 직접 입력하거나 네이버 사전을 참고해 주세요');
+  if(!list)return showToast('예문 모음을 불러오지 못했어요. 다시 시도해 주세요.');
+  if(!list.length)return showToast('이 단어에 맞는 짧은 예문이 없어요.');
   let k=query.toLowerCase();
   _exFillIdx[k]=((_exFillIdx[k]??-1)+1)%list.length;
   inp.value=list[_exFillIdx[k]].en;
+  inp.dispatchEvent(new Event('input',{bubbles:true}));
   showToast('예문을 채웠어요 (다시 누르면 다음 예문)');
 }
 

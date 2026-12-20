@@ -26,18 +26,23 @@ function exampleSetup(fetch){
     setTimeout(callback){const id=++nextId;timers.set(id,callback);return id;},
     clearTimeout(id){timers.delete(id);}
   });
-  vm.runInContext(sourceBetween('async function fetchT(','function exampleText('),context);
+  vm.runInContext(sourceBetween('async function fetchT(','async function loadExampleBook('),context);
   return {timers,request:(url,timeout=10)=>context.fetchT(url,timeout)};
 }
 
-test('Naver example ranking accepts whole phrases and regular forms, rejecting unrelated fragments',()=>{
+test('Local example ranking accepts whole phrases and regular forms, rejecting unrelated fragments',()=>{
   const context=vm.createContext({});
-  vm.runInContext(sourceBetween('function exampleKey(','async function getExamples('),context);
+  vm.runInContext(sourceBetween('function exampleAt(','function exampleBook(')+
+    sourceBetween('function exampleKey(','async function getExamples('),context);
   const select=(word,...sentences)=>plain(context.rankExamples(
-    sentences.map(en=>({en,ko:''})),word,''
+    sentences.map((en,i)=>i+'\tWriter\t'+en).join('\n'),word
   )).map(item=>item.en);
-  assert.deepEqual(select('art','We start now.','They like art…','I study art.'),['I study art.']);
+  assert.deepEqual(select('art','We start now.','They need a cart.','I study art.'),['I study art.']);
   assert.deepEqual(select('go','Thank God.'),[]);
+  assert.deepEqual(select('writer','We are ready.'),[]);
+  assert.deepEqual(select('look up','She looked up a word.','Look up this word.'),['Look up this word.','She looked up a word.']);
+  assert.deepEqual(select('first-person','A first-person story.'),['A first-person story.']);
+  assert.deepEqual(select('a.*','A new story.'),[]);
   assert.deepEqual(select('study','She studied law.'),['She studied law.']);
   assert.deepEqual(select('make','They are making tea.'),['They are making tea.']);
   assert.deepEqual(select('look up','Look at me.','Look up the address.','LOOK UP the address.'),['Look up the address.']);

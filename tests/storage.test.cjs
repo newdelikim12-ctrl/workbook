@@ -547,9 +547,9 @@ test('opening an editor during an autoplay countdown pauses completion until the
 });
 
 function exampleFillSetup(){
-  let input={value:''},complete;
+  let input=Object.assign(new EventTarget(),{value:''}),complete;
   const toasts=[];
-  const context=vm.createContext({_editTarget:null,
+  const context=vm.createContext({_editTarget:null,Event,
     document:{getElementById:()=>input},showToast:message=>toasts.push(message),
     getExamples:()=>new Promise(resolve=>{complete=resolve;})});
   vm.runInContext(app.slice(app.indexOf('let _exFillIdx='),app.indexOf('function cardClick(')),context);
@@ -569,7 +569,11 @@ test('pending examples preserve text entered by the user while lookup runs',asyn
   assert.equal(s.input.value,'My own example.');
 });
 test('successful examples still fill the original untouched editor',async()=>{
-  const s=exampleFillSetup(),pending=s.request();s.finish();await pending;
+  const s=exampleFillSetup(),pending=s.request();
+  let updates=0;
+  s.input.addEventListener('input',()=>updates++);
+  s.finish();await pending;
+  assert.equal(updates,1);
   assert.equal(s.input.value,'A cat example.');
   assert.equal(s.toasts.some(message=>message.includes('예문을 채웠어요')),true);
 });

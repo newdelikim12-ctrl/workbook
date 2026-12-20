@@ -1,0 +1,207 @@
+"""One tap saves a short example from the bundled collection, even offline."""
+import re
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import Thread
+from urllib.parse import urlsplit
+
+from playwright.sync_api import expect, sync_playwright
+
+
+ROOT = Path(__file__).resolve().parents[1]
+EXAMPLES = '/vendor/examples/short-en.txt'
+
+
+class Quiet(SimpleHTTPRequestHandler):
+    def log_message(self, *_args):
+        pass
+
+
+def assert_example(text, word):
+    assert re.search(rf'\b{word}\b', text, re.I), text
+    assert 3 <= len(text.split()) <= 10 and text.endswith(('.', '?', '!')), text
+    with (ROOT / EXAMPLES.lstrip('/')).open(encoding='utf-8') as source:
+        for line in source:
+            if line.endswith(f'\t{text}\n'):
+                sentence_id, author, _ = line.split('\t')
+                return sentence_id, author
+    raise AssertionError(f'Not a bundled example: {text}')
+
+
+def assert_credit(row, source):
+    sentence_id, author = source
+    links = row.locator('.example-credit a')
+    expect(links.first).to_have_text(f'Tatoeba · {author}')
+    expect(links.first).to_have_attribute('href', f'https://tatoeba.org/en/sentences/show/{sentence_id}')
+    expect(links.last).to_have_text('CC BY 2.0 FR')
+    expect(links.last).to_have_attribute('href', 'https://creativecommons.org/licenses/by/2.0/fr/')
+
+
+def run(context, base):
+    requests, external, errors = [], [], []
+
+    def respond(route):
+        req = route.request
+        if not req.url.startswith(base):
+            if req.resource_type in ('fetch', 'xhr'):
+                external.append(req.url)
+            return route.abort()
+        url = urlsplit(req.url)
+        if url.path == EXAMPLES:
+            requests.append(url)
+            # Simulate an unavailable collection on the very first lookup.
+            if len(requests) == 1:
+                return route.fulfill(status=503)
+        return route.continue_()
+
+    context.route('**/*', respond)
+    context.add_init_script("""(() => {
+        if (localStorage.getItem('decks')) return;
+        localStorage.setItem('soundOn','0');
+        localStorage.setItem('activeDeckId','a');
+        localStorage.setItem('decks', JSON.stringify([{id:'a',name:'단어장',words:[
+          {eng:'affect',kor:'영향을 주다',example:'My own example.'},
+          {eng:'sleep',kor:'수면'},
+          {eng:'zzzunknownwordzzz',kor:'없는',example:'Keep this.'}
+        ]}]));
+    })()""")
+    page = context.new_page()
+    page.on('pageerror', lambda err: errors.append(str(err)))
+    page.goto(base)
+    add = page.locator('#cardExampleAddBtn')
+    expect(add).to_be_disabled()
+    page.evaluate('showWord(words[0],0,true,true)')
+    for width in (390, 320, 361, 320):
+        page.set_viewport_size({'width': width, 'height': 844})
+        # Check immediately, including the first frames after a narrow resize.
+        frames = page.locator('.card-toolbar').evaluate("""async bar => {
+          const frames=[];
+          for(let i=0;i<4;i++){
+            const box=bar.getBoundingClientRect();
+            const rects=[...bar.querySelectorAll('button')].map(b=>b.getBoundingClientRect()).sort((a,b)=>a.x-b.x);
+            frames.push(rects.map((r,j)=>Math.min(r.left-(j?rects[j-1].right:box.left),box.right-r.right,
+                r.top-box.top,box.bottom-r.bottom)));
+            await new Promise(requestAnimationFrame);
+          }
+          return frames;
+        }""")
+        assert all(len(frame) == 4 and min(frame) >= -0.5 for frame in frames), (width, frames)
+        expect(page.locator('#cardNaverBtn')).to_be_visible()
+        expect(add).to_be_visible()
+    page.evaluate('cardReveal(true);cardReveal(false)')
+    assert not requests
+    before = page.evaluate('JSON.stringify(decks)')
+    add.tap()
+    expect(add).to_be_enabled()
+    assert len(requests) == 1 and page.evaluate('JSON.stringify(decks)') == before
+
+    # Retry without reloading. Use the real data served from this checkout.
+    add.tap()
+    page.wait_for_function('exList(words[0]).length===2')
+    examples = page.evaluate('exList(words[0])')
+    assert examples[0] == 'My own example.'
+    source = assert_example(examples[1], 'affect')
+    expect(page.locator('#cardExample')).to_be_hidden()
+    assert not page.locator('#card').evaluate("card=>card.classList.contains('revealed')")
+    page.reload()
+    assert page.evaluate('exList(words[0])') == examples
+    page.evaluate('showWord(words[0],0,true,true);openWordEditor()')
+    rows = page.locator('#wordEditExRows .example-edit-row')
+    expect(rows.first.locator('.example-credit')).to_be_hidden()
+    assert_credit(rows.last, source)
+    page.evaluate('closeWordEditor(false)')
+
+    page.evaluate('showWord(words[1],1,true,true);cardReveal(true)')
+    # A failed write restores both the model and the visible examples.
+    before = page.evaluate('JSON.stringify(decks)')
+    page.evaluate('() => {window.saveNormally=saveOnly; saveOnly=()=>false}')
+    add.tap()
+    expect(add).to_be_enabled()
+    assert page.evaluate('JSON.stringify(decks)') == before
+    expect(page.locator('#cardExample')).to_be_hidden()
+    page.evaluate('() => {saveOnly=window.saveNormally}')
+    add.press('Enter')
+    expect(page.locator('#cardExample')).to_be_visible()
+    sentence, = page.evaluate('exList(words[1])')
+    assert_example(sentence, 'sleep')
+    expect(page.locator('#cardExample')).to_contain_text(sentence)
+    saved = page.evaluate('JSON.stringify(decks)')
+
+    # Exhaust the candidates to check normalized duplicate detection.
+    page.evaluate("""sentence => {
+        window.lookup = getExamples;
+        getExamples = async () => [{en:sentence.toUpperCase()}];
+    }""", sentence)
+    add.tap()
+    expect(add).to_be_enabled()
+    assert page.evaluate('JSON.stringify(decks)') == saved
+
+    page.evaluate('getExamples=window.lookup;showWord(words[2],2,true,true)')
+    add.tap()
+    expect(add).to_be_enabled()
+    # No per-word requests and no fallbacks to an external dictionary.
+    assert not external, external
+    assert len(requests) == 3 and len(set(requests)) == 1, requests
+    assert page.evaluate('JSON.stringify(decks)') == saved
+
+    # A reply for a previous card must not alter either word.
+    page.evaluate('() => {getExamples = () => new Promise(resolve => window.reply=resolve)}')
+    add.tap()
+    page.wait_for_function("typeof window.reply==='function'")
+    page.evaluate("""async () => {
+        showWord(words[0],0,true,true);
+        reply([{en:'This was for the previous card.'}]);
+        await new Promise(requestAnimationFrame);
+    }""")
+    assert page.evaluate('JSON.stringify(decks)') == saved
+    assert not errors, errors
+
+
+def offline(context, base):
+    # Install without opening any examples. A fresh offline page must work from
+    # the service worker, not from an in-memory result or previous lookup.
+    page = context.new_page()
+    page.goto(base, wait_until='domcontentloaded')
+    page.evaluate("""() => {
+        localStorage.setItem('soundOn', '0');
+        localStorage.setItem('activeDeckId', 'a');
+        localStorage.setItem('decks', JSON.stringify([{id:'a',name:'단어장',words:[
+          {eng:'metric',kor:'미터법의'}, {eng:'narrative',kor:'이야기'}
+        ]}]));
+    }""")
+    page.wait_for_function('!!navigator.serviceWorker.controller', timeout=60000)
+    context.set_offline(True)
+    page.reload(wait_until='domcontentloaded')
+    page.evaluate('showWord(words[0],0,true,true)')
+    page.locator('#cardExampleAddBtn').tap()
+    page.wait_for_function('exList(words[0]).length===1')
+    assert_example(page.evaluate('exList(words[0])[0]'), 'metric')
+
+    page.evaluate('showWord(words[1],1,true,true);openWordEditor()')
+    page.locator('#wordEditExRows button[title="예문 자동으로 가져오기"]').tap()
+    example = page.locator('#wordEditExRows textarea')
+    expect(example).not_to_have_value('')
+    source = assert_example(example.input_value(), 'narrative')
+    assert_credit(page.locator('#wordEditExRows'), source)
+    example.fill('I wrote this myself.')
+    expect(page.locator('#wordEditExRows .example-credit')).to_be_hidden()
+    page.evaluate('closeWordEditor(false)')
+    assert not page.evaluate('exList(words[1])')
+
+
+if __name__ == '__main__':
+    with ThreadingHTTPServer(('127.0.0.1', 0), partial(Quiet, directory=str(ROOT))) as server:
+        Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            with sync_playwright() as p:
+                browser = p.chromium.launch(executable_path='/usr/bin/chromium', args=['--no-sandbox'])
+                base = f'http://127.0.0.1:{server.server_port}/'
+                with browser.new_context(is_mobile=True, has_touch=True, service_workers='block') as context:
+                    run(context, base)
+                with browser.new_context(is_mobile=True, has_touch=True, service_workers='allow') as context:
+                    offline(context, base)
+                browser.close()
+        finally:
+            server.shutdown()
+    print('Local examples, retry, rollback, persistence, duplicates, stale responses and offline use passed.')
