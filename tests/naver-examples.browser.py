@@ -56,16 +56,23 @@ def run(context, base):
     add = page.locator('#cardExampleAddBtn')
     expect(add).to_be_disabled()
     page.evaluate('showWord(words[0],0,true,true)')
-    for width in (390, 320):
+    for width in (390, 320, 361, 320):
         page.set_viewport_size({'width': width, 'height': 844})
-        expect(page.locator('#cardNaverBtn')).to_be_visible()
-        expect(add).to_be_visible()
-        assert page.locator('.card-toolbar').evaluate("""bar => {
+        # Check immediately, including the first frames after a narrow resize.
+        frames = page.locator('.card-toolbar').evaluate("""async bar => {
+          const frames=[];
+          for(let i=0;i<4;i++){
             const box=bar.getBoundingClientRect();
             const rects=[...bar.querySelectorAll('button')].map(b=>b.getBoundingClientRect()).sort((a,b)=>a.x-b.x);
-            return rects.every((r,i)=>r.left>=box.left-1 && r.right<=box.right+1 &&
-                r.top>=box.top-1 && r.bottom<=box.bottom+1 && (!i || rects[i-1].right<=r.left+1));
+            frames.push(rects.map((r,j)=>Math.min(r.left-(j?rects[j-1].right:box.left),box.right-r.right,
+                r.top-box.top,box.bottom-r.bottom)));
+            await new Promise(requestAnimationFrame);
+          }
+          return frames;
         }""")
+        assert all(len(frame) == 4 and min(frame) >= -0.5 for frame in frames), (width, frames)
+        expect(page.locator('#cardNaverBtn')).to_be_visible()
+        expect(add).to_be_visible()
     page.evaluate('cardReveal(true);cardReveal(false)')
     assert not requests
     add.tap()
