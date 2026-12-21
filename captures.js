@@ -133,7 +133,13 @@ function renderItem(item){
   const titleText=item.title||(item.kind==='note'?'내 메모':item.fileName||'학습 자료');
   const title=node('h3','cn-item-title'),titleButton=action(titleText,'edit-title','cn-title-button',item.id);
   titleButton.setAttribute('aria-label',titleText+' 제목 편집');title.append(titleButton);
-  info.append(node('span','cn-item-type',item.sentence?'문장':item.kind==='pdf'?'PDF':item.kind==='image'?'IMAGE':'MEMO'),title);
+  if(item.sentence){
+   const meta=node('div','cn-sentence-meta');
+   const size=(item.sentenceSize??window.CaptureStore.sentenceSizes.normal)+'%';
+   const resize=action('글자 크기 '+size,'sentence-size','cn-size-shortcut',item.id);
+   resize.setAttribute('aria-haspopup','dialog');
+   meta.append(node('span','cn-item-type','문장'),resize);info.append(meta,title);
+  }else info.append(node('span','cn-item-type',item.kind==='pdf'?'PDF':item.kind==='image'?'IMAGE':'MEMO'),title);
   const memo=action('','edit-memo',item.kind==='note'?'cn-memo-button cn-note-text':'cn-memo-button cn-caption',item.id);
   updateMemoButton(memo,item);
   const memoArea=node('div','cn-item-memo');memoArea.append(memo);
@@ -371,7 +377,9 @@ async function onClick(e){
   }
   if(name==='new-group'){groupDialog();return;}if(name==='rename-group'){groupDialog(state.groups.find(g=>g.id===state.groupId));return;}if(name==='delete-group'){deleteGroupDialog();return;}
   if(name==='new-sentence'||name==='sentence-bottom'||name==='insert-sentence'){sentenceDialog(null,name==='insert-sentence'?id:null);return;}
-  if(name==='edit-sentence'&&item?.sentence){sentenceDialog(item);return;}
+  if((name==='edit-sentence'||name==='sentence-size')&&item?.sentence){
+   sentenceDialog(item,null,name==='sentence-size');return;
+  }
   if(name==='new-note'||name==='insert-note'){noteDialog(null,name==='insert-note'?id:null);return;}
   if(name==='edit-title'&&item){editItemInline(item,b,'title');return;}
   if(name==='edit-memo'&&item){editItemInline(item,b,item.kind==='note'?'text':'caption');return;}
@@ -400,7 +408,8 @@ async function onClick(e){
 function makeField(spec){const wrap=node('div','cn-field');const label=node('label','cn-field-label',spec.label);const input=node(spec.type==='textarea'?'textarea':spec.type==='select'?'select':'input');input.name=spec.name;input.id='cnField-'+spec.name;label.htmlFor=input.id;if(spec.type==='textarea'){input.rows=spec.rows||5;input.enterKeyHint='enter';}else if(spec.type!=='select')input.type='text';if(spec.required)input.required=true;if(spec.maxLength)input.maxLength=spec.maxLength;if(spec.options)for(const option of spec.options){const o=node('option','',option.label);o.value=option.value;input.append(o);}input.value=spec.value||'';if(spec.placeholder)input.placeholder=spec.placeholder;wrap.append(label,input);return wrap;}
 function showDialog(config){
  if(ui.editor.open)return;ui.editor.replaceChildren();const form=node('form','cn-editor-form');form.method='dialog';const title=node('h3','cn-dialog-title',config.title);title.id='cnEditorTitle';form.append(title);if(config.description)form.append(node('p','cn-dialog-description',config.description));for(const field of config.fields||[])form.append(makeField(field));const error=node('p','cn-dialog-error');error.setAttribute('role','alert');const actions=node('div','cn-dialog-actions');const cancel=node('button','cn-button cn-outline','취소');cancel.type='button';const submit=node('button','cn-button '+(config.danger?'cn-danger-solid':'cn-primary'),config.submitLabel||'저장');submit.type='submit';actions.append(cancel,submit);form.append(error,actions);ui.editor.append(form);
- cancel.addEventListener('click',()=>ui.editor.close());form.addEventListener('submit',async e=>{e.preventDefault();if(state.editorBusy||!form.reportValidity())return;const values=Object.fromEntries(new FormData(form)),controls=[...form.querySelectorAll('input,textarea,select,button')];error.textContent='';state.editorBusy=true;form.setAttribute('aria-busy','true');controls.forEach(control=>control.disabled=true);try{
+ config.controls?.(form,error);
+ cancel.addEventListener('click',()=>ui.editor.close());form.addEventListener('submit',async e=>{e.preventDefault();if(state.editorBusy||!form.reportValidity())return;const values=Object.fromEntries(new FormData(form)),controls=[...form.querySelectorAll('input:enabled,textarea:enabled,select:enabled,button:enabled')];error.textContent='';state.editorBusy=true;form.setAttribute('aria-busy','true');controls.forEach(control=>control.disabled=true);try{
   const result=await config.onSubmit(values);ui.editor.close();
   if(await refresh()&&state.visible)config.afterRefresh?.(result);
   if(config.success&&config.danger){status(config.success);if(state.visible)window.playSound?.('delete');}
@@ -408,13 +417,20 @@ function showDialog(config){
  }catch(err){if(err?.name==='CaptureDeleteConflict'||err?.name==='CaptureImageConflict')await refresh();error.textContent=errorText(err);}finally{state.editorBusy=false;form.setAttribute('aria-busy','false');controls.forEach(control=>control.disabled=false);if(!ui.editor.open)ui.editor.replaceChildren();}});
  form.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.isComposing&&e.keyCode!==229){e.preventDefault();form.requestSubmit();}});ui.editor.showModal();
  if(config.fields?.some(field=>field.type==='textarea'))window.playSound?.('memo');
- setTimeout(()=>form.querySelector('input,textarea,select,button')?.focus(),0);
+ setTimeout(()=>{
+  if(form.isConnected&&ui.editor.open)(form.querySelector('[autofocus]')||form.querySelector('input,textarea,select,button'))?.focus();
+ },0);
 }
 function groupDialog(group){showDialog({title:group?'목록 이름 변경':'새 목록 만들기',fields:[{name:'name',label:'목록 이름',required:true,maxLength:100,value:group?.name||'',placeholder:'예: 영어 독해, 시험 오답 모음'}],submitLabel:group?'변경':'만들기',sound:group?'memoSave':'add',success:group?'목록 이름을 변경했어요.':'새 목록을 만들었어요.',onSubmit:async v=>{if(group)await window.CaptureStore.renameGroup(group.id,v.name);else{const added=await window.CaptureStore.createGroup(v.name);state.groupId=added.id;}}});}
 // Keep the original line breaks and wrap words before drawing at a fixed resolution.
 // Only break inside a word when a single token is wider than the whole card.
+const sentenceTooLong='문장이 너무 길어요. 글자를 줄이거나 여러 장으로 나눠 주세요.';
 function sentenceLines(ctx,source,width){
  const lines=[];
+ const append=line=>{
+  if(lines.length>=64)throw Error(sentenceTooLong);
+  lines.push(line);
+ };
  const segmenter=typeof Intl.Segmenter==='function'?new Intl.Segmenter('ko',{granularity:'grapheme'}):null;
  const fits=value=>ctx.measureText(value).width<=width;
  for(const paragraph of source.replace(/\r\n?/g,'\n').split('\n')){
@@ -422,55 +438,113 @@ function sentenceLines(ctx,source,width){
   for(const token of paragraph.match(/\s+|\S+/gu)||[]){
    if(!token.trim()){space=token.replace(/\t/g,'    ');continue;}
    if(fits(line+space+token)){line+=space+token;space='';continue;}
-   if(line)lines.push(line);
+   if(line)append(line);
    line='';space='';
    if(fits(token)){line=token;continue;}
    for(const part of segmenter?segmenter.segment(token):token){
     const next=segmenter?part.segment:part;
-    if(line&&!fits(line+next)){lines.push(line);line='';}
+    if(line&&!fits(line+next)){append(line);line='';}
     line+=next;
    }
   }
-  lines.push(line);
+  append(line);
  }
  return lines;
 }
-async function sentenceImage(source){
- if(source.length>8192)throw Error('문장이 너무 길어요. 여러 장으로 나눠서 저장해 주세요.');
+// Preview and saved PNG share the same measured line breaks. Zooming the
+// viewer still affects the whole image independently of this font size.
+function drawSentence(canvas,source,size,preview=false){
+ if(source.length>8192)throw Error(sentenceTooLong);
  if(!source.trim())throw Error('문장을 입력해 주세요.');
- const canvas=node('canvas'),ctx=canvas.getContext('2d');
+ const ctx=canvas.getContext('2d');
  if(!ctx)throw Error('이미지를 만들 수 없어요. 잠시 후 다시 시도해 주세요.');
- const width=1440,pad=90,step=108,style=getComputedStyle(root);
- const font='500 66px '+style.fontFamily;
+ const ratio=size/window.CaptureStore.sentenceSizes.normal;
+ const width=1440,pad=90,step=Math.round(108*ratio),style=getComputedStyle(root);
+ const font='500 '+Math.round(66*ratio)+'px '+style.fontFamily;
  ctx.font=font;
  const lines=sentenceLines(ctx,source,width-pad*2);
- if(lines.length>64)throw Error('문장이 너무 길어요. 여러 장으로 나눠서 저장해 주세요.');
- const height=step*lines.length+128,scale=Math.min(1,4096/height);
+ const height=step*lines.length+128,scale=Math.min(preview ? .75 : 1,4096/height);
  canvas.width=Math.ceil(width*scale);canvas.height=Math.ceil(height*scale);
+ ctx.fillStyle=style.getPropertyValue('--surface-raised').trim()||'#1c1e21';
+ ctx.fillRect(0,0,canvas.width,canvas.height);
+ ctx.scale(scale,scale);ctx.font=font;ctx.textBaseline='middle';
+ ctx.fillStyle=style.getPropertyValue('--text-title').trim()||'#cbd0e1';
+ lines.forEach((line,i)=>ctx.fillText(line,pad,64+step*(i+.5)));
+}
+async function sentenceImage(source,size){
+ const canvas=node('canvas');
  try{
-  ctx.fillStyle=style.getPropertyValue('--surface-raised').trim()||'#1c1e21';
-  ctx.fillRect(0,0,canvas.width,canvas.height);
-  ctx.scale(scale,scale);ctx.font=font;ctx.textBaseline='middle';
-  ctx.fillStyle=style.getPropertyValue('--text-title').trim()||'#cbd0e1';
-  lines.forEach((line,i)=>ctx.fillText(line,pad,64+step*(i+.5)));
+  drawSentence(canvas,source,size);
   const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
   if(!blob)throw Error('문장을 이미지로 만들지 못했어요. 다시 시도해 주세요.');
-  return {blob,fileName:'문장.png',sentence:source};
+  return {blob,fileName:'문장.png',sentence:source,sentenceSize:size};
  }finally{canvas.width=canvas.height=0;}
 }
-function sentenceDialog(item,afterId=null){
+function sentenceControls(form,error,initial,focusSize){
+ const {min,max,step,normal}=window.CaptureStore.sentenceSizes;
+ const text=form.elements.text,slider=node('input'),amount=node('output','cn-size-value');
+ slider.type='range';slider.id='cnSentenceSize';slider.name='sentenceSize';
+ slider.min=min;slider.max=max;slider.step=step;slider.value=initial;
+ slider.autofocus=focusSize;
+ const label=node('label','cn-field-label','글자 크기');
+ label.htmlFor=slider.id;amount.setAttribute('for',slider.id);
+ const row=node('div','cn-size-row'),header=node('div','cn-size-header');
+ function button(symbol,description,getSize){
+  const b=node('button','cn-size-button',symbol);
+  b.type='button';b.setAttribute('aria-label',description);b.title=description;
+  b.addEventListener('click',()=>{slider.value=getSize();update();});
+  return b;
+ }
+ const smaller=button('−','글자 작게',()=>slider.valueAsNumber-step);
+ const larger=button('＋','글자 크게',()=>slider.valueAsNumber+step);
+ const reset=button('기본값','기본 크기 100%로 되돌리기',()=>normal);
+ header.append(label,amount,reset);
+ row.append(smaller,slider,larger);
+ const box=node('div','cn-sentence-preview'),canvas=node('canvas');
+ canvas.id='cnSentencePreview';canvas.setAttribute('aria-hidden','true');
+ box.append(canvas);
+ form.classList.add('cn-sentence-form');
+ error.before(header,row,node('div','cn-field-label','미리보기'),box);
+ let frame=0;
+ function paint(){
+  frame=0;
+  if(!form.isConnected)return;
+  const empty=!text.value.trim();
+  canvas.classList.toggle('cn-preview-empty',empty);
+  try{
+   drawSentence(canvas,empty?'이 크기로 문장이 표시돼요.':text.value,slider.valueAsNumber,true);
+   canvas.hidden=false;
+  }catch(err){
+   canvas.hidden=true;
+   error.textContent=errorText(err);
+  }
+ }
+ function update(){
+  const value=slider.valueAsNumber;
+  amount.value=value+'%';slider.setAttribute('aria-valuetext',amount.value);
+  smaller.disabled=value===min;larger.disabled=value===max;
+  error.textContent='';
+  if(!frame)frame=requestAnimationFrame(paint);
+ }
+ slider.addEventListener('input',update);
+ text.addEventListener('input',update);
+ update();
+}
+function sentenceDialog(item,afterId=null,focusSize=false){
  const groupId=state.groupId,copy=!!item?.editedFileId;
+ const initial=item?.sentenceSize??window.CaptureStore.sentenceSizes.normal;
  showDialog({
   title:item?'문장 수정':'문장 입력',
-  description:copy?'필기한 원본은 그대로 두고, 수정한 문장을 바로 아래에 새로 저장해요.':
-    '이미지처럼 확대하고 형광펜이나 밑줄로 표시할 수 있어요.',
-  fields:[{name:'text',label:'문장',type:'textarea',required:true,rows:6,value:item?.text||'',
+  description:copy?'필기한 원본은 그대로 두고, 수정한 문장을 바로 아래에 새로 저장해요.':'',
+  controls:(form,error)=>sentenceControls(form,error,initial,focusSize),
+  fields:[{name:'text',label:'문장',type:'textarea',required:true,rows:4,value:item?.text||'',
     placeholder:'기억하고 싶은 문장을 입력하거나 붙여 넣으세요. Enter로 줄을 바꿀 수 있어요.'}],
   submitLabel:copy?'사본 저장':'저장',sound:item&&!copy?'memoSave':'add',
   success:copy?'필기를 보존하고 수정한 문장을 아래에 추가했어요.':item?'문장을 수정했어요.':'문장을 추가했어요.',
-  onSubmit:async({text})=>{
-   if(item&&!copy&&text===item.text)return item;
-   const file=await sentenceImage(text);
+  onSubmit:async({text,sentenceSize})=>{
+   const size=Number(sentenceSize);
+   if(item&&!copy&&text===item.text&&size===initial)return item;
+   const file=await sentenceImage(text,size);
    if(item&&!copy)return window.CaptureStore.replaceImage(item.id,file,{expectedFileId:item.fileId});
    if(copy){file.title=item.title;file.caption=item.caption;}
    const [created]=await window.CaptureStore.addFiles(groupId,[file],copy?item.id:afterId);

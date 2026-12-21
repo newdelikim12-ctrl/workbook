@@ -5,6 +5,11 @@
   const STORE_NAMES=['groups','items','files'];
   const KINDS=new Set(['image','pdf','note']);
   const ROTATIONS=new Set([0,90,180,270]);
+  const sentenceSizes=Object.freeze({min:60,max:200,step:5,normal:100});
+  function validSentenceSize(size){
+    const {min,max,step}=sentenceSizes;
+    return Number.isInteger(size)&&size>=min&&size<=max&&(size-min)%step===0;
+  }
   let opening=null;
 
   function id(prefix){
@@ -302,7 +307,9 @@
     if(!(value instanceof Blob)&&value.sentence!==undefined){
       const sentence=text(value.sentence,'문장');
       if(mime!=='image/png'||!sentence.trim())throw error('문장과 이미지를 다시 확인해 주세요.');
-      return {blob,fileName,mime,kind,sentence,title:value.title?name(value.title):'내 문장',caption:text(value.caption||'','메모')};
+      const sentenceSize=value.sentenceSize??sentenceSizes.normal;
+      if(!validSentenceSize(sentenceSize))throw error('문장 글자 크기를 확인해 주세요.');
+      return {blob,fileName,mime,kind,sentence,sentenceSize,title:value.title?name(value.title):'내 문장',caption:text(value.caption||'','메모')};
     }
     return {blob,fileName,mime,kind};
   }
@@ -314,7 +321,7 @@
       const index=insertionIndex(items,afterId);
       const added=inputs.map(file=>({
         id:id('item'),groupId,kind:file.kind,order:0,title:file.title||file.fileName,caption:file.caption||'',text:file.sentence||'',
-        ...(file.sentence?{sentence:true}:{}),
+        ...(file.sentence?{sentence:true,sentenceSize:file.sentenceSize}:{}),
         fileId:id('file'),mime:file.mime,fileName:file.fileName,size:file.blob.size,rotation:0,createdAt:now,updatedAt:now
       }));
       added.forEach((item,i)=>addFile(item.fileId,inputs[i].blob));
@@ -443,8 +450,8 @@
       if(item.kind!=='image') throw error('사진 자료만 교체할 수 있어요.');
       const group=await requireGroup(stores,item.groupId),now=Date.now();
       const updated={...item,fileId:id('file'),mime:file.mime,fileName:file.fileName,size:file.blob.size,rotation:0,updatedAt:now};
-      if(file.sentence){updated.sentence=true;updated.text=file.sentence;}
-      else if(item.sentence){delete updated.sentence;updated.text='';}
+      if(file.sentence){updated.sentence=true;updated.sentenceSize=file.sentenceSize;updated.text=file.sentence;}
+      else if(item.sentence){delete updated.sentence;delete updated.sentenceSize;updated.text='';}
       delete updated.editedFileId;
       delete updated.cleanFileId;
       delete updated.editProject;
@@ -550,6 +557,7 @@
       if(!item||!validId(item.id)||items.has(item.id)||!groups.has(item.groupId)||!KINDS.has(item.kind)||!Number.isSafeInteger(item.order)||item.order<0||!ROTATIONS.has(item.rotation)||!validTime(item.createdAt)||!validTime(item.updatedAt)) bad();
       if(['title','caption','text','mime','fileName'].some(key=>typeof item[key]!=='string')) bad();
       if(item.sentence!==undefined&&(item.sentence!==true||item.kind!=='image'||item.mime!=='image/png'||!item.text.trim())) bad();
+      if(item.sentenceSize!==undefined&&(!item.sentence||!validSentenceSize(item.sentenceSize)))bad();
       const hasEdited=item.editedFileId!==undefined,hasClean=item.cleanFileId!==undefined,hasProject=item.editProject!==undefined;
       if(hasEdited&&item.kind!=='image') bad();
       if(hasClean&&(!hasEdited||item.kind!=='image')) bad();
@@ -584,7 +592,8 @@
         editProject={document:project.document,baseFileId,assets};
       }
       items.set(item.id,{id:item.id,groupId:item.groupId,kind:item.kind,order:item.order,title:item.title,caption:item.caption,text:item.text,fileId:item.fileId,mime:item.mime,fileName:item.fileName,size:item.size,rotation:item.rotation,createdAt:item.createdAt,updatedAt:item.updatedAt,
-        ...(item.sentence?{sentence:true}:{}),...(hasEdited?{editedFileId:item.editedFileId}:{}),...(hasClean?{cleanFileId:item.cleanFileId}:{}),...(hasProject?{editProject}:{})});
+        ...(item.sentence?{sentence:true}:{}),...(item.sentenceSize!==undefined?{sentenceSize:item.sentenceSize}:{}),
+        ...(hasEdited?{editedFileId:item.editedFileId}:{}),...(hasClean?{cleanFileId:item.cleanFileId}:{}),...(hasProject?{editProject}:{})});
     }
     if(usedFiles.size!==files.size) bad();
     return {groups:[...groups.values()],items:[...items.values()],files:[...files.values()]};
@@ -632,5 +641,5 @@
     });
   }
 
-  global.CaptureStore=Object.freeze({ready,listGroups,listItems,getFile,getImageProject,createGroup,renameGroup,deleteGroup,addFiles,addNote,updateItem,saveImage,replaceImage,moveItem,reorderItem,reorderItems,removeItem,exportArchive,exportArchiveData,importArchive,prepareArchiveRestore,replaceArchive});
+  global.CaptureStore=Object.freeze({sentenceSizes,ready,listGroups,listItems,getFile,getImageProject,createGroup,renameGroup,deleteGroup,addFiles,addNote,updateItem,saveImage,replaceImage,moveItem,reorderItem,reorderItems,removeItem,exportArchive,exportArchiveData,importArchive,prepareArchiveRestore,replaceArchive});
 })(window);
