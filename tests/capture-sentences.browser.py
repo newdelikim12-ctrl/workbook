@@ -18,7 +18,16 @@ class Quiet(SimpleHTTPRequestHandler):
 
 def menu(card, action):
     card.locator('.cn-item-menu summary').click()
-    card.locator(f'.cn-item-menu [data-action="{action}"]').click()
+    button = card.locator(f'.cn-item-menu [data-action="{action}"]')
+    if action == 'edit-sentence':
+        expect(button).to_have_text('문장·글자 크기 수정')
+    button.click()
+
+
+def expect_minimal_card(card):
+    expect(card.locator('.cn-item-menu summary')).to_be_visible()
+    expect(card.locator('.cn-item-type:visible, .cn-item-title:visible, .cn-caption:visible, '
+                        '.cn-empty-memo:visible, [data-action=sentence-size]:visible')).to_have_count(0)
 
 
 def submit(page):
@@ -34,10 +43,12 @@ def sentence_layout(page, card):
     with Image.open(download.value.path()) as image:
         gray = image.convert('L')
         paper = Image.new('L', gray.size, gray.getpixel((0, 0)))
-        _, rows = ImageChops.difference(gray, paper).getprojection()
+        ink = ImageChops.difference(gray, paper)
+        _, rows = ink.getprojection()
         # Small gaps inside Korean and Latin glyphs are not line breaks.
         lines = sum(ink and not any(rows[max(0, i-12):i]) for i, ink in enumerate(rows))
-        return image.height / image.width, lines
+        left, _, right, _ = ink.getbbox()
+        return image.height / image.width, lines, (right - left) / image.width
 
 
 def mask_sentence(page, card):
@@ -67,8 +78,8 @@ def run(page, base):
     preview = page.locator('#cnSentencePreview')
     source = 'Even if it rains tomorrow, we can walk.\n\n내일 비가 와도 걸을 수 있어요.\nA < B & C > D.'
     page.locator('[data-action=new-sentence]').click()
-    expect(size).to_have_value('100')
-    for attr, limit in [('min', '60'), ('max', '200'), ('step', '5')]:
+    expect(size).to_have_value('40')
+    for attr, limit in [('min', '40'), ('max', '200'), ('step', '5')]:
         expect(size).to_have_attribute(attr, limit)
     for invalid in ('  \n ', '\n'.join(['a'] * 65), 'a' + ' ' * 8192):
         field.fill(invalid)
@@ -80,16 +91,16 @@ def run(page, base):
     expect(preview).to_be_visible()
     smaller = page.get_by_role('button', name='글자 작게', exact=True)
     larger = page.get_by_role('button', name='글자 크게', exact=True)
-    size.fill('60')
     expect(smaller).to_be_disabled()
     larger.click()
-    expect(size).to_have_value('65')
+    expect(size).to_have_value('45')
     smaller.click()
-    expect(size).to_have_value('60')
+    expect(size).to_have_value('40')
     size.fill('200')
     expect(larger).to_be_disabled()
-    page.get_by_role('button', name='기본 크기 100%로 되돌리기').click()
-    expect(size).to_have_value('100')
+    page.locator('#cnEditor').get_by_text('기본값', exact=True).click()
+    expect(size).to_have_value('40')
+    expect(smaller).to_be_disabled()
     size.fill('80')
     size.press('ArrowRight')
     expect(size).to_have_value('85')
@@ -101,12 +112,15 @@ def run(page, base):
     assert original['mime'] == 'image/png' and original['size'] > 0
     legacy = page.evaluate('CaptureStore.exportArchiveData()')
     assert page.evaluate("""archive=>{
-      archive.items[0].sentenceSize=205;
-      try{CaptureStore.prepareArchiveRestore(archive);return false;}catch{return true;}
+      return [35,205].every(size=>{
+        archive.items[0].sentenceSize=size;
+        try{CaptureStore.prepareArchiveRestore(archive);return false;}catch{return true;}
+      });
     }""", legacy)
     del legacy['items'][0]['sentenceSize']
     legacy['groups'][0]['name'] = '이전 버전 문장'
     card = page.locator(f'#cnItems [data-item-id="{original["id"]}"]')
+    expect_minimal_card(card)
     card.locator('.cn-capture-image').click()
     expect(page.locator('#cnViewer .cn-capture-image')).to_be_visible()
     page.locator('#cnViewer').get_by_role('button', name='확대', exact=True).click()
@@ -122,14 +136,31 @@ def run(page, base):
         assert high - low > 60
     page.locator('#cnFileInput').set_input_files({'name': 'photo.png', 'mimeType': 'image/png', 'buffer': png})
     expect(cards).to_have_count(2)
+    expect_minimal_card(cards.last)
     expect(cards.last.locator('[data-action=edit-sentence]')).to_have_count(0)
     expect(cards.last.locator('[data-action=sentence-size]')).to_have_count(0)
 
     # Inserting between cards, adding at the bottom and reordering work across both origins.
     menu(card, 'insert-sentence')
+    expect(size).to_have_value('40')
     field.fill('Inserted in the middle.')
     submit(page)
+    inserted = cards.nth(1)
+    expect_minimal_card(inserted)
+    assert page.evaluate('CaptureStore.listItems()')[1]['sentenceSize'] == 40
+
+    # The 40% default must shrink the actual glyphs relative to the old 100% size.
+    _, lines40, ink40 = sentence_layout(page, inserted)
+    menu(inserted, 'edit-sentence')
+    expect(size).to_have_value('40')
+    size.fill('100')
+    submit(page)
+    _, lines100, ink100 = sentence_layout(page, inserted)
+    assert lines40 == lines100 == 1
+    assert 0.35 <= ink40 / ink100 <= 0.45, (ink40, ink100)
+
     page.locator('[data-action=sentence-bottom]').click()
+    expect(size).to_have_value('40')
     field.fill('Added at the bottom.')
     submit(page)
     assert [i['text'] for i in page.evaluate('CaptureStore.listItems()')] == [
@@ -138,9 +169,13 @@ def run(page, base):
     expect(cards.nth(1)).to_have_attribute('data-item-id', original['id'])
 
     menu(card, 'edit-item')
+    expect(page.locator('#cnField-title')).to_have_value('')
+    expect(page.locator('#cnField-caption')).to_have_value('')
     page.locator('#cnField-title').fill('산책 연습')
     page.locator('#cnField-caption').fill('조건절\n복습')
     submit(page)
+    expect(card.locator('.cn-item-title')).to_have_text('산책 연습')
+    expect(card.locator('.cn-caption')).to_have_text('조건절\n복습')
     menu(card, 'edit-sentence')
     expect(field).to_have_value(source)
     expect(size).to_have_value('85')
@@ -168,9 +203,7 @@ def run(page, base):
     assert saved['sentenceSize'] == 85
 
     # A cancelled size adjustment must not change either the PNG or the stored value.
-    shortcut = card.locator('[data-action=sentence-size]')
-    shortcut.click()
-    expect(size).to_be_focused()
+    menu(card, 'edit-sentence')
     expect(size).to_have_value('85')
     size.fill('200')
     page.keyboard.press('Escape')
@@ -179,8 +212,8 @@ def run(page, base):
 
     # Only change the font size. The preview and PNG should both reflow the same text.
     before = saved
-    small_height, small_lines = sentence_layout(page, card)
-    shortcut.click()
+    small_height, small_lines, _ = sentence_layout(page, card)
+    menu(card, 'edit-sentence')
     expect(size).to_have_value('85')
     expect(field).to_have_value(updated)
     expect(preview).to_be_visible()
@@ -195,7 +228,7 @@ def run(page, base):
     for key in ('id', 'groupId', 'order', 'title', 'caption', 'text'):
         assert saved[key] == before[key], key
     assert saved['sentenceSize'] == 140 and saved['fileId'] != before['fileId']
-    large_height, large_lines = sentence_layout(page, card)
+    large_height, large_lines, _ = sentence_layout(page, card)
     assert large_height > small_height and large_lines > small_lines
     assert page.evaluate('async ()=>(await CaptureStore.exportArchiveData()).files.length') == 4
     for query in ('산책 연습', '조건절', 'UMBRELLA', '걸을 수'):
@@ -299,7 +332,8 @@ def run(page, base):
     })
     submit(page)
     page.locator('#cnGroupChips button').filter(has_text='이전 버전 문장').click()
-    cards.first.locator('[data-action=sentence-size]').click()
+    expect_minimal_card(cards.first)
+    menu(cards.first, 'edit-sentence')
     expect(field).to_have_value(source)
     expect(size).to_have_value('100')
     size.fill('120')

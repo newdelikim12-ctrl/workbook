@@ -360,7 +360,10 @@ def run():
                     click_menu(first, 'insert-files')
                 chooser.value.set_files(str(two))
                 page.wait_for_function("document.querySelectorAll('#cnItems .cn-item').length===3",timeout=20000)
-                assert cards.locator('.cn-item-title').all_inner_texts()==[one.name,two.name,document.name]
+                # Generated names are still stored and searchable without a visible header.
+                assert [i['fileName'] for i in page.evaluate('CaptureStore.listItems()')]==[one.name,two.name,document.name]
+                expect(cards.locator('.cn-item-title, .cn-caption, .cn-item-type, .cn-empty-memo')).to_have_count(0)
+                expect(cards.locator('.cn-menu-trigger:visible')).to_have_count(3)
                 page.wait_for_function("document.querySelectorAll('#cnItems .cn-capture-image').length===2")
                 assert cards.locator('.cn-item-foot').count()==0
                 menu_actions=first.locator('.cn-item-menu [data-action]')
@@ -368,9 +371,9 @@ def run():
                 assert cards.evaluate_all("""([first,second,pdf])=>{
                   const a=first.getBoundingClientRect(),b=second.getBoundingClientRect(),c=pdf.getBoundingClientRect();
                   const host=first.querySelector('.cn-media-host'),image=host.getBoundingClientRect();
-                  const memo=first.querySelector('[data-action=edit-memo]').getBoundingClientRect();
+                  const menu=first.querySelector('summary').getBoundingClientRect();
                   const imageGap=b.top-a.bottom, nextGap=c.top-b.bottom;
-                  return memo.bottom<=image.top&&a.x===b.x&&a.width===b.width&&a.bottom-image.bottom<=2&&imageGap>=0&&imageGap<=10&&imageGap<nextGap;
+                  return image.top-a.top<=2&&menu.right<=a.right&&a.x===b.x&&a.width===b.width&&a.bottom-image.bottom<=2&&imageGap>=0&&imageGap<=10&&imageGap<nextGap;
                 }""")
                 pdf_card=cards.nth(2);pdf_card.scroll_into_view_if_needed()
                 page.wait_for_function("document.querySelectorAll('#cnItems .cn-pdf-page').length===3",timeout=20000)
@@ -405,6 +408,29 @@ def run():
                 viewer.get_by_role('button',name='오른쪽으로 회전').click()
                 assert first_page.evaluate('(e)=>e.clientHeight<e.clientWidth')
                 viewer.get_by_role('button',name='자료 보기 닫기').click()
+                if width==390:
+                    # Title and memo are independent. Clearing the last one collapses the header.
+                    click_menu(first, 'edit-item')
+                    expect(page.locator('#cnField-title')).to_have_value('')
+                    page.locator('#cnField-caption').fill('설명만 보이기')
+                    page.locator('#cnEditor button[type=submit]').click()
+                    expect(first.locator('.cn-caption')).to_have_text('설명만 보이기')
+                    expect(first.locator('.cn-item-title')).to_have_count(0)
+                    click_menu(first, 'edit-item')
+                    page.locator('#cnField-title').fill(one.name)
+                    page.locator('#cnField-caption').fill('')
+                    page.locator('#cnEditor button[type=submit]').click()
+                    expect(first.locator('.cn-item-title')).to_have_text(one.name)
+                    expect(first.locator('.cn-caption')).to_have_count(0)
+                    first.locator('[data-action=edit-title]').click()
+                    first.locator('.cn-title-form input').fill('')
+                    first.locator('.cn-title-form input').press('Enter')
+                    expect(first.locator('.cn-item-title, .cn-caption, .cn-title-form')).to_have_count(0)
+                    expect(first.locator('.cn-menu-trigger')).to_be_visible()
+                    page.locator('#cnSearch').fill(one.name)
+                    expect(cards).to_have_count(1)
+                    page.locator('#cnSearch').fill('')
+                    expect(cards).to_have_count(3)
                 click_menu(first, 'insert-note')
                 page.locator('#cnField-text').fill('핵심 첫 줄');page.locator('#cnField-text').press('Enter');page.keyboard.insert_text('둘째 줄 with W and P')
                 assert page.locator('#cnEditor').evaluate('(e)=>e.open')
@@ -424,7 +450,7 @@ def run():
                 expect(page.locator('#cnEditor').get_by_label('자료 제목',exact=True)).to_be_visible()
                 expect(page.locator('#cnEditor').get_by_label('자료 메모',exact=True)).to_be_visible()
                 page.locator('#cnField-title').fill('첫 캡처');page.locator('#cnField-caption').fill('자료 메모\n보존할 줄바꿈');page.locator('#cnEditor button[type=submit]').click()
-                page.wait_for_function("document.querySelector('#cnItems .cn-item-title').textContent==='첫 캡처'")
+                page.wait_for_function("document.querySelector('#cnItems .cn-item-title')?.textContent==='첫 캡처'")
                 page.locator('[data-action=mode-list]').click();assert page.locator('#cnItems').get_attribute('data-mode')=='list'
                 first.locator('[data-action=edit-title]').click()
                 title=first.get_by_role('textbox',name='자료 제목')
@@ -448,13 +474,16 @@ def run():
                 assert first.locator('.cn-caption').inner_text()=='자료 메모\n보존할 줄바꿈'
                 memo_button.click();memo.fill('');memo_form.get_by_role('button',name='저장',exact=True).click()
                 memo_form.wait_for(state='hidden')
-                assert memo_button.inner_text()=='메모 추가'
-                memo_button.click()
-                assert memo.input_value()==''
+                expect(memo_button).to_have_count(0)
+                expect(first.locator('.cn-item-title')).to_have_text('바로 수정한 제목')
+                click_menu(first, 'edit-item')
+                expect(page.locator('#cnField-caption')).to_have_value('')
                 updated_caption='바로 적은 메모\n\n보존할 줄바꿈'
-                memo.fill('바로 적은 메모');memo.press('Enter');memo.press('Enter');page.keyboard.insert_text('보존할 줄바꿈')
-                assert memo.input_value()==updated_caption
-                memo_form.get_by_role('button',name='저장',exact=True).click();memo_form.wait_for(state='hidden')
+                field=page.locator('#cnField-caption')
+                field.fill('바로 적은 메모');field.press('Enter');field.press('Enter');page.keyboard.insert_text('보존할 줄바꿈')
+                assert field.input_value()==updated_caption
+                page.locator('#cnEditor button[type=submit]').click()
+                expect(first.locator('.cn-caption')).to_be_visible()
                 assert first.locator('.cn-caption').inner_text()==updated_caption
                 page.locator('#cnItems .cn-item').first.locator('summary').click()
                 menu=page.locator('#cnItems .cn-item').first.locator('.cn-menu-panel').bounding_box();assert menu['x']>=0 and menu['x']+menu['width']<=width
@@ -490,7 +519,7 @@ def run():
                     page.wait_for_selector('#cnItems .cn-item');assert page.locator('#cnItems .cn-item').count()==4
                     assert first.get_attribute('data-item-id')==replaced_id
                     expect(first.locator('.cn-capture-image')).to_have_js_property('naturalWidth',replacement_width)
-                    pdf_card=page.locator('#cnItems .cn-item').filter(has_text='lesson.pdf');pdf_card.scroll_into_view_if_needed()
+                    pdf_card=page.locator('#cnItems .cn-item[data-kind=pdf]');pdf_card.scroll_into_view_if_needed()
                     page.wait_for_function("document.querySelectorAll('#cnItems .cn-pdf-page').length===3",timeout=20000)
                     page.wait_for_selector('#cnItems canvas[data-rendered=true]',timeout=20000)
                     context.set_offline(False)

@@ -357,6 +357,12 @@ def run_width(browser, base, width, paths):
         # Reopened edits retain the first mask in the annotated image, while their
         # clean image excludes both old masks and new ink after rotation/cropping.
         open_editor(page,first);tool(page,'line');color(page,'#ff0000')
+        stroke = page.locator('#cneWidth')
+        assert stroke.locator('option:checked').inner_text() == '얇게'
+        # At 400 px the thin 1 px line can straddle two rows. Select 2 px
+        # here so the geometry check below has opaque red pixels to sample.
+        stroke.select_option(label='보통')
+        assert stroke.input_value() == '2'
         page.mouse.click(*coordinate(page,.15,.3))
         position_control(page,'확정').click()
         drag(page,(.15,.3),(.85,.3));action(page,'rotate').click()

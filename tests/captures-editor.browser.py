@@ -474,10 +474,14 @@ def highlighter(browser, base, image_path):
 
         open_editor(page, image_id)
         original = draft(page)
-        tool(page, 'draw')
+        width = page.locator('#cneWidth')
+        for name in ('line', 'draw'):
+            tool(page, name)
+            assert width.locator('option:checked').inner_text() == '얇게'
         choose_color(page)
-        pen_width = page.locator('#cneWidth').input_value()
+        pen_width = width.input_value()
         tool(page, 'highlight')
+        assert width.locator('option:checked').inner_text() == '얇게'
         lock = page.locator('#cneHighlightLock')
         assert lock.is_checked()
 
@@ -508,12 +512,18 @@ def highlighter(browser, base, image_path):
         draw_stroke(page, [(0.15, 0.5), (0.5, 0.78), (0.85, 0.5)], touch=True)
         assert pixel(234)[2] < 255 and pixel(150)[2] == 255
         marked = draft(page)
+        width.select_option(label='굵게')
         tool(page, 'draw')
         assert page.locator('#cneColor').input_value() == '#ff0000'
-        assert page.locator('#cneWidth').input_value() == pen_width
+        assert width.input_value() == pen_width
+        tool(page, 'highlight')
+        assert width.locator('option:checked').inner_text() == '굵게'
         save(page, image_id)
         assert stored_image(page, image_id)['hash'] == marked['hash']
         open_editor(page, image_id)
+        for name in ('highlight', 'draw', 'line'):
+            tool(page, name)
+            assert width.locator('option:checked').inner_text() == '얇게'
         assert draft(page) == marked
         tool(page, 'select')
         highlights = page.locator('#cneObjectSelect option').filter(has_text='형광펜')

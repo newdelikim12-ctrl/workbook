@@ -48,7 +48,9 @@
     root.dataset.mediaStatus='loading';
     Object.assign(root.style,{position:'relative',maxWidth:'none',boxSizing:'border-box',margin:'0 auto',width:'100%'});
     container.replaceChildren(root);
-    if(options.thumbnail) Object.assign(root.style,{maxHeight:'180px',overflow:'hidden'});
+    // The card clips tall images. Capping the centered image surface as well
+    // would crop the first lines of a screenshot or a long sentence.
+    if(options.thumbnail&&item?.kind==='pdf') Object.assign(root.style,{maxHeight:'180px',overflow:'hidden'});
     const status=node('div','cn-media-status','자료를 여는 중…');
     Object.assign(status.style,{padding:'24px 12px',textAlign:'center',fontSize:'13px',color:'var(--muted,#626262)'});
     root.appendChild(status);

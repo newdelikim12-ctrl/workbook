@@ -5,7 +5,7 @@
   const STORE_NAMES=['groups','items','files'];
   const KINDS=new Set(['image','pdf','note']);
   const ROTATIONS=new Set([0,90,180,270]);
-  const sentenceSizes=Object.freeze({min:60,max:200,step:5,normal:100});
+  const sentenceSizes=Object.freeze({min:40,max:200,step:5,normal:100,initial:40});
   function validSentenceSize(size){
     const {min,max,step}=sentenceSizes;
     return Number.isInteger(size)&&size>=min&&size<=max&&(size-min)%step===0;
@@ -291,6 +291,14 @@
       return true;
     });
   }
+  // Older records used the filename or a generated label as their title.
+  // Keep that fallback for downloads and screen readers, not as card content.
+  function fallbackTitle(item){
+    return item.sentence?'내 문장':item.kind==='note'?'메모':item.fileName||'학습 자료';
+  }
+  function itemTitle(item){
+    return item.titleSet||item.title!==fallbackTitle(item)?item.title:'';
+  }
   function fileInput(value,index){
     const blob=value instanceof Blob?value:value&&value.blob;
     if(!(blob instanceof Blob)||!blob.size) throw error('비어 있거나 읽을 수 없는 파일이 있어요.');
@@ -307,9 +315,9 @@
     if(!(value instanceof Blob)&&value.sentence!==undefined){
       const sentence=text(value.sentence,'문장');
       if(mime!=='image/png'||!sentence.trim())throw error('문장과 이미지를 다시 확인해 주세요.');
-      const sentenceSize=value.sentenceSize??sentenceSizes.normal;
+      const sentenceSize=value.sentenceSize??sentenceSizes.initial;
       if(!validSentenceSize(sentenceSize))throw error('문장 글자 크기를 확인해 주세요.');
-      return {blob,fileName,mime,kind,sentence,sentenceSize,title:value.title?name(value.title):'내 문장',caption:text(value.caption||'','메모')};
+      return {blob,fileName,mime,kind,sentence,sentenceSize,title:value.title?name(value.title):'',caption:text(value.caption||'','메모')};
     }
     return {blob,fileName,mime,kind};
   }
@@ -320,7 +328,8 @@
       const group=await requireGroup(stores,groupId),items=await groupItems(stores,groupId),now=Date.now();
       const index=insertionIndex(items,afterId);
       const added=inputs.map(file=>({
-        id:id('item'),groupId,kind:file.kind,order:0,title:file.title||file.fileName,caption:file.caption||'',text:file.sentence||'',
+        id:id('item'),groupId,kind:file.kind,order:0,title:file.title||fallbackTitle(file),caption:file.caption||'',text:file.sentence||'',
+        ...(file.title?{titleSet:true}:{}),
         ...(file.sentence?{sentence:true,sentenceSize:file.sentenceSize}:{}),
         fileId:id('file'),mime:file.mime,fileName:file.fileName,size:file.blob.size,rotation:0,createdAt:now,updatedAt:now
       }));
@@ -355,7 +364,7 @@
       if(key==='rotation'){
         if(!ROTATIONS.has(patch.rotation)) throw error('회전 값이 올바르지 않아요.');
         values.rotation=patch.rotation;
-      }else values[key]=key==='title'?name(patch[key]):text(patch[key],key==='caption'?'메모':'내용');
+      }else values[key]=key==='title'?text(patch[key],'제목').trim():text(patch[key],key==='caption'?'메모':'내용');
     }
     const expected={};
     if(options!==undefined){
@@ -371,6 +380,10 @@
       if(Object.keys(expected).some(key=>item[key]!==expected[key])) throw error('다른 창에서 내용이 변경되었어요. 입력을 복사한 뒤 다시 확인해 주세요.');
       if(item.sentence&&'text' in values)throw error('문장 수정 메뉴에서 내용을 변경해 주세요.');
       const updated={...item,...values,updatedAt:now};
+      if('title' in values){
+        if(values.title)updated.titleSet=true;
+        else{updated.title=fallbackTitle(item);delete updated.titleSet;}
+      }
       if(updated.kind==='note'&&!updated.text.trim()) throw error('메모 내용을 입력해 주세요.');
       stores.items.put(updated);touchGroup(stores,group,now);
       return updated;
@@ -452,6 +465,8 @@
       const updated={...item,fileId:id('file'),mime:file.mime,fileName:file.fileName,size:file.blob.size,rotation:0,updatedAt:now};
       if(file.sentence){updated.sentence=true;updated.sentenceSize=file.sentenceSize;updated.text=file.sentence;}
       else if(item.sentence){delete updated.sentence;delete updated.sentenceSize;updated.text='';}
+      if(!itemTitle(item))updated.title=fallbackTitle(updated);
+      else if(item.title===fallbackTitle(updated))updated.titleSet=true;
       delete updated.editedFileId;
       delete updated.cleanFileId;
       delete updated.editProject;
@@ -556,6 +571,7 @@
     for(const item of raw.items){
       if(!item||!validId(item.id)||items.has(item.id)||!groups.has(item.groupId)||!KINDS.has(item.kind)||!Number.isSafeInteger(item.order)||item.order<0||!ROTATIONS.has(item.rotation)||!validTime(item.createdAt)||!validTime(item.updatedAt)) bad();
       if(['title','caption','text','mime','fileName'].some(key=>typeof item[key]!=='string')) bad();
+      if(item.titleSet!==undefined&&(item.titleSet!==true||!item.title.trim()))bad();
       if(item.sentence!==undefined&&(item.sentence!==true||item.kind!=='image'||item.mime!=='image/png'||!item.text.trim())) bad();
       if(item.sentenceSize!==undefined&&(!item.sentence||!validSentenceSize(item.sentenceSize)))bad();
       const hasEdited=item.editedFileId!==undefined,hasClean=item.cleanFileId!==undefined,hasProject=item.editProject!==undefined;
@@ -592,7 +608,7 @@
         editProject={document:project.document,baseFileId,assets};
       }
       items.set(item.id,{id:item.id,groupId:item.groupId,kind:item.kind,order:item.order,title:item.title,caption:item.caption,text:item.text,fileId:item.fileId,mime:item.mime,fileName:item.fileName,size:item.size,rotation:item.rotation,createdAt:item.createdAt,updatedAt:item.updatedAt,
-        ...(item.sentence?{sentence:true}:{}),...(item.sentenceSize!==undefined?{sentenceSize:item.sentenceSize}:{}),
+        ...(item.titleSet?{titleSet:true}:{}),...(item.sentence?{sentence:true}:{}),...(item.sentenceSize!==undefined?{sentenceSize:item.sentenceSize}:{}),
         ...(hasEdited?{editedFileId:item.editedFileId}:{}),...(hasClean?{cleanFileId:item.cleanFileId}:{}),...(hasProject?{editProject}:{})});
     }
     if(usedFiles.size!==files.size) bad();
@@ -641,5 +657,5 @@
     });
   }
 
-  global.CaptureStore=Object.freeze({sentenceSizes,ready,listGroups,listItems,getFile,getImageProject,createGroup,renameGroup,deleteGroup,addFiles,addNote,updateItem,saveImage,replaceImage,moveItem,reorderItem,reorderItems,removeItem,exportArchive,exportArchiveData,importArchive,prepareArchiveRestore,replaceArchive});
+  global.CaptureStore=Object.freeze({sentenceSizes,itemTitle,ready,listGroups,listItems,getFile,getImageProject,createGroup,renameGroup,deleteGroup,addFiles,addNote,updateItem,saveImage,replaceImage,moveItem,reorderItem,reorderItems,removeItem,exportArchive,exportArchiveData,importArchive,prepareArchiveRestore,replaceArchive});
 })(window);
