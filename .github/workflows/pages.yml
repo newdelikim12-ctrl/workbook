@@ -32,6 +32,7 @@ jobs:
           node --check captures-image.js
           node --check captures-editor.js
           node --check word-audit.js
+          node --check word-examples.js
           node --check word-spelling.js
           node --check wrong-archive.js
       - uses: actions/setup-python@v6
@@ -69,7 +70,7 @@ jobs:
           mkdir -p _site
           cp index.html sw.js manifest.json icon-192.png icon-512.png captures-store.js captures-media.js captures.js captures.css _site/
           cp captures-image.js captures-editor.js captures-editor.css _site/
-          cp word-audit.js word-audit.css word-spelling.js _site/
+          cp word-audit.js word-audit.css word-spelling.js word-examples.js _site/
           cp wrong-archive.js wrong-archive.css _site/
           cp workbook-backup.js workbook-effects.js workbook-effects.css _site/
           cp -R vendor _site/vendor

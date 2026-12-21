@@ -2147,6 +2147,46 @@ test('original example and note edits merge without deleting locally added revie
   assert.deepEqual(stored.example,['Review example.','Shared example.','New example.']);
   assert.deepEqual(stored.note,[{eng:'',kor:'오답노트 메모'},{eng:'feline',kor:'공유 메모'},{eng:'',kor:'새 원본 메모'}]);
 });
+test('example attribution follows the matching sentence through reordering, editing and removal',()=>{
+  const s=setup();installEditHelpers(s);
+  const first={en:'My cat is asleep.',id:'101',author:'test1',license:'CC BY 2.0 FR'};
+  const second={en:'Where is the cat?',id:'102',author:'test2',license:'CC0 1.0'};
+  Object.assign(s.context,{first,second});
+  s.run('var word={};setExList(word,[first.en,second.en],[first,second])');
+  s.run('setExList(word,["  "+second.en,first.en],[undefined,first])');
+  assert.deepEqual(JSON.parse(s.run('JSON.stringify(word.exampleSources)')).sort((a,b)=>a.id-b.id),[first,second]);
+  s.run('setExList(word,[second.en,"My cat is sleeping."],[second,first])');
+  assert.deepEqual(JSON.parse(s.run('JSON.stringify(word.exampleSources)')),[second]);
+  s.run('setExList(word,[])');
+  assert.equal(s.run('Object.hasOwn(word,"exampleSources")||Object.hasOwn(word,"example")'),false);
+});
+test('online examples and credits save and roll back together in both linked decks',()=>{
+  const s=learningMutationSetup();installEditHelpers(s);
+  const source={en:'My cat is asleep.',id:'101',author:'test1',license:'CC BY 2.0 FR'};
+  s.context.source=source;
+  s.run('markWrong(0)');
+  assert.equal(s.run('persistWordEdit(words[0],"cat","고양이",["Keep.",source.en],[source])'),true);
+  const disk=s.data.get('decks'),before=s.run('JSON.stringify(decks)');
+  const reopened=setup(Object.fromEntries(s.data));
+  const stored=JSON.parse(reopened.run('JSON.stringify(decks)'));
+  for(const word of [stored[0].words[0],stored.find(d=>d.kind==='wrong').words[0]]){
+    assert.deepEqual(word.example,['Keep.',source.en]);
+    assert.deepEqual(word.exampleSources,[source]);
+  }
+  const write=s.context.localStorage.setItem;
+  s.context.localStorage.setItem=()=>{throw Error('quota');};
+  const replace='persistWordEdit(words[0],"cat","고양이",["Keep.","My cat is sleeping."])';
+  assert.equal(s.run(replace),false);
+  assert.equal(s.run('JSON.stringify(decks)'),before);
+  assert.equal(s.data.get('decks'),disk);
+  s.context.localStorage.setItem=write;
+  assert.equal(s.run(replace),true);
+  const saved=JSON.parse(s.data.get('decks'));
+  for(const word of [saved[0].words[0],saved.find(d=>d.kind==='wrong').words[0]]){
+    assert.deepEqual(word.example,['Keep.','My cat is sleeping.']);
+    assert.equal(Object.hasOwn(word,'exampleSources'),false);
+  }
+});
 test('existing wrong copies follow their weekly word edits and survive deletion of the source',()=>{
   const s=learningMutationSetup();installEditHelpers(s);
   s.run(`decks.push({id:'review',name:'오답노트',kind:'wrong',stats:{},dupes:[],words:[

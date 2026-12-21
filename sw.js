@@ -1,7 +1,7 @@
 // 단어 연습장 서비스워커
-const CACHE='wordbook-v91';
-const RELEASE='2026-12-20.151';
-const SHELL=["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png", "./captures-store.js?v=2026-12-04.128", "./workbook-backup.js?v=2026-12-16.142", "./workbook-effects.js?v=2026-12-16.142", "./workbook-effects.css?v=2026-12-16.142", "./captures-media.js?v=2026-12-19.146", "./captures.js?v=2026-12-19.146", "./captures.css?v=2026-12-19.146", "./captures-image.js?v=2026-12-19.145", "./captures-editor.js?v=2026-12-19.146", "./captures-editor.css?v=2026-12-19.146", "./vendor/examples/short-en.txt?v=2026-12-20.151", "./vendor/pdfjs/font-assets-01.json", "./vendor/pdfjs/font-assets-02.json", "./vendor/pdfjs/font-assets-03.json", "./vendor/pdfjs/font-assets-04.json", "./vendor/pdfjs/font-assets-05.json", "./vendor/pdfjs/font-assets-06.json", "./vendor/pdfjs/font-assets-07.json", "./vendor/pdfjs/font-assets.json", "./vendor/pdfjs/jbig2_nowasm_fallback.js", "./vendor/pdfjs/openjpeg_nowasm_fallback.js", "./vendor/pdfjs/pdf.min.mjs", "./vendor/pdfjs/pdf.worker.min.mjs", "./word-audit.js?v=2026-12-16.142", "./word-audit.css?v=2026-12-16.142", "./word-spelling.js?v=2026-11-29.114", "./vendor/word-check/nspell.mjs", "./vendor/word-check/en-US.aff", "./vendor/word-check/en-US.dic", "./vendor/word-check/en-GB.aff", "./vendor/word-check/en-GB.dic", "./vendor/word-check/en-extra.txt", "./wrong-archive.js?v=2026-12-06.133", "./wrong-archive.css?v=2026-12-16.142"];
+const CACHE='wordbook-v92';
+const RELEASE='2026-12-21.152';
+const SHELL=["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png", "./captures-store.js?v=2026-12-21.152", "./workbook-backup.js?v=2026-12-16.142", "./workbook-effects.js?v=2026-12-16.142", "./workbook-effects.css?v=2026-12-16.142", "./captures-media.js?v=2026-12-21.152", "./captures.js?v=2026-12-21.152", "./captures.css?v=2026-12-21.152", "./captures-image.js?v=2026-12-19.145", "./captures-editor.js?v=2026-12-19.146", "./captures-editor.css?v=2026-12-19.146", "./vendor/examples/short-en.txt?v=2026-12-20.151", "./vendor/pdfjs/font-assets-01.json", "./vendor/pdfjs/font-assets-02.json", "./vendor/pdfjs/font-assets-03.json", "./vendor/pdfjs/font-assets-04.json", "./vendor/pdfjs/font-assets-05.json", "./vendor/pdfjs/font-assets-06.json", "./vendor/pdfjs/font-assets-07.json", "./vendor/pdfjs/font-assets.json", "./vendor/pdfjs/jbig2_nowasm_fallback.js", "./vendor/pdfjs/openjpeg_nowasm_fallback.js", "./vendor/pdfjs/pdf.min.mjs", "./vendor/pdfjs/pdf.worker.min.mjs", "./word-audit.js?v=2026-12-16.142", "./word-audit.css?v=2026-12-16.142", "./word-examples.js?v=2026-12-21.152", "./word-spelling.js?v=2026-11-29.114", "./vendor/word-check/nspell.mjs", "./vendor/word-check/en-US.aff", "./vendor/word-check/en-US.dic", "./vendor/word-check/en-GB.aff", "./vendor/word-check/en-GB.dic", "./vendor/word-check/en-extra.txt", "./wrong-archive.js?v=2026-12-06.133", "./wrong-archive.css?v=2026-12-16.142"];
 
 const ROOT_URL=new URL('./',self.registration.scope).href;
 const ENTRY_URL=new URL('./index.html',self.registration.scope).href;
@@ -84,7 +84,7 @@ self.addEventListener('fetch',event=>{
   const request=event.request;
   if(request.method!=='GET'||request.cache==='no-store')return;
   const url=new URL(request.url);
-  if(url.hostname==='api.dictionaryapi.dev')return;
+  if(url.hostname==='api.dictionaryapi.dev'||url.hostname==='api.tatoeba.org')return;
   const shellAsset=SHELL_ASSETS.includes(url.href)||(url.href.startsWith(ROOT_URL)&&url.searchParams.has('v'));
   url.search='';
   const appPage=url.href===ROOT_URL||url.href===ENTRY_URL;

@@ -163,11 +163,13 @@ def run(context, base):
         getExamples = async () => [{en:sentence.toUpperCase()}];
     }""", sentence)
     add.tap()
+    page.locator('#exampleLookupCancel').tap()
     expect(add).to_be_enabled()
     assert page.evaluate('JSON.stringify(decks)') == saved
 
     page.evaluate('getExamples=window.lookup;showWord(words[2],2,true,true)')
     add.tap()
+    page.locator('#exampleLookupCancel').tap()
     expect(add).to_be_enabled()
     # No per-word requests and no fallbacks to an external dictionary.
     assert not external, external

@@ -99,6 +99,9 @@ def resize(page, width, height, session):
     assert page.evaluate("matchMedia('(orientation: landscape)').matches") == (width > height)
     assert page.evaluate('window.workbookTestSession') == session
     page.evaluate("window.dispatchEvent(new Event('orientationchange'))")
+    # Chromium may report the new innerHeight before delivering viewport resize
+    # events. Finish the resize and its animation frame before measuring the card.
+    page.evaluate('() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))')
     assert page.evaluate('window.workbookTestOrientationLocks') == []
 
 
@@ -356,6 +359,21 @@ def fold_action_framing(page):
         return frame['top']
 
     cover_anchor = wait_for_study_frame()
+    # Resizing a window inside one breakpoint should keep an active card aligned.
+    for dimensions in ([(320, 640), (360, 800)] * 2 + [(760, 865), (680, 700)] * 2):
+        resize(page, *dimensions, session)
+        wait_for_study_frame()
+
+    # A search or a deliberate scroll to the header must not be pulled back to the card.
+    page.evaluate("window.scrollTo({top:0, behavior:'instant'})")
+    resize(page, 760, 865, session)
+    assert page.evaluate('scrollY') <= 1
+    page.locator('#gSearch').focus()
+    resize(page, 360, 800, session)
+    expect(page.locator('#gSearch')).to_be_focused()
+    assert page.evaluate('scrollY') <= 1
+    page.locator('#gSearch').blur()
+
     # Alternate screens so both folding and unfolding must realign the active card.
     for width, height in [
         (690, 690), (384, 824), (674, 680), (412, 915), (720, 720),

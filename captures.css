@@ -98,7 +98,8 @@
 #captureView .cn-empty{grid-column:1/-1;display:flex;align-items:center;flex-direction:column;text-align:center;padding:52px 24px;border:1px solid var(--input-border);border-radius:var(--radius-card,18px);background:var(--surface-raised,var(--container-bg));color:var(--text-title);font-size:var(--text-lg,16px)}
 #captureView .cn-empty-symbol{font-size:44px;color:var(--accent-soft);font-weight:300;margin-bottom:10px}
 #captureView .cn-empty p{font-size:var(--text-sm,13px);color:var(--muted);max-width:380px;margin:10px 0 0}
-#captureView .cn-bottom-actions{display:flex;justify-content:center;margin-top:var(--space-4,16px)}
+#captureView .cn-bottom-actions{display:flex;align-items:center;gap:12px;justify-content:center;margin-top:var(--space-4,16px)}
+#captureView .cn-bottom-actions [data-action=sentence-bottom]{min-height:46px;border-radius:24px}
 #captureView .cn-button.cn-add-bottom{width:48px;min-height:48px;padding:0;border-radius:50%;font-size:24px;color:var(--accent);background:var(--accent-tint,var(--h3-bg));border-color:var(--accent-soft)}
 #captureView .cn-local-note{text-align:center;font-size:var(--text-xs,11px);color:var(--muted);line-height:1.7;margin:20px 10px 12px}
 #captureView .cn-scroll-nav{position:fixed;right:max(10px,env(safe-area-inset-right));bottom:calc(max(10px,env(safe-area-inset-bottom)) + var(--cn-tab-height,60px) + 8px);z-index:30;gap:5px}
@@ -144,7 +145,9 @@
  #captureView .cn-group-title{max-width:58%;font-size:var(--text-sm,13px)}
  #captureView .cn-group-tools{gap:var(--space-2,8px)}
  #captureView .cn-dropzone{padding:15px 10px;margin:12px 0}
- #captureView .cn-upload-buttons .cn-button{font-size:var(--text-sm,13px);padding:9px 11px}
+ #captureView .cn-upload-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ #captureView .cn-upload-buttons [data-action=upload]{grid-column:1/-1}
+ #captureView .cn-upload-buttons .cn-button{font-size:var(--text-sm,13px);padding:9px 6px}
  #captureView .cn-dropzone p{margin-top:var(--space-2,8px)}
  #captureView .cn-toolbar{gap:var(--space-2,8px);flex-wrap:wrap;margin-top:var(--space-3,12px)}
  #captureView .cn-search{flex-basis:100%}

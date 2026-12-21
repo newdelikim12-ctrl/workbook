@@ -139,6 +139,38 @@
       });
     });
   }
+  // Some WebKit sessions reject Blob records, and can stall if more writes
+  // follow one in the same transaction. Probe a single tiny file once before
+  // storing any user data, leaving no probe record even on failure.
+  let fileFormat;
+  async function needsByteStorage(){
+    try{
+      await transaction(['files'],'readwrite',async stores=>{
+        const key=id('probe');
+        await request(stores.files.add({id:key,blob:new Blob(['.'])}));
+        stores.files.delete(key);
+      });
+      return false;
+    }catch(reason){
+      if(reason?.name==='UnknownError'&&/preparing Blob\/File data/i.test(reason.message))return true;
+      fileFormat=null;
+      throw reason;
+    }
+  }
+  async function writeFiles(blobs,operation){
+    // Convert before opening the transaction so it cannot close while awaiting bytes.
+    const files=new Map();
+    if(blobs.some(Boolean)&&await (fileFormat??=needsByteStorage())){
+      for(const blob of new Set(blobs))if(blob)files.set(blob,{type:blob.type,bytes:await blob.arrayBuffer()});
+    }
+    return transaction(STORE_NAMES,'readwrite',stores=>
+      operation(stores,(id,blob)=>stores.files.add({id,...(files.get(blob)||{blob})})));
+  }
+  function fileBlob(record){
+    if(record?.blob instanceof Blob)return record.blob;
+    if(record?.bytes instanceof ArrayBuffer)return new Blob([record.bytes],{type:record.type});
+    throw error('원본 파일을 찾을 수 없어요. 백업 파일이 있다면 복원해 주세요.');
+  }
   function sortGroups(groups){
     return groups.sort((a,b)=>a.createdAt-b.createdAt||a.id.localeCompare(b.id));
   }
@@ -190,9 +222,7 @@
   }
   async function getFile(fileId){
     return transaction(['files'],'readonly',async stores=>{
-      const record=await request(stores.files.get(fileId));
-      if(!record||!(record.blob instanceof Blob)) throw error('원본 파일을 찾을 수 없어요. 백업 파일이 있다면 복원해 주세요.');
-      return record.blob;
+      return fileBlob(await request(stores.files.get(fileId)));
     });
   }
   async function getImageProject(itemId,options){
@@ -208,8 +238,9 @@
       const read=fileId=>{
         if(typeof fileId!=='string'||!fileId)throw error('사진 편집 이미지가 올바르지 않아요.');
         if(!cache.has(fileId))cache.set(fileId,request(stores.files.get(fileId)).then(file=>{
-          if(!file||!(file.blob instanceof Blob)||!file.blob.size||file.blob.type!=='image/png')throw error('사진 편집 이미지를 읽지 못했어요.');
-          return file.blob;
+          const blob=fileBlob(file);
+          if(!blob.size||blob.type!=='image/png')throw error('사진 편집 이미지를 읽지 못했어요.');
+          return blob;
         }));
         return cache.get(fileId);
       };
@@ -266,19 +297,27 @@
     const kind=mime==='application/pdf'?'pdf':mime.startsWith('image/')?'image':null;
     if(!kind) throw error('이미지 또는 PDF 파일을 선택해 주세요.');
     if(!fileName) fileName=(kind==='pdf'?'PDF 자료':'캡처 이미지')+' '+(index+1)+(kind==='pdf'?'.pdf':'');
+    // A typed sentence is an ordinary image with its searchable source in the
+    // same transaction. Older images may have unrelated text of their own.
+    if(!(value instanceof Blob)&&value.sentence!==undefined){
+      const sentence=text(value.sentence,'문장');
+      if(mime!=='image/png'||!sentence.trim())throw error('문장과 이미지를 다시 확인해 주세요.');
+      return {blob,fileName,mime,kind,sentence,title:value.title?name(value.title):'내 문장',caption:text(value.caption||'','메모')};
+    }
     return {blob,fileName,mime,kind};
   }
   async function addFiles(groupId,files,afterId=null){
     const inputs=Array.from(files||[]).map(fileInput);
     if(!inputs.length) throw error('추가할 파일을 선택해 주세요.');
-    return transaction(STORE_NAMES,'readwrite',async stores=>{
+    return writeFiles(inputs.map(input=>input.blob),async (stores,addFile)=>{
       const group=await requireGroup(stores,groupId),items=await groupItems(stores,groupId),now=Date.now();
       const index=insertionIndex(items,afterId);
       const added=inputs.map(file=>({
-        id:id('item'),groupId,kind:file.kind,order:0,title:file.fileName,caption:'',text:'',
+        id:id('item'),groupId,kind:file.kind,order:0,title:file.title||file.fileName,caption:file.caption||'',text:file.sentence||'',
+        ...(file.sentence?{sentence:true}:{}),
         fileId:id('file'),mime:file.mime,fileName:file.fileName,size:file.blob.size,rotation:0,createdAt:now,updatedAt:now
       }));
-      added.forEach((item,i)=>{ stores.files.add({id:item.fileId,blob:inputs[i].blob}); });
+      added.forEach((item,i)=>addFile(item.fileId,inputs[i].blob));
       items.splice(index,0,...added);
       const ids=new Set(added.map(item=>item.id)),ordered=writeOrder(stores,items,now,ids);
       touchGroup(stores,group,now);
@@ -323,6 +362,7 @@
     return transaction(['groups','items'],'readwrite',async stores=>{
       const item=await requireItem(stores,itemId),group=await requireGroup(stores,item.groupId),now=Date.now();
       if(Object.keys(expected).some(key=>item[key]!==expected[key])) throw error('다른 창에서 내용이 변경되었어요. 입력을 복사한 뒤 다시 확인해 주세요.');
+      if(item.sentence&&'text' in values)throw error('문장 수정 메뉴에서 내용을 변경해 주세요.');
       const updated={...item,...values,updatedAt:now};
       if(updated.kind==='note'&&!updated.text.trim()) throw error('메모 내용을 입력해 주세요.');
       stores.items.put(updated);touchGroup(stores,group,now);
@@ -347,7 +387,7 @@
         ||validated.assets.some(asset=>!(asset.blob instanceof Blob)||!asset.blob.size||asset.blob.type!=='image/png'))throw error('사진 편집 프로젝트의 PNG 이미지가 올바르지 않아요.');
       project={...validated,baseBlob:value.baseBlob};
     }
-    return transaction(STORE_NAMES,'readwrite',async stores=>{
+    return writeFiles([pngBlobOrNull,cleanBlob,project?.baseBlob,...(project?.assets||[]).map(asset=>asset.blob)],async (stores,addFile)=>{
       const item=await requireItem(stores,itemId);
       if(item.kind!=='image') throw error('이미지 자료만 편집할 수 있어요.');
       if((item.editedFileId||item.fileId)!==expectedFileId){
@@ -357,16 +397,16 @@
       const updated={...item,rotation:0,updatedAt:now};
       if(pngBlobOrNull!==null){
         updated.editedFileId=id('file');
-        stores.files.add({id:updated.editedFileId,blob:pngBlobOrNull});
+        addFile(updated.editedFileId,pngBlobOrNull);
         if(cleanBlob!==undefined){
           updated.cleanFileId=id('file');
-          stores.files.add({id:updated.cleanFileId,blob:cleanBlob});
+          addFile(updated.cleanFileId,cleanBlob);
         }else delete updated.cleanFileId;
         if(project){
           const baseFileId=project.baseBlob===cleanBlob?updated.cleanFileId:id('file');
-          if(baseFileId!==updated.cleanFileId)stores.files.add({id:baseFileId,blob:project.baseBlob});
+          if(baseFileId!==updated.cleanFileId)addFile(baseFileId,project.baseBlob);
           const assets=project.assets.map(asset=>{
-            const fileId=id('file');stores.files.add({id:fileId,blob:asset.blob});return {id:asset.id,fileId};
+            const fileId=id('file');addFile(fileId,asset.blob);return {id:asset.id,fileId};
           });
           updated.editProject={document:project.document,baseFileId,assets};
         }else delete updated.editProject;
@@ -393,7 +433,7 @@
       global.URL.revokeObjectURL(url);
     }
 
-    return transaction(STORE_NAMES,'readwrite',async stores=>{
+    return writeFiles([file.blob],async (stores,addFile)=>{
       const item=await request(stores.items.get(itemId));
       if(!item||(item.editedFileId||item.fileId)!==expectedFileId){
         const conflict=error('다른 창에서 자료가 변경되었어요. 확인한 뒤 다시 시도해 주세요.');
@@ -403,12 +443,14 @@
       if(item.kind!=='image') throw error('사진 자료만 교체할 수 있어요.');
       const group=await requireGroup(stores,item.groupId),now=Date.now();
       const updated={...item,fileId:id('file'),mime:file.mime,fileName:file.fileName,size:file.blob.size,rotation:0,updatedAt:now};
+      if(file.sentence){updated.sentence=true;updated.text=file.sentence;}
+      else if(item.sentence){delete updated.sentence;updated.text='';}
       delete updated.editedFileId;
       delete updated.cleanFileId;
       delete updated.editProject;
       stores.files.delete(item.fileId);
       editFileIds(item).forEach(fileId=>stores.files.delete(fileId));
-      stores.files.add({id:updated.fileId,blob:file.blob});
+      addFile(updated.fileId,file.blob);
       stores.items.put(updated);
       touchGroup(stores,group,now);
       return updated;
@@ -480,7 +522,8 @@
     });
     const files=[];
     for(const file of snapshot.files){
-      files.push({id:file.id,type:file.blob.type,size:file.blob.size,data:encode(new Uint8Array(await file.blob.arrayBuffer()))});
+      const blob=fileBlob(file);
+      files.push({id:file.id,type:blob.type,size:blob.size,data:encode(new Uint8Array(await blob.arrayBuffer()))});
     }
     return {format:'workbook-captures',version:1,exportedAt:Date.now(),groups:snapshot.groups,items:snapshot.items,files};
   }
@@ -506,6 +549,7 @@
     for(const item of raw.items){
       if(!item||!validId(item.id)||items.has(item.id)||!groups.has(item.groupId)||!KINDS.has(item.kind)||!Number.isSafeInteger(item.order)||item.order<0||!ROTATIONS.has(item.rotation)||!validTime(item.createdAt)||!validTime(item.updatedAt)) bad();
       if(['title','caption','text','mime','fileName'].some(key=>typeof item[key]!=='string')) bad();
+      if(item.sentence!==undefined&&(item.sentence!==true||item.kind!=='image'||item.mime!=='image/png'||!item.text.trim())) bad();
       const hasEdited=item.editedFileId!==undefined,hasClean=item.cleanFileId!==undefined,hasProject=item.editProject!==undefined;
       if(hasEdited&&item.kind!=='image') bad();
       if(hasClean&&(!hasEdited||item.kind!=='image')) bad();
@@ -540,7 +584,7 @@
         editProject={document:project.document,baseFileId,assets};
       }
       items.set(item.id,{id:item.id,groupId:item.groupId,kind:item.kind,order:item.order,title:item.title,caption:item.caption,text:item.text,fileId:item.fileId,mime:item.mime,fileName:item.fileName,size:item.size,rotation:item.rotation,createdAt:item.createdAt,updatedAt:item.updatedAt,
-        ...(hasEdited?{editedFileId:item.editedFileId}:{}),...(hasClean?{cleanFileId:item.cleanFileId}:{}),...(hasProject?{editProject}:{})});
+        ...(item.sentence?{sentence:true}:{}),...(hasEdited?{editedFileId:item.editedFileId}:{}),...(hasClean?{cleanFileId:item.cleanFileId}:{}),...(hasProject?{editProject}:{})});
     }
     if(usedFiles.size!==files.size) bad();
     return {groups:[...groups.values()],items:[...items.values()],files:[...files.values()]};
@@ -553,9 +597,9 @@
     // Remap every ID before writing so restoration never replaces current work.
     const groupIds=new Map(archive.groups.map(group=>[group.id,id('group')]));
     const fileIds=new Map(archive.files.map(file=>[file.id,id('file')]));
-    await transaction(STORE_NAMES,'readwrite',stores=>{
+    await writeFiles(archive.files.map(file=>file.blob),(stores,addFile)=>{
       archive.groups.forEach(group=>stores.groups.add({...group,id:groupIds.get(group.id)}));
-      archive.files.forEach(file=>stores.files.add({id:fileIds.get(file.id),blob:file.blob}));
+      archive.files.forEach(file=>addFile(fileIds.get(file.id),file.blob));
       const ordered=sortItems(archive.items),positions=new Map();
       ordered.forEach(item=>{
         const groupId=groupIds.get(item.groupId),order=positions.get(groupId)||0;
@@ -569,11 +613,14 @@
     return ready();
   }
   async function replaceArchive(prepared,commitWorkbook){
-    return transaction(STORE_NAMES,'readwrite',stores=>{
+    return writeFiles(prepared.files.map(file=>file.blob),(stores,addFile)=>{
       for(const name of STORE_NAMES){
         const store=stores[name];
         store.clear();
-        for(const record of prepared[name]) store.add(record);
+        for(const record of prepared[name]){
+          if(name==='files')addFile(record.id,record.blob);
+          else store.add(record);
+        }
       }
       // The final read runs after all writes. Let transaction() report any earlier write failure.
       return new Promise((resolve,reject)=>{

@@ -226,7 +226,7 @@
         }
       }else{
         const url=objectURL();image=node('img','cn-capture-image');
-        image.alt=item&&item.title||item&&item.fileName||'학습 캡처';image.decoding='async';
+        image.alt=item?.sentence&&!item.editedFileId?item.text:item?.title||item?.fileName||'학습 캡처';image.decoding='async';
         await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(Error('이미지를 읽지 못했습니다.'));image.src=url;});
         if(destroyed||!root.isConnected){handle.destroy();return handle;}
         imageWidth=image.naturalWidth;imageHeight=image.naturalHeight;pageCount=1;

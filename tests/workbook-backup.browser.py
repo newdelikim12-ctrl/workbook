@@ -13,13 +13,17 @@ from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 REVIEW = 'deck_wrong_mobile'
+SOURCE = {'en': 'By serendipity, I ran into Tom and Mary in Boston.',
+          'id': '9955114', 'author': 'shekitten', 'license': 'CC0 1.0'}
 DECKS = [
     {
         'id': 'mobile-normal', 'name': '휴대폰 단어장',
         'words': [{'eng': 'take notes', 'kor': '메모하다', 'wrong': True, 'mastered': True,
                    'example': ['Take notes now.', 'Take notes again.'],
                    'note': [{'eng': 'first\nsecond', 'kor': '첫 줄\n둘째 줄'}],
-                   'wrongLinkId': 'mobile-link', 'custom': {'keep': True}}],
+                   'wrongLinkId': 'mobile-link', 'custom': {'keep': True}},
+                  {'eng': 'serendipity', 'kor': '뜻밖의 행운',
+                   'example': SOURCE['en'], 'exampleSources': [SOURCE]}],
         'stats': {'correct': 4}, 'dupes': [],
     },
     {
@@ -96,7 +100,8 @@ def add_capture_data(page, pdf):
       const bytes=Uint8Array.from(atob(pdf),character=>character.charCodeAt(0));
       const [photo]=await CaptureStore.addFiles(group.id,[
         new File([original],'사진.png',{type:'image/png'}),
-        new File([bytes],'본문.pdf',{type:'application/pdf'})
+        new File([bytes],'본문.pdf',{type:'application/pdf'}),
+        {blob:original,fileName:'문장.png',sentence:'I took notes.\\n필기했어요.'}
       ]);
       await CaptureStore.updateItem(photo.id,{title:'사진 제목',caption:'사진 메모\\n\\n둘째 문단'});
       await CaptureStore.addNote(group.id,'텍스트 메모\\n다음 줄',photo.id);
@@ -217,22 +222,43 @@ def restore_between_phones(browser, base, pdf):
         assert target.evaluate('activeDeckId') == REVIEW
         assert target.evaluate("document.documentElement.dataset.theme") == 'dark'
         assert target.evaluate('getWrongArchiveEntries()[0].word.note.extra') == 7
+        assert target.evaluate('exampleSources(decks[0].words[1])') == [SOURCE]
 
         target.locator('#tabCapture').click()
         expect(target.locator('.cn-group-title')).to_have_text('옮길 캡처 목록')
         expect(target.locator('#cnItems')).to_have_attribute('data-mode', 'list')
-        expect(target.locator('#cnItems .cn-item')).to_have_count(3)
+        expect(target.locator('#cnItems .cn-item')).to_have_count(4)
+        expect(target.locator('#cnItems [data-action=edit-sentence]')).to_have_count(1)
         target.locator('#tabStudy').click()
         open_backup(target)
         target.locator('#fullBackupFile').set_input_files({
             'name': '휴대폰-백업.json', 'mimeType': 'application/json', 'buffer': downloaded.encode('utf-8'),
         })
         expect(target.locator('#backupBox')).to_have_value('')
+        # Reproduce WebKit's rejection of Blob records in an ephemeral session.
+        # All files should survive a fresh reload as bytes, including editing layers.
+        target.evaluate("""()=>{
+          const add=IDBObjectStore.prototype.add;
+          IDBObjectStore.prototype.add=function(value,...args){
+            if(this.name==='files'&&value.blob instanceof Blob){
+              sessionStorage.setItem('blockedBlob','1');
+              throw new DOMException('Error preparing Blob/File data to be stored in object store','UnknownError');
+            }
+            return add.call(this,value,...args);
+          };
+        }""")
         click_restore(target)
         with target.expect_navigation(wait_until='domcontentloaded'):
             target.locator('#confirmBack .cf-ok').click()
         target.wait_for_function('!!window.CaptureStore')
+        assert target.evaluate("sessionStorage.getItem('blockedBlob')") == '1'
         assert snapshot(target, keys) == expected
+        assert target.evaluate("""async()=>{
+          const items=await CaptureStore.listItems();
+          const photo=items.find(item=>item.editProject),sentence=items.find(item=>item.sentence);
+          const project=await CaptureStore.getImageProject(photo.id);
+          return project.baseBlob.type==='image/png'&&(await CaptureStore.getFile(sentence.fileId)).size===sentence.size;
+        }""")
         assert not target_errors, target_errors
     finally:
         target_context.close()

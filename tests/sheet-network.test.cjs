@@ -27,8 +27,34 @@ function exampleSetup(fetch){
     clearTimeout(id){timers.delete(id);}
   });
   vm.runInContext(sourceBetween('async function fetchT(','async function loadExampleBook('),context);
-  return {timers,request:(url,timeout=10)=>context.fetchT(url,timeout)};
+  return {timers,request:(url,timeout=10,asText=false)=>context.fetchT(url,timeout,asText)};
 }
+
+test('The offline corpus reads the response only once and rejects unavailable responses',async()=>{
+  const ok=new Response('1\tWriter\tOne short sentence.');
+  ok.clone=()=>assert.fail('Do not duplicate the whole example corpus');
+  const s=exampleSetup(async url=>url==='missing'?new Response('not available',{status:503}):ok);
+  assert.equal(await s.request('corpus',10,true),'1\tWriter\tOne short sentence.');
+  assert.equal(ok.bodyUsed,true);
+  await assert.rejects(s.request('missing',10,true),/unavailable/);
+  assert.equal(s.timers.size,0);
+});
+
+test('A cached local lookup continues past its first twelve saved matches',async()=>{
+  const book=Array.from({length:15},(_,i)=>(i+1)+'\tWriter\tI have a book about the history of country '+i+'.').join('\n');
+  let reads=0;
+  const context=vm.createContext({exampleBook:async()=>{reads++;return book;}});
+  vm.runInContext(sourceBetween('function exampleAt(','function exampleBook(')+
+    sourceBetween('function exampleKey(','let pendingCardExample='),context);
+  const first=await context.getExamples('book');
+  assert.equal(first.length,12);
+  assert.strictEqual(await context.getExamples(' BOOK '),first);
+  assert.equal(reads,1);
+  const saved=new Set(first.map(row=>row.en.toLowerCase()));
+  const more=await context.getExamples('book',saved);
+  assert.deepEqual(plain(more.map(row=>row.id)),['13','14','15']);
+  assert.strictEqual(await context.getExamples('book'),first);
+});
 
 test('Local example ranking accepts whole phrases and regular forms, rejecting unrelated fragments',()=>{
   const context=vm.createContext({});
