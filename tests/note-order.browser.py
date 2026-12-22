@@ -100,8 +100,16 @@ def run(browser, base, width):
         expect(editor).to_be_hidden()
         check_card(page, ORIGINAL)
 
-        opener.click()
+        # Selecting a later field immediately on open must keep keyboard focus.
+        assert opener.evaluate("""button => {
+            button.click();
+            const fields = document.querySelectorAll('#noteRows textarea');
+            const ready = document.activeElement === fields[0];
+            fields[fields.length - 1].focus();
+            return ready;
+        }""")
         check_rows(rows, ORIGINAL)
+        expect(rows.last.locator('textarea').last).to_be_focused()
         fill_row(rows.last, EDITED)
         rows.last.locator('.nr-up').click()
         check_rows(rows, [EDITED, ORIGINAL[0]])
