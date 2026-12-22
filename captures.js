@@ -450,11 +450,10 @@ function showDialog(config){
   if(config.success&&config.danger){status(config.success);if(state.visible)window.playSound?.('delete');}
   else if(config.success)saved(config.success,config.sound);
  }catch(err){if(err?.name==='CaptureDeleteConflict'||err?.name==='CaptureImageConflict')await refresh();error.textContent=errorText(err);}finally{state.editorBusy=false;form.setAttribute('aria-busy','false');controls.forEach(control=>control.disabled=false);if(!ui.editor.open)ui.editor.replaceChildren();}});
- form.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.isComposing&&e.keyCode!==229){e.preventDefault();form.requestSubmit();}});ui.editor.showModal();
+ form.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.isComposing&&e.keyCode!==229){e.preventDefault();form.requestSubmit();}});
+ // showModal focuses the first field synchronously. Never refocus over a later selection.
+ ui.editor.showModal();
  if(config.fields?.some(field=>field.type==='textarea'))window.playSound?.('memo');
- setTimeout(()=>{
-  if(form.isConnected&&ui.editor.open)(form.querySelector('[autofocus]')||form.querySelector('input,textarea,select,button'))?.focus();
- },0);
 }
 function groupDialog(group){showDialog({title:group?'목록 이름 변경':'새 목록 만들기',fields:[{name:'name',label:'목록 이름',required:true,maxLength:100,value:group?.name||'',placeholder:'예: 영어 독해, 시험 오답 모음'}],submitLabel:group?'변경':'만들기',sound:group?'memoSave':'add',success:group?'목록 이름을 변경했어요.':'새 목록을 만들었어요.',onSubmit:async v=>{if(group)await window.CaptureStore.renameGroup(group.id,v.name);else{const added=await window.CaptureStore.createGroup(v.name);state.groupId=added.id;}}});}
 function setSentenceSize(element,size){
