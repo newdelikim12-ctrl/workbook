@@ -2094,8 +2094,8 @@ test('wrong marking commits original flags and a complete review copy with exact
   assert.equal(copy.words[0].mastered,false);assert.equal(copy.words[0].wrong,false);assert.equal(s.data.get('wrongDeckId'),copy.id);
   s.run('words[0].eng="  ＣＡＴ  ";markWrong(0)');assert.equal(s.run('decks.find(d=>d.kind==="wrong").words.length'),1);
 });
-test('adding a search result rolls back the card and its review copy on quota or conflict',()=>{
-  for(const failure of ['quota','conflict']){
+test('toggling a search note rolls back the card and its review copy on quota or conflict',()=>{
+  for(const failure of ['quota','conflict']) for(const removing of [false,true]){
     const s=learningMutationSetup();installEditHelpers(s);
     s.run('markWrong(0)');
     const before=s.run('JSON.stringify(decks)');
@@ -2105,11 +2105,23 @@ test('adding a search result rolls back the card and its review copy on quota or
     const disk=s.data.get('decks');
     Object.assign(s.context,{noteEditorOpen:()=>false,cardDir:'e2k',renderCardNote(){assert.fail('Unexpected success');}});
     vm.runInContext(app.slice(app.indexOf('function searchNoteDestination('),app.indexOf('function gsResultRow(')),s.context);
-    s.run('addSearchNote({dataset:{eng:"fish",kor:"물고기"}})');
+    const pair=removing?{eng:'kitten',kor:'메모'}:{eng:'fish',kor:'물고기'};
+    s.run(`addSearchNote({dataset:${JSON.stringify(pair)}})`);
     assert.equal(s.run('JSON.stringify(decks)'),before);
     assert.equal(s.data.get('decks'),disk);
-    assert.match(s.toasts.at(-1),/메모를 추가하지 못했어요/);
+    assert.match(s.toasts.at(-1),removing?/메모를 삭제하지 못했어요/:/메모를 추가하지 못했어요/);
   }
+});
+test('removing the last search note clears only the current card, preserving the review copy',()=>{
+  const s=learningMutationSetup();installEditHelpers(s);
+  s.run('markWrong(0)');
+  const before=JSON.parse(s.data.get('decks'));
+  Object.assign(s.context,{noteEditorOpen:()=>false,cardDir:'e2k',renderCardNote(){},fitCardExample(){}});
+  vm.runInContext(app.slice(app.indexOf('function searchNoteDestination('),app.indexOf('function gsResultRow(')),s.context);
+  s.run('addSearchNote({dataset:{eng:"kitten",kor:"메모"}})');
+  delete before[0].words[0].note;
+  assert.deepEqual(JSON.parse(s.data.get('decks')),before);
+  assert.equal(s.run('words[0].note'),undefined);
 });
 test('weekly word edits follow the original into the wrong notebook and preserve review progress',()=>{
   const s=learningMutationSetup();installEditHelpers(s);

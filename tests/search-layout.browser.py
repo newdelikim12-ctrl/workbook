@@ -1,4 +1,4 @@
-"""Search results stay readable and can add a word pair to the current card."""
+"""Search results stay readable and toggle word pairs on the current card."""
 import json
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -76,7 +76,15 @@ def check_search(page, field, results, width):
     return row
 
 
-def check_note_additions(page, row):
+def expect_note_button(button, saved):
+    expect(button).to_be_enabled()
+    expect(button).to_have_text('✓ 추가됨' if saved else '＋ 메모')
+    expect(button).to_have_attribute('aria-pressed', 'true' if saved else 'false')
+    if saved:
+        assert '삭제' in button.get_attribute('title')
+
+
+def check_note_toggle(page, row):
     # The same headword with a different meaning is a separate note.
     original = {'eng': WORD, 'kor': '균형추'}
     imported = {'eng': WORD, 'kor': MEANING}
@@ -84,6 +92,7 @@ def check_note_additions(page, row):
     source = page.evaluate("decks.find(d => d.id === 'review').words")
     button = row.locator('.gs-add-note')
     expect(page.locator('#gSearchResults .gs-note-target strong')).to_have_text('house')
+    expect_note_button(button, False)
     button.press('Enter')
     expect(page.locator('#gSearch')).to_have_value(WORD)
     expect(page.locator('#front')).to_have_text('house')
@@ -91,18 +100,45 @@ def check_note_additions(page, row):
     expect(page.locator('#noteBack')).to_be_hidden()
     assert page.evaluate("activeDeckId === 'main' && currentIndex === 0 && !document.querySelector('#card.revealed')")
     assert page.evaluate('words[0].note') == [original, imported]
-    # A second press must not append a duplicate.
-    expect(button).to_contain_text('추가됨')
+    expect_note_button(button, True)
+    button.click()
+    expect_note_button(button, False)
+    assert page.evaluate('words[0].note') == [original]
     button.click()
     assert page.evaluate('words[0].note') == [original, imported]
 
+    # A result that stays open follows the current card, even for the last note.
+    page.evaluate('showWord(words[1], 1, true, true)')
+    expect(page.locator('#gSearchResults .gs-note-target strong')).to_have_text(local['eng'])
+    expect_note_button(button, False)
+    button.click()
+    expect_note_button(button, True)
+    assert page.evaluate('words[1].note') == [imported]
+    button.click()
+    expect_note_button(button, False)
+    assert page.evaluate('!words[1].note')
+    assert page.evaluate('words[0].note') == [original, imported]
+    page.evaluate('showWord(words[0], 0, true, true)')
+    expect_note_button(button, True)
+
     page.locator('#front').click()
     expect(page.locator('#cardNote .nt-kor')).to_have_text([original['kor'], MEANING])
+    page.locator('#gSearch').fill('자기')
+    expect(row.locator('.gs-eng')).to_have_text(local['eng'])
     page.get_by_role('heading', name='전체 단어').click()
     page.locator('#allWordsTools summary').click()
     page.locator('#searchBox').fill('자기')
     expect(page.locator('#allWordsList .wl-eng')).to_have_text([local['eng']])
-    page.locator('#allWordsList .gs-add-note').click()
+    local_button = page.locator('#allWordsList .gs-add-note')
+    local_button.click()
+    expect_note_button(local_button, True)
+    expect_note_button(button, True)
+    local_button.click()
+    expect_note_button(local_button, False)
+    expect_note_button(button, False)
+    expect(page.locator('#cardNote .nt-kor')).to_have_text([original['kor'], MEANING])
+    button.click()
+    expect_note_button(local_button, True)
     expect(page.locator('#searchBox')).to_have_value('자기')
     expect(page.locator('#cardNote')).to_be_visible()
     expect(page.locator('#cardNote .nt-eng')).to_have_text([WORD, WORD, local['eng']])
@@ -163,18 +199,27 @@ def run(browser, base, width):
         if width == 320:
             idle = check_search(page, '#gSearch', '#gSearchResults', width)
             expect(idle.locator('.gs-add-note')).to_be_disabled()
+            expect(page.locator('#gSearchResults .gs-note-target')).to_contain_text('먼저 선택')
         page.evaluate('lsOpenInStudy(0)')
         row = check_search(page, '#gSearch', '#gSearchResults', width)
         if width == 320:
-            check_note_additions(page, row)
+            check_note_toggle(page, row)
         page.locator('#tabList').click()
         page.locator('#lsSearchFab').click()
         row = check_search(page, '#lsGSearch', '#lsSearchResults', width)
         if width == 320:
-            expect(row.locator('.gs-add-note')).to_contain_text('추가됨')
+            button = row.locator('.gs-add-note')
+            expect_note_button(button, True)
+            before = page.evaluate('words[0].note')
+            button.click()
+            expect_note_button(button, False)
+            assert page.evaluate('words[0].note') == [before[0], before[2]]
         row.locator('.gs-deck').click()
         expect(page.locator('#front')).to_have_text(WORD)
         assert page.evaluate("activeDeckId === 'review'")
+        if width == 320:
+            page.reload(wait_until='load')
+            assert page.evaluate("decks.find(d => d.id === 'main').words[0].note") == [before[0], before[2]]
         assert not errors, errors
 
 
@@ -189,7 +234,7 @@ def main():
                 browser.close()
         finally:
             server.shutdown()
-    print('Narrow and wide search results, note additions, deck navigation, and theme controls passed.')
+    print('Narrow and wide search results, note toggles, deck navigation, and theme controls passed.')
 
 
 if __name__ == '__main__':
