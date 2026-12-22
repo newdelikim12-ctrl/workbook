@@ -1,11 +1,12 @@
-"""Sentence cards use the same image tools, ordering and backups as uploaded photos."""
+"""Directly editable, file-free sentences and compatibility with older PNG cards."""
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from io import BytesIO
 import json
 from pathlib import Path
 from threading import Thread
 
-from PIL import Image, ImageChops
+from PIL import Image
 from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,8 +20,6 @@ class Quiet(SimpleHTTPRequestHandler):
 def menu(card, action):
     card.locator('.cn-item-menu summary').click()
     button = card.locator(f'.cn-item-menu [data-action="{action}"]')
-    if action == 'edit-sentence':
-        expect(button).to_have_text('문장·글자 크기 수정')
     button.click()
 
 
@@ -36,33 +35,115 @@ def submit(page):
     expect(page.locator('#cnStatus')).not_to_have_text('자료를 불러오는 중…')
 
 
-def sentence_layout(page, card):
-    """Measure the saved PNG itself, so a viewer-only zoom cannot pass this check."""
-    with page.expect_download() as download:
-        menu(card, 'download')
-    with Image.open(download.value.path()) as image:
-        gray = image.convert('L')
-        paper = Image.new('L', gray.size, gray.getpixel((0, 0)))
-        ink = ImageChops.difference(gray, paper)
-        _, rows = ink.getprojection()
-        # Small gaps inside Korean and Latin glyphs are not line breaks.
-        lines = sum(ink and not any(rows[max(0, i-12):i]) for i, ink in enumerate(rows))
-        left, _, right, _ = ink.getbbox()
-        return image.height / image.width, lines, (right - left) / image.width
+def expect_native(item, text, size):
+    assert item['kind'] == 'note' and item['sentence'] is True
+    assert item['text'] == text and item['sentenceSize'] == size
+    assert item['fileId'] is None and item['size'] == 0 and not item['mime']
+    assert not item['fileName'] and 'editedFileId' not in item and 'editProject' not in item
 
 
-def mask_sentence(page, card):
-    menu(card, 'edit-image')
-    page.wait_for_selector('#cneDialog[open][data-state=ready]')
-    page.locator('#cneDialog [data-cne-tool=mask]').click()
-    bounds = page.locator('#cneOverlay').bounding_box()
-    page.mouse.move(bounds['x'] + bounds['width'] * .2, bounds['y'] + bounds['height'] * .2)
-    page.mouse.down()
-    page.mouse.move(bounds['x'] + bounds['width'] * .7, bounds['y'] + bounds['height'] * .5, steps=6)
-    page.mouse.up()
-    page.locator('#cneDialog [data-cne-action=save]').click()
-    expect(page.locator('#cneDialog')).to_be_hidden()
-    expect(card.locator('[data-action=reveal-image]')).to_have_count(1)
+def text_field(card):
+    field = card.locator('textarea.cn-sentence-text')
+    expect(field).to_be_editable()
+    expect(card.locator('canvas,img,.cn-media-host,[data-action=edit-image],'
+                        '[data-action=reveal-image],[data-action=replace-image],'
+                        '[data-action=view],[data-action=download]')).to_have_count(0)
+    return field
+
+
+def expect_corner_menu(card):
+    expect_minimal_card(card)
+    assert card.evaluate("""card => {
+      const trigger = card.querySelector('.cn-menu-trigger').getBoundingClientRect();
+      const box = card.getBoundingClientRect();
+      return trigger.width > 0 && trigger.height > 0 && trigger.top >= box.top &&
+             trigger.top < box.top + 16 && trigger.right <= box.right &&
+             trigger.right > box.right - 16;
+    }""")
+
+
+def wait_saved(page, item_id, text):
+    page.wait_for_function("""async ([id, text]) =>
+        (await CaptureStore.listItems()).find(i => i.id === id)?.text === text
+    """, arg=[item_id, text])
+
+
+def fail_next_write(page):
+    page.evaluate("""() => {
+      const put = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function(...args) {
+        if (this.name !== 'items') return put.apply(this, args);
+        IDBObjectStore.prototype.put = put;
+        throw new DOMException('quota', 'QuotaExceededError');
+      };
+    }""")
+
+
+def font_size(locator):
+    return locator.evaluate('el => parseFloat(getComputedStyle(el).fontSize)')
+
+
+def check_legacy(page, cards, archive):
+    # Restore a generated PNG without an explicit size and a second one with ink.
+    image = next(i for i in archive['items'] if i['kind'] == 'image')
+    png, = archive['files']
+    legacy = dict(image, sentence=True, title='내 문장', text='Old sentence.', order=0)
+    marked = dict(legacy, id='marked', fileId='original', editedFileId='ink', order=1,
+                  text='Marked sentence.', title='필기 자료', caption='기존 메모', sentenceSize=95)
+    archive['groups'][0]['name'] = '이전 버전 문장'
+    archive['items'] = [legacy, marked]
+    archive['files'] = [png, dict(png, id='original'), dict(png, id='ink')]
+    page.locator('#cnRestoreInput').set_input_files({
+        'name': 'legacy.json', 'mimeType': 'application/json', 'buffer': json.dumps(archive).encode()
+    })
+    submit(page)
+    group = page.locator('#cnGroupChips button').filter(has_text='이전 버전 문장')
+    group.click()
+    expect(cards).to_have_count(2)
+    group_id = group.get_attribute('data-id')
+
+    def items():
+        return page.evaluate('id => CaptureStore.listItems(id)', group_id)
+
+    old, marked = items()
+    sentence = text_field(cards.first)
+    expect(sentence).to_have_value(old['text'])
+    menu(cards.first, 'edit-sentence')
+    expect(page.locator('#cnSentenceSize')).to_have_value('100')
+    page.keyboard.press('Escape')
+    assert items()[0] == old
+
+    # The first direct edit converts the record and removes its PNG atomically.
+    draft = 'Typed again.\n바로 고친 문장'
+    fail_next_write(page)
+    sentence.fill(draft)
+    sentence.press('Control+Enter')
+    expect(cards.first.locator('.cn-inline-error')).to_contain_text('저장 공간')
+    expect(sentence).to_have_value(draft)
+    assert items()[0] == old
+    assert page.evaluate('async id => (await CaptureStore.getFile(id)).size', old['fileId']) == png['size']
+    sentence.press('Control+Enter')
+    wait_saved(page, old['id'], draft)
+    converted, unchanged = items()
+    expect_native(converted, draft, 100)
+    assert unchanged == marked
+    assert not page.evaluate(
+        'async id => (await CaptureStore.exportArchiveData()).files.some(f => f.id === id)', old['fileId'])
+
+    # Never discard or shift old ink. Editing a marked sentence creates a text-only copy.
+    menu(cards.nth(1), 'edit-sentence')
+    expect(page.locator('#cnEditor button[type=submit]')).to_have_text('사본 저장')
+    expect(page.locator('#cnField-text')).to_have_value(marked['text'])
+    expect(page.locator('#cnSentenceSize')).to_have_value('95')
+    page.locator('#cnField-text').fill('A fresh copy.')
+    page.locator('#cnSentenceSize').fill('115')
+    submit(page)
+    expect(cards).to_have_count(3)
+    first, unchanged, copy = items()
+    assert first == converted and unchanged == marked
+    expect_native(copy, 'A fresh copy.', 115)
+    expect(text_field(cards.last)).to_have_value(copy['text'])
+    assert copy['title'] == marked['title'] and copy['caption'] == marked['caption']
 
 
 def run(page, base):
@@ -76,19 +157,18 @@ def run(page, base):
     field = page.locator('#cnField-text')
     size = page.locator('#cnSentenceSize')
     preview = page.locator('#cnSentencePreview')
-    source = 'Even if it rains tomorrow, we can walk.\n\n내일 비가 와도 걸을 수 있어요.\nA < B & C > D.'
+    source = 'Even if it rains tomorrow, we can walk.\n\n내일 비가 와도 걸을 수 있어요.\n<b>A</b> & C > D.'
     page.locator('[data-action=new-sentence]').click()
     expect(size).to_have_value('40')
     for attr, limit in [('min', '40'), ('max', '200'), ('step', '5')]:
         expect(size).to_have_attribute(attr, limit)
-    for invalid in ('  \n ', '\n'.join(['a'] * 65), 'a' + ' ' * 8192):
-        field.fill(invalid)
-        page.locator('#cnEditor button[type=submit]').click()
-        expect(page.locator('#cnEditor .cn-dialog-error:not(:empty)')).to_be_visible()
-        expect(field).to_have_value(invalid)
-        assert not page.evaluate('CaptureStore.listItems()')
+    field.fill('  \n ')
+    page.locator('#cnEditor button[type=submit]').click()
+    expect(page.locator('#cnEditor .cn-dialog-error:not(:empty)')).to_be_visible()
+    assert not page.evaluate('CaptureStore.listItems()')
     field.fill(source)
-    expect(preview).to_be_visible()
+    expect(preview).to_have_text(source)
+    expect(preview.locator('b,canvas,img')).to_have_count(0)
     smaller = page.get_by_role('button', name='글자 작게', exact=True)
     larger = page.get_by_role('button', name='글자 크게', exact=True)
     expect(smaller).to_be_disabled()
@@ -107,64 +187,126 @@ def run(page, base):
     submit(page)
     expect(cards).to_have_count(1)
     original, = page.evaluate('CaptureStore.listItems()')
-    assert original['kind'] == 'image' and original['sentence'] and original['text'] == source
-    assert original['sentenceSize'] == 85
-    assert original['mime'] == 'image/png' and original['size'] > 0
-    legacy = page.evaluate('CaptureStore.exportArchiveData()')
-    assert page.evaluate("""archive=>{
-      return [35,205].every(size=>{
-        archive.items[0].sentenceSize=size;
-        try{CaptureStore.prepareArchiveRestore(archive);return false;}catch{return true;}
+    expect_native(original, source, 85)
+    raw = page.evaluate('CaptureStore.exportArchiveData()')
+    assert raw['files'] == []
+    assert page.evaluate("""archive => {
+      const item = archive.items[0];
+      return [{sentenceSize:35}, {sentenceSize:205}, {sentenceSize:42},
+              {fileId:'fake-png'}, {text:'  '}, {editedFileId:'ink'}].every(patch => {
+        try {
+          CaptureStore.prepareArchiveRestore({...archive,items:[{...item,...patch}]});
+          return false;
+        } catch {return true;}
       });
-    }""", legacy)
-    del legacy['items'][0]['sentenceSize']
-    legacy['groups'][0]['name'] = '이전 버전 문장'
+    }""", raw)
     card = page.locator(f'#cnItems [data-item-id="{original["id"]}"]')
-    expect_minimal_card(card)
-    card.locator('.cn-capture-image').click()
-    expect(page.locator('#cnViewer .cn-capture-image')).to_be_visible()
-    page.locator('#cnViewer').get_by_role('button', name='확대', exact=True).click()
-    page.locator('#cnViewer [aria-label="자료 보기 닫기"]').click()
+    expect_corner_menu(card)
+    sentence = text_field(card)
+    expect(sentence).to_have_value(source)
 
-    # Downloaded cards are actual images and can also be uploaded as regular photos.
-    with page.expect_download() as download:
-        menu(card, 'download')
-    png = download.value.path().read_bytes()
-    with Image.open(download.value.path()) as image:
-        assert image.format == 'PNG' and image.width >= 640
-        low, high = image.convert('L').getextrema()
-        assert high - low > 60
-    page.locator('#cnFileInput').set_input_files({'name': 'photo.png', 'mimeType': 'image/png', 'buffer': png})
+    # Tap the actual text, erase, type, cancel, and save without opening a dialog.
+    sentence.tap()
+    expect(sentence).to_be_focused()
+    expect(page.locator('#cnEditor')).to_be_hidden()
+    card.get_by_role('button', name='비우기', exact=True).tap()
+    expect(sentence).to_be_focused()
+    expect(sentence).to_have_value('')
+    sentence.fill('Discard this.')
+    sentence.press('Escape')
+    expect(sentence).to_have_value(source)
+    # A tap on Cancel can otherwise fire blur first and save the discarded edit.
+    sentence.fill('취소할 문장')
+    card.get_by_role('button', name='취소', exact=True).tap()
+    expect(sentence).to_have_value(source)
+    assert page.evaluate('CaptureStore.listItems()')[0] == original
+    sentence.fill('')
+    sentence.blur()
+    expect(card.locator('.cn-inline-error:not(:empty)')).to_be_visible()
+    expect(sentence).to_have_value('')
+    assert page.evaluate('CaptureStore.listItems()')[0] == original
+    updated = source + '\nBring an umbrella.'
+    sentence.fill(updated)
+    sentence.blur()
+    wait_saved(page, original['id'], updated)
+    expect_native(page.evaluate('CaptureStore.listItems()')[0], updated, 85)
+    updated += '\n손으로 저장'
+    sentence.fill(updated)
+    card.get_by_role('button', name='저장', exact=True).tap()
+    wait_saved(page, original['id'], updated)
+
+    # Tab can traverse Cancel and Save before leaving the editor on desktop.
+    draft = updated + '\nKeyboard edit.'
+    sentence.fill(draft)
+    for _ in range(3):
+        page.keyboard.press('Tab')
+        if not card.locator('.cn-inline-actions :focus').count():
+            break
+        assert page.evaluate('CaptureStore.listItems()')[0]['text'] == updated
+    wait_saved(page, original['id'], draft)
+    updated = draft
+
+    # An immediate reload may interrupt IndexedDB before the blur write finishes.
+    updated += '\n새로고침해도 남는 입력'
+    sentence.fill(updated)
+    page.reload(wait_until='domcontentloaded')
+    page.locator('#tabCapture').click()
+    expect(sentence).to_have_value(updated)
+    sentence.focus()
+    sentence.press('Control+Enter')
+    wait_saved(page, original['id'], updated)
+
+    # Regular photos keep their tools and fill the card behind the menu.
+    png = BytesIO()
+    Image.new('RGB', (320, 180), '#334455').save(png, format='PNG')
+    page.locator('#cnFileInput').set_input_files({
+        'name': 'photo.png', 'mimeType': 'image/png', 'buffer': png.getvalue()
+    })
     expect(cards).to_have_count(2)
-    expect_minimal_card(cards.last)
-    expect(cards.last.locator('[data-action=edit-sentence]')).to_have_count(0)
-    expect(cards.last.locator('[data-action=sentence-size]')).to_have_count(0)
+    photo = cards.last
+    expect(photo.locator('.cn-capture-image')).to_be_visible()
+    expect_corner_menu(photo)
+    assert photo.evaluate("""card => {
+        const media = card.querySelector('.cn-media-host').getBoundingClientRect();
+        const menu = card.querySelector('.cn-menu-trigger').getBoundingClientRect();
+        return media.width >= card.clientWidth - 2 && menu.right <= media.right && menu.top >= media.top;
+    }""")
+    for action in ('edit-image', 'replace-image', 'download'):
+        expect(photo.locator(f'[data-action={action}]')).to_have_count(1)
+    expect(photo.locator('[data-action=edit-sentence]')).to_have_count(0)
+    legacy = page.evaluate('CaptureStore.exportArchiveData()')
 
-    # Inserting between cards, adding at the bottom and reordering work across both origins.
+    # Insertion, resizing and reordering work across both origins.
     menu(card, 'insert-sentence')
     expect(size).to_have_value('40')
     field.fill('Inserted in the middle.')
     submit(page)
     inserted = cards.nth(1)
     expect_minimal_card(inserted)
-    assert page.evaluate('CaptureStore.listItems()')[1]['sentenceSize'] == 40
-
-    # The 40% default must shrink the actual glyphs relative to the old 100% size.
-    _, lines40, ink40 = sentence_layout(page, inserted)
+    expect_native(page.evaluate('CaptureStore.listItems()')[1], 'Inserted in the middle.', 40)
+    small = font_size(text_field(inserted))
     menu(inserted, 'edit-sentence')
     expect(size).to_have_value('40')
+    preview_small = font_size(preview)
     size.fill('100')
+    assert font_size(preview) > preview_small
     submit(page)
-    _, lines100, ink100 = sentence_layout(page, inserted)
-    assert lines40 == lines100 == 1
-    assert 0.35 <= ink40 / ink100 <= 0.45, (ink40, ink100)
+    assert 0.35 <= small / font_size(text_field(inserted)) <= 0.45
+    menu(inserted, 'edit-sentence')
+    expect(size).to_have_value('100')
+    size.fill('200')
+    page.keyboard.press('Escape')
+    expect(page.locator('#cnEditor')).to_be_hidden()
+    assert page.evaluate('CaptureStore.listItems()')[1]['sentenceSize'] == 100
 
+    # The old canvas limit of 64 lines no longer applies.
+    bottom = 'Added at the bottom.' + '\nLine' * 65
     page.locator('[data-action=sentence-bottom]').click()
     expect(size).to_have_value('40')
-    field.fill('Added at the bottom.')
+    field.fill(bottom)
     submit(page)
     assert [i['text'] for i in page.evaluate('CaptureStore.listItems()')] == [
-        source, 'Inserted in the middle.', '', 'Added at the bottom.']
+        updated, 'Inserted in the middle.', '', bottom]
     menu(card, 'down')
     expect(cards.nth(1)).to_have_attribute('data-item-id', original['id'])
 
@@ -176,118 +318,43 @@ def run(page, base):
     submit(page)
     expect(card.locator('.cn-item-title')).to_have_text('산책 연습')
     expect(card.locator('.cn-caption')).to_have_text('조건절\n복습')
+    updated += '\n비가 온다.'
+    sentence.fill(updated)
+    sentence.press('Control+Enter')
+    wait_saved(page, original['id'], updated)
     menu(card, 'edit-sentence')
-    expect(field).to_have_value(source)
-    expect(size).to_have_value('85')
-    updated = source + '\nBring an umbrella.'
-    field.fill(updated)
-    # Even after the old file deletion has been scheduled, a failed write must roll it back.
-    page.evaluate('''() => {
-      const add=IDBObjectStore.prototype.add;
-      IDBObjectStore.prototype.add=function(...args){
-        if(this.name!=='files')return add.apply(this,args);
-        IDBObjectStore.prototype.add=add;
-        throw new DOMException('quota','QuotaExceededError');
-      };
-    }''')
-    page.locator('#cnEditor button[type=submit]').click()
-    expect(page.locator('#cnEditor .cn-dialog-error')).to_contain_text('저장 공간')
     expect(field).to_have_value(updated)
-    assert page.evaluate('CaptureStore.listItems()')[1]['text'] == source
-    assert page.evaluate('async id=>(await CaptureStore.getFile(id)).size', original['fileId']) == len(png)
+    expect(size).to_have_value('85')
+    size.fill('140')
     submit(page)
     saved = page.evaluate('CaptureStore.listItems()')[1]
     assert saved['id'] == original['id'] and saved['order'] == 1
     assert saved['title'] == '산책 연습' and saved['caption'] == '조건절\n복습'
-    assert saved['text'] == updated and saved['fileId'] != original['fileId']
-    assert saved['sentenceSize'] == 85
-
-    # A cancelled size adjustment must not change either the PNG or the stored value.
-    menu(card, 'edit-sentence')
-    expect(size).to_have_value('85')
-    size.fill('200')
-    page.keyboard.press('Escape')
-    expect(page.locator('#cnEditor')).to_be_hidden()
-    assert page.evaluate('CaptureStore.listItems()')[1] == saved
-
-    # Only change the font size. The preview and PNG should both reflow the same text.
-    before = saved
-    small_height, small_lines, _ = sentence_layout(page, card)
-    menu(card, 'edit-sentence')
-    expect(size).to_have_value('85')
-    expect(field).to_have_value(updated)
-    expect(preview).to_be_visible()
-    small_ratio = preview.evaluate('canvas=>canvas.height / canvas.width')
-    size.fill('140')
-    page.wait_for_function("""ratio=>{
-      const canvas=document.getElementById('cnSentencePreview');
-      return canvas.height/canvas.width>ratio;
-    }""", arg=small_ratio)
-    submit(page)
-    saved = page.evaluate('CaptureStore.listItems()')[1]
-    for key in ('id', 'groupId', 'order', 'title', 'caption', 'text'):
-        assert saved[key] == before[key], key
-    assert saved['sentenceSize'] == 140 and saved['fileId'] != before['fileId']
-    large_height, large_lines, _ = sentence_layout(page, card)
-    assert large_height > small_height and large_lines > small_lines
-    assert page.evaluate('async ()=>(await CaptureStore.exportArchiveData()).files.length') == 4
+    expect_native(saved, updated, 140)
+    assert page.evaluate('async () => (await CaptureStore.exportArchiveData()).files.length') == 1
     for query in ('산책 연습', '조건절', 'UMBRELLA', '걸을 수'):
         page.locator('#cnSearch').fill(query)
         expect(cards).to_have_count(1)
-        expect(card).to_be_visible()
+        expect(sentence).to_have_value(updated)
     page.locator('#cnSearch').fill('')
-    mask_sentence(page, card)
 
-    # Reflowing text would invalidate pen and mask locations. Preserve the marked original.
-    marked = page.evaluate('CaptureStore.listItems()')[1]
-    assert marked['sentenceSize'] == 140
-    menu(card, 'edit-sentence')
-    expect(field).to_have_value(updated)
-    expect(size).to_have_value('140')
-    expect(page.locator('#cnEditor button[type=submit]')).to_have_text('사본 저장')
-    field.fill('A fresh copy.')
-    size.fill('115')
-    submit(page)
-    after = page.evaluate('CaptureStore.listItems()')
-    assert len(after) == 5 and after[1] == marked
-    copy = after[2]
-    assert copy['sentence'] and copy['text'] == 'A fresh copy.' and copy['fileId'] != marked['fileId']
-    assert 'editedFileId' not in copy and 'editProject' not in copy
-    assert copy['title'] == marked['title'] and copy['caption'] == marked['caption']
-    assert copy['sentenceSize'] == 115
-    sizes = page.evaluate("""async()=>{
-      const raw=await CaptureStore.exportArchiveData();
-      const restored=CaptureStore.prepareArchiveRestore(raw);
-      return Object.fromEntries(restored.items.map(item=>[item.id,item.sentenceSize]));
+    # A concurrent edit wins, leaving the stale draft available to copy.
+    other = text_field(cards.last)
+    other.fill('Keep this draft.')
+    peer = page.evaluate("""async () => {
+      const store = CaptureStore, old = (await store.listItems()).at(-1);
+      return store.updateSentence(old.id,{text:'From another window.'},{expected:old});
     }""")
-    assert sizes[marked['id']] == 140 and sizes[copy['id']] == 115
-
-    # Replacing the copy with a photo must also remove its searchable source and text action.
-    with page.expect_file_chooser() as chooser:
-        menu(cards.nth(2), 'replace-image')
-    chooser.value.set_files({'name': 'new.png', 'mimeType': 'image/png', 'buffer': png})
-    expect(cards.nth(2).locator('[data-action=edit-sentence]')).to_have_count(0)
-    replaced = page.evaluate('CaptureStore.listItems()')[2]
-    assert replaced['id'] == copy['id'] and not replaced.get('sentence') and replaced['text'] == ''
-    assert 'sentenceSize' not in replaced
-    expect(cards.nth(2).locator('[data-action=sentence-size]')).to_have_count(0)
-
-    # A concurrent photo replacement wins over a stale sentence draft.
-    menu(cards.last, 'edit-sentence')
-    field.fill('Keep this draft.')
-    peer = page.evaluate('''async () => {
-      const store=CaptureStore, old=(await store.listItems()).at(-1);
-      return store.replaceImage(old.id,await store.getFile(old.fileId),{expectedFileId:old.fileId});
-    }''')
-    page.locator('#cnEditor button[type=submit]').click()
-    expect(page.locator('#cnEditor .cn-dialog-error')).to_contain_text('다른 창')
-    expect(field).to_have_value('Keep this draft.')
+    other.press('Control+Enter')
+    expect(cards.last.locator('.cn-inline-error')).to_contain_text('다른 창')
+    expect(other).to_have_value('Keep this draft.')
     assert page.evaluate('CaptureStore.listItems()')[-1] == peer
-    page.keyboard.press('Escape')
+    other.press('Escape')
     page.reload(wait_until='domcontentloaded')
     page.locator('#tabCapture').click()
-    expect(card.locator('[data-action=reveal-image]')).to_have_count(1)
-    assert page.evaluate('CaptureStore.listItems()')[1]['text'] == updated
+    expect(sentence).to_have_value(updated)
+    expect(text_field(cards.last)).to_have_value(peer['text'])
+
     page.locator('[data-action=new-group]').click()
     page.locator('#cnField-name').fill('문장 복습')
     submit(page)
@@ -298,11 +365,11 @@ def run(page, base):
     submit(page)
     expect(card).to_have_count(0)
     page.locator(f'#cnGroupChips [data-id="{target}"]').click()
-    expect(card.locator('.cn-capture-image')).to_be_visible()
-    moved, = page.evaluate('id=>CaptureStore.listItems(id)', target)
-    assert moved['text'] == updated and moved['editedFileId'] and moved['fileId'] == saved['fileId']
+    expect(sentence).to_have_value(updated)
+    moved, = page.evaluate('id => CaptureStore.listItems(id)', target)
+    expect_native(moved, updated, 140)
 
-    # Restore appends a separate copy. Deleting the first still leaves the second editable.
+    # Restore appends a separate copy. Deleting the first leaves the second editable.
     with page.expect_download() as backup:
         page.locator('[data-action=export]').click()
     page.locator('#cnRestoreInput').set_input_files(backup.value.path())
@@ -310,37 +377,15 @@ def run(page, base):
     copies = [i for i in page.evaluate('CaptureStore.listItems()') if i['text'] == updated]
     assert len(copies) == 2 and moved in copies
     restored, = [i for i in copies if i != moved]
-    for key in ('id', 'groupId', 'fileId', 'editedFileId'):
-        assert restored[key] != moved[key], key
+    assert restored['id'] != moved['id'] and restored['groupId'] != moved['groupId']
+    expect_native(restored, updated, 140)
     page.locator(f'#cnGroupChips [data-id="{target}"]').click()
     menu(card, 'delete-item')
     submit(page)
     expect(card).to_have_count(0)
     page.locator(f'#cnGroupChips [data-id="{restored["groupId"]}"]').click()
-    expect(cards.first.locator('.cn-capture-image')).to_be_visible()
-    expect(cards.first.locator('[data-action=reveal-image]')).to_have_count(1)
-    assert restored['sentence'] and page.evaluate('CaptureStore.listItems()').count(restored) == 1
-    assert restored['sentenceSize'] == moved['sentenceSize'] == 140
-    menu(cards.first, 'edit-sentence')
-    expect(field).to_have_value(updated)
-    expect(size).to_have_value('140')
-    page.keyboard.press('Escape')
-
-    # Older backups have source text and PNGs but no explicit size.
-    page.locator('#cnRestoreInput').set_input_files({
-        'name': 'legacy.json', 'mimeType': 'application/json', 'buffer': json.dumps(legacy).encode()
-    })
-    submit(page)
-    page.locator('#cnGroupChips button').filter(has_text='이전 버전 문장').click()
-    expect_minimal_card(cards.first)
-    menu(cards.first, 'edit-sentence')
-    expect(field).to_have_value(source)
-    expect(size).to_have_value('100')
-    size.fill('120')
-    submit(page)
-    legacy_id = cards.first.get_attribute('data-item-id')
-    entries = page.evaluate('CaptureStore.listItems()')
-    assert next(item for item in entries if item['id'] == legacy_id)['sentenceSize'] == 120
+    expect(text_field(cards.first)).to_have_value(updated)
+    check_legacy(page, cards, legacy)
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     assert not errors, errors
 
@@ -357,4 +402,4 @@ if __name__ == '__main__':
                 browser.close()
         finally:
             server.shutdown()
-    print('Sentence creation, preview, text size and wrapping, PNG, edits, photo tools, move and backup passed.')
+    print('Direct sentence editing, menu placement, size, conflicts, backups and legacy PNG compatibility passed.')

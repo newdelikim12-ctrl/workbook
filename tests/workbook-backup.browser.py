@@ -105,6 +105,9 @@ def add_capture_data(page, pdf):
       ]);
       await CaptureStore.updateItem(photo.id,{title:'사진 제목',caption:'사진 메모\\n\\n둘째 문단'});
       await CaptureStore.addNote(group.id,'텍스트 메모\\n다음 줄',photo.id);
+      await CaptureStore.addSentence(group.id,{
+        text:'I can edit this.\\n\\n바로 수정해요. <A & B>',sentenceSize:75
+      });
       await CaptureStore.saveImage(photo.id,edited,{
         expectedFileId:photo.fileId,cleanBlob:clean,
         project:{document:{version:1,width:12,height:10,objects:[{
@@ -150,6 +153,10 @@ def restore_between_phones(browser, base, pdf):
         assert payload['format'] == 'workbook-full' and payload['version'] == 1
         assert payload['activeDeckId'] == REVIEW and payload['settings']['activeDeckId'] == REVIEW
         assert payload['settings']['captureNotebook.group'] == group_id
+        legacy, native = [item for item in payload['captures']['items'] if item.get('sentence')]
+        assert legacy['kind'] == 'image' and legacy['fileId']
+        assert native['kind'] == 'note' and native['fileId'] is None and native['size'] == 0
+        assert native['text'] == 'I can edit this.\n\n바로 수정해요. <A & B>' and native['sentenceSize'] == 75
         assert 'private-test-key' not in text and 'must not leave the source' not in text
         source.locator('#fullBackupCopy').click()
         source.wait_for_function('async expected=>await navigator.clipboard.readText()===expected',
@@ -227,8 +234,12 @@ def restore_between_phones(browser, base, pdf):
         target.locator('#tabCapture').click()
         expect(target.locator('.cn-group-title')).to_have_text('옮길 캡처 목록')
         expect(target.locator('#cnItems')).to_have_attribute('data-mode', 'list')
-        expect(target.locator('#cnItems .cn-item')).to_have_count(4)
-        expect(target.locator('#cnItems [data-action=edit-sentence]')).to_have_count(1)
+        expect(target.locator('#cnItems .cn-item')).to_have_count(5)
+        expect(target.locator('#cnItems [data-action=edit-sentence]')).to_have_count(2)
+        for item in (legacy, native):
+            card = target.locator(f'#cnItems [data-item-id="{item["id"]}"]')
+            expect(card.locator('textarea.cn-sentence-text')).to_have_value(item['text'])
+            expect(card.locator('[data-action=edit-image]')).to_have_count(0)
         target.locator('#tabStudy').click()
         open_backup(target)
         target.locator('#fullBackupFile').set_input_files({
@@ -255,10 +266,21 @@ def restore_between_phones(browser, base, pdf):
         assert snapshot(target, keys) == expected
         assert target.evaluate("""async()=>{
           const items=await CaptureStore.listItems();
-          const photo=items.find(item=>item.editProject),sentence=items.find(item=>item.sentence);
+          const photo=items.find(item=>item.editProject),sentence=items.find(item=>item.sentence&&item.kind==='image');
           const project=await CaptureStore.getImageProject(photo.id);
           return project.baseBlob.type==='image/png'&&(await CaptureStore.getFile(sentence.fileId)).size===sentence.size;
         }""")
+        target.locator('#tabCapture').click()
+        field = target.locator(f'#cnItems [data-item-id="{native["id"]}"] textarea.cn-sentence-text')
+        changed = 'Edited on my new phone.\n새 기기에서 수정했어요.'
+        field.fill(changed)
+        field.blur()
+        target.wait_for_function("""async ([id,text])=>
+          (await CaptureStore.listItems()).some(i=>i.id===id&&i.text===text&&i.sentenceSize===75&&i.fileId===null)
+        """, arg=[native['id'], changed])
+        after = snapshot(target, keys)
+        assert after['capture']['files'] == expected['capture']['files']
+        assert legacy in after['capture']['items']
         assert not target_errors, target_errors
     finally:
         target_context.close()

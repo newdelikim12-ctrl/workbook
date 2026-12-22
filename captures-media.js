@@ -181,7 +181,12 @@
     };
     function onResize(){if(Math.abs(width()-lastWidth)>.5) layout();}
     if(typeof ResizeObserver!=='undefined'){
-      resizeObserver=new ResizeObserver(onResize);resizeObserver.observe(container);
+      // Changing the image height inside the observer can re-trigger a parent
+      // observer in the same frame when a phone unfolds or rotates.
+      resizeObserver=new ResizeObserver(()=>{
+        if(Math.abs(width()-lastWidth)>.5)requestAnimationFrame(onResize);
+      });
+      resizeObserver.observe(container);
     }else window.addEventListener('resize',onResize);
     try{
       if(!(blob instanceof Blob)||!blob.size) throw Error('빈 파일입니다.');
