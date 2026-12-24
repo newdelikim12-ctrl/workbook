@@ -194,13 +194,13 @@ def dialog_regressions(browser,base,image_path):
         page.evaluate('()=>{window.CaptureStore=dialogRealStore}')
         page.locator('#cnEditor button[type=submit]').click();page.wait_for_function("()=>CaptureStore.listItems().then(items=>items.some(i=>i.text==='Pending save draft\\nKeep every line'))")
         page.wait_for_function('!document.querySelector("#cnEditor").open')
-        expect(page.locator('#cnStatus')).to_contain_text('메모를 추가했어요')
+        expect(page.locator('#cnStatus')).to_contain_text('제목을 추가했어요')
         assert page.evaluate('captureCues.splice(0)')==['add']
         page.locator('.cn-note-text').filter(has_text='Pending save draft').click()
         field=page.locator('.cn-memo-form textarea')
         field.fill('Updated saved note')
         field.press('Control+Enter')
-        expect(page.locator('#cnStatus')).to_contain_text('메모를 저장했어요')
+        expect(page.locator('#cnStatus')).to_contain_text('제목을 저장했어요')
         assert page.evaluate('captureCues.splice(0)')==['memo','memoSave']
         for mode in ('list','list','feed'):
             page.locator(f'[data-action=mode-{mode}]').click()
@@ -344,7 +344,8 @@ def run():
                 context.add_init_script("if(!localStorage.getItem('capture-regression-seeded')){localStorage.setItem('decks',JSON.stringify([{id:'words',name:'기존 단어장',words:[{eng:'keep',kor:'유지하다',example:['Keep my example.'],note:[{eng:'retained',kor:'보존한 메모'}]},{eng:'safe',kor:'안전한'}],stats:{},dupes:[]}]));localStorage.setItem('activeDeckId','words');localStorage.setItem('darkMode','0');localStorage.setItem('capture-regression-seeded','1');}")
                 page=context.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
                 page.goto(base+'/',wait_until='domcontentloaded');page.wait_for_function('!!window.CaptureNotebook')
-                page.evaluate('showWord(words[0],0);autoPlay=true;autoPlaySpeed=1;scheduleAutoPlay()')
+                # Allow a slow browser to complete the tab click before the first automatic advance.
+                page.evaluate('showWord(words[0],0);autoPlay=true;autoPlaySpeed=10;scheduleAutoPlay()')
                 words_before=page.evaluate('JSON.stringify(words)');page.evaluate('flushDecks()');disk_before=page.evaluate("localStorage.getItem('decks')")
                 page.locator('#tabCapture').click();page.wait_for_selector('#cnGroupChips button')
                 assert page.evaluate('autoPlay') is False
@@ -438,7 +439,7 @@ def run():
                 note=cards.nth(1)
                 assert note.locator('.cn-note-text').inner_text()=='핵심 첫 줄\n둘째 줄 with W and P'
                 note.locator('[data-action=edit-memo]').click()
-                note_memo=note.get_by_role('textbox',name='메모',exact=True)
+                note_memo=note.get_by_role('textbox',name='제목',exact=True)
                 assert note_memo.input_value()=='핵심 첫 줄\n둘째 줄 with W and P' and page.locator('#cnEditor').is_hidden()
                 note_memo.fill('저장하지 않을 초안');note_memo.press('Escape')
                 assert note.locator('.cn-note-text').inner_text()=='핵심 첫 줄\n둘째 줄 with W and P'
@@ -468,7 +469,7 @@ def run():
                 memo_form=first.locator('.cn-memo-form')
                 memo=first.get_by_role('textbox',name='자료 메모',exact=True)
                 memo_button.click()
-                expect(memo_form.locator('label')).to_be_visible()
+                expect(memo_form.locator(':scope > label')).to_be_visible()
                 assert memo.input_value()=='자료 메모\n보존할 줄바꿈' and page.locator('#cnEditor').is_hidden()
                 memo.fill('저장하지 않을 자료 메모');memo_form.get_by_role('button',name='취소',exact=True).click()
                 assert first.locator('.cn-caption').inner_text()=='자료 메모\n보존할 줄바꿈'

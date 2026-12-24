@@ -158,7 +158,7 @@ def run(page, base):
     size = page.locator('#cnSentenceSize')
     preview = page.locator('#cnSentencePreview')
     source = 'Even if it rains tomorrow, we can walk.\n\n내일 비가 와도 걸을 수 있어요.\n<b>A</b> & C > D.'
-    page.locator('[data-action=new-sentence]').click()
+    page.locator('[data-action=sentence-bottom]').click()
     expect(size).to_have_value('40')
     for attr, limit in [('min', '40'), ('max', '200'), ('step', '5')]:
         expect(size).to_have_attribute(attr, limit)

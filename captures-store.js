@@ -6,9 +6,22 @@
   const KINDS=new Set(['image','pdf','note']);
   const ROTATIONS=new Set([0,90,180,270]);
   const sentenceSizes=Object.freeze({min:40,max:200,step:5,normal:100,initial:40});
-  function validSentenceSize(size){
+  const memoSizes=Object.freeze({...sentenceSizes,initial:100});
+  function validTextSize(size){
     const {min,max,step}=sentenceSizes;
     return Number.isInteger(size)&&size>=min&&size<=max&&(size-min)%step===0;
+  }
+  // Memo styling belongs to the caption, or to the text of a standalone
+  // memo. Old entries should keep their original size and normal weight.
+  function memoStyle(item){
+    const {memoSize=memoSizes.initial,memoBold=false}=item||{};
+    return {memoSize,memoBold};
+  }
+  function memoFields(value){
+    if(!value||typeof value!=='object'||Array.isArray(value))throw error('메모 서식을 확인해 주세요.');
+    const {memoSize,memoBold}=memoStyle(value);
+    if(!validTextSize(memoSize)||typeof memoBold!=='boolean')throw error('메모 글자 크기와 굵기를 확인해 주세요.');
+    return {...(memoSize!==memoSizes.initial?{memoSize}:{}),...(memoBold?{memoBold}:{})};
   }
   let opening=null;
 
@@ -177,7 +190,8 @@
     throw error('원본 파일을 찾을 수 없어요. 백업 파일이 있다면 복원해 주세요.');
   }
   function sortGroups(groups){
-    return groups.sort((a,b)=>a.createdAt-b.createdAt||a.id.localeCompare(b.id));
+    // Original lists and newly created lists without a rank retain creation order.
+    return groups.sort((a,b)=>(a.order??Infinity)-(b.order??Infinity)||a.createdAt-b.createdAt||a.id.localeCompare(b.id));
   }
   function sortItems(items){
     return items.sort((a,b)=>a.groupId.localeCompare(b.groupId)||a.order-b.order||a.createdAt-b.createdAt||a.id.localeCompare(b.id));
@@ -257,6 +271,22 @@
     const label=name(value),now=Date.now();
     const group={id:id('group'),name:label,createdAt:now,updatedAt:now};
     return transaction(['groups'],'readwrite',stores=>{ stores.groups.add(group); return group; });
+  }
+  function writeGroupOrder(store,groups){
+    groups.forEach((group,order)=>{
+      if(group.order!==order)store.put({...group,order});
+    });
+  }
+  async function reorderGroups(ids,expectedIds){
+    return transaction(['groups'],'readwrite',async stores=>{
+      const current=sortGroups(await request(stores.groups.getAll()));
+      const byId=new Map(current.map(group=>[group.id,group]));
+      if(!Array.isArray(ids)||ids.length!==current.length||new Set(ids).size!==ids.length||ids.some(id=>!byId.has(id)))
+        throw error('목록이 변경됐어요. 창을 닫고 목록을 다시 확인해 주세요.');
+      if(expectedIds&&(current.length!==expectedIds.length||current.some((g,i)=>g.id!==expectedIds[i])))
+        throw error('다른 창에서 순서를 바꿨어요. 창을 닫고 목록을 다시 확인해 주세요.');
+      writeGroupOrder(stores.groups,ids.map(id=>byId.get(id)));
+    });
   }
   async function renameGroup(groupId,value){
     const label=name(value);
@@ -350,22 +380,23 @@
       return ordered.find(entry=>entry.id===item.id);
     });
   }
-  async function addNote(groupId,value,afterId=null){
-    const content=text(value,'메모');
-    if(!content.trim()) throw error('메모 내용을 입력해 주세요.');
-    return addTextItem(groupId,{title:'메모',caption:'',text:content},afterId);
+  async function addNote(groupId,value,afterId=null,style={}){
+    const content=text(value,'제목');
+    if(!content.trim()) throw error('제목을 입력해 주세요.');
+    return addTextItem(groupId,{title:'메모',caption:'',text:content,...memoFields(style)},afterId);
   }
   function sentenceFields(value,sentenceSize=sentenceSizes.initial){
     const content=text(value,'문장');
     if(!content.trim()) throw error('문장을 입력해 주세요.');
-    if(!validSentenceSize(sentenceSize)) throw error('문장 글자 크기를 확인해 주세요.');
+    if(!validTextSize(sentenceSize)) throw error('문장 글자 크기를 확인해 주세요.');
     return {text:content,sentence:true,sentenceSize};
   }
-  async function addSentence(groupId,{text:content,sentenceSize,title='',caption=''}={},afterId=null){
+  async function addSentence(groupId,value={},afterId=null){
+    const {text:content,sentenceSize,title='',caption=''}=value;
     const fields=sentenceFields(content,sentenceSize);
     const label=text(title,'제목').trim();
     return addTextItem(groupId,{
-      title:label||fallbackTitle(fields),caption:text(caption,'메모'),...fields,...(label?{titleSet:true}:{})
+      title:label||fallbackTitle(fields),caption:text(caption,'메모'),...fields,...memoFields(value),...(label?{titleSet:true}:{})
     },afterId);
   }
   async function updateSentence(itemId,patch,options){
@@ -396,27 +427,35 @@
   }
   async function updateItem(itemId,patch,options){
     if(!patch||typeof patch!=='object'||Array.isArray(patch)) throw error('수정 내용이 올바르지 않아요.');
-    const allowed=new Set(['title','caption','text','rotation']);
-    if(Object.keys(patch).some(key=>!allowed.has(key))) throw error('수정할 수 없는 항목이 있어요.');
+    const allowed=new Set(['title','caption','text','rotation','memoSize','memoBold']);
+    function validField(key,value){
+      if(key==='rotation')return ROTATIONS.has(value);
+      if(key==='memoSize')return validTextSize(value);
+      if(key==='memoBold')return typeof value==='boolean';
+      return typeof value==='string';
+    }
     const values={};
-    for(const key of Object.keys(patch)){
-      if(key==='rotation'){
-        if(!ROTATIONS.has(patch.rotation)) throw error('회전 값이 올바르지 않아요.');
-        values.rotation=patch.rotation;
-      }else values[key]=key==='title'?text(patch[key],'제목').trim():text(patch[key],key==='caption'?'메모':'내용');
+    for(const [key,value] of Object.entries(patch)){
+      if(!allowed.has(key))throw error('수정할 수 없는 항목이 있어요.');
+      if(!validField(key,value))throw error('수정 내용이 올바르지 않아요.');
+      values[key]=key==='title'?value.trim():value;
     }
     const expected={};
     if(options!==undefined){
       if(!options||!options.expected||typeof options.expected!=='object'||Array.isArray(options.expected)) throw error('수정 전 내용이 올바르지 않아요.');
-      for(const key of Object.keys(options.expected)){
-        const value=options.expected[key];
-        if(!Object.prototype.hasOwnProperty.call(values,key)||(key==='rotation'?!ROTATIONS.has(value):typeof value!=='string')) throw error('수정 전 내용이 올바르지 않아요.');
+      const defaults=memoStyle();
+      for(const [key,raw] of Object.entries(options.expected)){
+        const value=raw===undefined?defaults[key]:raw;
+        if(!Object.prototype.hasOwnProperty.call(values,key)||!validField(key,value))throw error('수정 전 내용이 올바르지 않아요.');
         expected[key]=value;
       }
     }
     return transaction(['groups','items'],'readwrite',async stores=>{
       const item=await requireItem(stores,itemId),group=await requireGroup(stores,item.groupId),now=Date.now();
-      if(Object.keys(expected).some(key=>item[key]!==expected[key])) throw error('다른 창에서 내용이 변경되었어요. 입력을 복사한 뒤 다시 확인해 주세요.');
+      const current={...item,...memoStyle(item)};
+      if(Object.keys(expected).some(key=>current[key]!==expected[key])) throw error('다른 창에서 내용이 변경되었어요. 입력을 복사한 뒤 다시 확인해 주세요.');
+      // Preserve missing style fields on records that still use the defaults.
+      for(const [key,value] of Object.entries(memoStyle()))if(item[key]===undefined&&values[key]===value)delete values[key];
       if(item.sentence&&'text' in values)throw error('문장 수정 메뉴에서 내용을 변경해 주세요.');
       if(item.sentence&&item.kind==='note'&&values.rotation)throw error('문장은 회전할 수 없어요.');
       const updated={...item,...values,updatedAt:now};
@@ -424,7 +463,7 @@
         if(values.title)updated.titleSet=true;
         else{updated.title=fallbackTitle(item);delete updated.titleSet;}
       }
-      if(updated.kind==='note'&&!updated.text.trim()) throw error('메모 내용을 입력해 주세요.');
+      if(updated.kind==='note'&&!updated.text.trim()) throw error('제목을 입력해 주세요.');
       stores.items.put(updated);touchGroup(stores,group,now);
       return updated;
     });
@@ -600,7 +639,9 @@
     const validTime=value=>typeof value==='number'&&Number.isFinite(value)&&value>=0;
     for(const group of raw.groups){
       if(!group||!validId(group.id)||groups.has(group.id)||typeof group.name!=='string'||!group.name.trim()||!validTime(group.createdAt)||!validTime(group.updatedAt)) bad();
-      groups.set(group.id,{id:group.id,name:group.name.trim(),createdAt:group.createdAt,updatedAt:group.updatedAt});
+      if(group.order!==undefined&&(!Number.isSafeInteger(group.order)||group.order<0))bad();
+      groups.set(group.id,{id:group.id,name:group.name.trim(),createdAt:group.createdAt,updatedAt:group.updatedAt,
+        ...(group.order!==undefined?{order:group.order}:{})});
     }
     for(const file of raw.files){
       if(!file||!validId(file.id)||files.has(file.id)||typeof file.type!=='string'||!Number.isSafeInteger(file.size)||file.size<=0) bad();
@@ -612,13 +653,15 @@
       if(!item||!validId(item.id)||items.has(item.id)||!groups.has(item.groupId)||!KINDS.has(item.kind)||!Number.isSafeInteger(item.order)||item.order<0||!ROTATIONS.has(item.rotation)||!validTime(item.createdAt)||!validTime(item.updatedAt)) bad();
       if(['title','caption','text','mime','fileName'].some(key=>typeof item[key]!=='string')) bad();
       if(item.titleSet!==undefined&&(item.titleSet!==true||!item.title.trim()))bad();
+      if(item.memoSize!==undefined&&!validTextSize(item.memoSize))bad();
+      if(item.memoBold!==undefined&&typeof item.memoBold!=='boolean')bad();
       if(item.sentence!==undefined){
         if(item.sentence!==true||!item.text.trim())bad();
         if(item.kind==='note'){
           if(item.sentenceSize===undefined||item.mime||item.fileName||item.rotation)bad();
         }else if(item.kind!=='image'||item.mime!=='image/png')bad();
       }
-      if(item.sentenceSize!==undefined&&(!item.sentence||!validSentenceSize(item.sentenceSize)))bad();
+      if(item.sentenceSize!==undefined&&(!item.sentence||!validTextSize(item.sentenceSize)))bad();
       const hasEdited=item.editedFileId!==undefined,hasClean=item.cleanFileId!==undefined,hasProject=item.editProject!==undefined;
       if(hasEdited&&item.kind!=='image') bad();
       if(hasClean&&(!hasEdited||item.kind!=='image')) bad();
@@ -653,6 +696,7 @@
         editProject={document:project.document,baseFileId,assets};
       }
       items.set(item.id,{id:item.id,groupId:item.groupId,kind:item.kind,order:item.order,title:item.title,caption:item.caption,text:item.text,fileId:item.fileId,mime:item.mime,fileName:item.fileName,size:item.size,rotation:item.rotation,createdAt:item.createdAt,updatedAt:item.updatedAt,
+        ...(item.memoSize!==undefined?{memoSize:item.memoSize}:{}),...(item.memoBold!==undefined?{memoBold:item.memoBold}:{}),
         ...(item.titleSet?{titleSet:true}:{}),...(item.sentence?{sentence:true}:{}),...(item.sentenceSize!==undefined?{sentenceSize:item.sentenceSize}:{}),
         ...(hasEdited?{editedFileId:item.editedFileId}:{}),...(hasClean?{cleanFileId:item.cleanFileId}:{}),...(hasProject?{editProject}:{})});
     }
@@ -667,8 +711,11 @@
     // Remap every ID before writing so restoration never replaces current work.
     const groupIds=new Map(archive.groups.map(group=>[group.id,id('group')]));
     const fileIds=new Map(archive.files.map(file=>[file.id,id('file')]));
-    await writeFiles(archive.files.map(file=>file.blob),(stores,addFile)=>{
-      archive.groups.forEach(group=>stores.groups.add({...group,id:groupIds.get(group.id)}));
+    await writeFiles(archive.files.map(file=>file.blob),async(stores,addFile)=>{
+      // Append the restored lists in their saved order, after all current lists.
+      const existing=sortGroups(await request(stores.groups.getAll()));
+      writeGroupOrder(stores.groups,existing);
+      sortGroups(archive.groups).forEach((group,i)=>stores.groups.add({...group,id:groupIds.get(group.id),order:existing.length+i}));
       archive.files.forEach(file=>addFile(fileIds.get(file.id),file.blob));
       const ordered=sortItems(archive.items),positions=new Map();
       ordered.forEach(item=>{
@@ -702,5 +749,5 @@
     });
   }
 
-  global.CaptureStore=Object.freeze({sentenceSizes,itemTitle,ready,listGroups,listItems,getFile,getImageProject,createGroup,renameGroup,deleteGroup,addFiles,addNote,addSentence,updateSentence,updateItem,saveImage,replaceImage,moveItem,reorderItem,reorderItems,removeItem,exportArchive,exportArchiveData,importArchive,prepareArchiveRestore,replaceArchive});
+  global.CaptureStore=Object.freeze({sentenceSizes,memoSizes,memoStyle,itemTitle,ready,listGroups,listItems,getFile,getImageProject,createGroup,renameGroup,reorderGroups,deleteGroup,addFiles,addNote,addSentence,updateSentence,updateItem,saveImage,replaceImage,moveItem,reorderItem,reorderItems,removeItem,exportArchive,exportArchiveData,importArchive,prepareArchiveRestore,replaceArchive});
 })(window);

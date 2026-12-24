@@ -88,7 +88,9 @@ def open_backup(page):
 
 def add_capture_data(page, pdf):
     return page.evaluate("""async pdf=>{
+      const {groups}=await CaptureStore.ready();
       const group=await CaptureStore.createGroup('옮길 캡처 목록');
+      await CaptureStore.reorderGroups([group.id,...groups.map(g=>g.id)]);
       const canvas=document.createElement('canvas');
       canvas.width=12;canvas.height=10;
       const ctx=canvas.getContext('2d');
@@ -103,11 +105,14 @@ def add_capture_data(page, pdf):
         new File([bytes],'본문.pdf',{type:'application/pdf'}),
         {blob:original,fileName:'문장.png',sentence:'I took notes.\\n필기했어요.'}
       ]);
-      await CaptureStore.updateItem(photo.id,{title:'사진 제목',caption:'사진 메모\\n\\n둘째 문단'});
-      await CaptureStore.addNote(group.id,'텍스트 메모\\n다음 줄',photo.id);
-      await CaptureStore.addSentence(group.id,{
+      await CaptureStore.updateItem(photo.id,{
+        title:'사진 제목',caption:'사진 메모\\n\\n둘째 문단',memoSize:90,memoBold:true
+      });
+      await CaptureStore.addNote(group.id,'텍스트 메모\\n다음 줄',photo.id,{memoSize:145,memoBold:true});
+      const sentence=await CaptureStore.addSentence(group.id,{
         text:'I can edit this.\\n\\n바로 수정해요. <A & B>',sentenceSize:75
       });
+      await CaptureStore.updateItem(sentence.id,{caption:'문장 복습',memoSize:120,memoBold:true});
       await CaptureStore.saveImage(photo.id,edited,{
         expectedFileId:photo.fileId,cleanBlob:clean,
         project:{document:{version:1,width:12,height:10,objects:[{
@@ -153,7 +158,13 @@ def restore_between_phones(browser, base, pdf):
         assert payload['format'] == 'workbook-full' and payload['version'] == 1
         assert payload['activeDeckId'] == REVIEW and payload['settings']['activeDeckId'] == REVIEW
         assert payload['settings']['captureNotebook.group'] == group_id
-        legacy, native = [item for item in payload['captures']['items'] if item.get('sentence')]
+        captures = payload['captures']['items']
+        legacy, native = [item for item in captures if item.get('sentence')]
+        note = next(i for i in captures if i['kind'] == 'note' and not i.get('sentence'))
+        photo = next(i for i in captures if i.get('editProject'))
+        assert note['text'] == '텍스트 메모\n다음 줄' and note['memoSize'] == 145 and note['memoBold'] is True
+        assert photo['caption'] == '사진 메모\n\n둘째 문단' and photo['memoSize'] == 90 and photo['memoBold'] is True
+        assert native['caption'] == '문장 복습' and native['memoSize'] == 120 and native['memoBold'] is True
         assert legacy['kind'] == 'image' and legacy['fileId']
         assert native['kind'] == 'note' and native['fileId'] is None and native['size'] == 0
         assert native['text'] == 'I can edit this.\n\n바로 수정해요. <A & B>' and native['sentenceSize'] == 75
@@ -190,7 +201,7 @@ def restore_between_phones(browser, base, pdf):
     try:
         target.evaluate("""async()=>{
           const group=await CaptureStore.createGroup('기존 캡처 목록');
-          await CaptureStore.addNote(group.id,'원래 캡처 메모');
+          await CaptureStore.addNote(group.id,'원래 캡처 메모',null,{memoSize:85,memoBold:true});
           localStorage.setItem('captureNotebook.group',group.id);
         }""")
         before = snapshot(target, keys)
@@ -233,6 +244,7 @@ def restore_between_phones(browser, base, pdf):
 
         target.locator('#tabCapture').click()
         expect(target.locator('.cn-group-title')).to_have_text('옮길 캡처 목록')
+        expect(target.locator('#cnGroupChips button')).to_have_text(['옮길 캡처 목록', '내 캡처'])
         expect(target.locator('#cnItems')).to_have_attribute('data-mode', 'list')
         expect(target.locator('#cnItems .cn-item')).to_have_count(5)
         expect(target.locator('#cnItems [data-action=edit-sentence]')).to_have_count(2)
@@ -280,7 +292,11 @@ def restore_between_phones(browser, base, pdf):
         """, arg=[native['id'], changed])
         after = snapshot(target, keys)
         assert after['capture']['files'] == expected['capture']['files']
-        assert legacy in after['capture']['items']
+        assert all(item in after['capture']['items'] for item in (legacy, note, photo))
+        # Updating restored sentence text must leave the independently styled caption alone.
+        edited = next(i for i in after['capture']['items'] if i['id'] == native['id'])
+        for key in ('caption', 'memoSize', 'memoBold', 'sentenceSize'):
+            assert edited[key] == native[key]
         assert not target_errors, target_errors
     finally:
         target_context.close()
