@@ -1,0 +1,168 @@
+"""Selected text supports inline, modal, touch and keyboard formatting."""
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import Thread
+
+from playwright.sync_api import expect, sync_playwright
+
+
+ROOT = Path(__file__).resolve().parents[1]
+TEXT = '첫 줄🌿\nremember the phrase.'
+
+
+class Quiet(SimpleHTTPRequestHandler):
+    def log_message(self, *_args):
+        pass
+
+
+def menu(card, name='edit-item'):
+    card.locator('.cn-item-menu summary').tap()
+    card.locator(f'[data-action="{name}"]').tap()
+
+
+def submit(page):
+    page.locator('#cnEditor button[type=submit]').tap()
+    expect(page.locator('#cnEditor')).to_be_hidden()
+    expect(page.locator('#cnStatus')).not_to_have_text('자료를 불러오는 중…')
+
+
+def font(element):
+    return element.evaluate("""el => {
+        const style = getComputedStyle(el);
+        return [parseFloat(style.fontSize), parseInt(style.fontWeight)];
+    }""")
+
+
+def select_text(memo, start, end):
+    memo.evaluate("""(element, [start,end])=>{
+        element.focus();
+        const walker=document.createTreeWalker(element,NodeFilter.SHOW_TEXT);
+        let at=0,found=false;
+        const range=document.createRange();
+        for(let text=walker.nextNode();text;text=walker.nextNode()){
+            if(!found && start<=at+text.length){range.setStart(text,start-at);found=true;}
+            if(end<=at+text.length){
+                range.setEnd(text,end-at);
+                const sel=getSelection();sel.removeAllRanges();sel.addRange(range);
+                return;
+            }
+            at+=text.length;
+        }
+    }""",[start,end])
+
+
+def run(page, url):
+    errors = []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.route('https://**/*', lambda route: route.abort())
+    page.goto(url, wait_until='domcontentloaded')
+    page.locator('#tabCapture').tap()
+    page.wait_for_selector('#cnGroupChips button')
+    page.set_default_timeout(6500)
+    page.locator('[data-action=new-note]').tap()
+    page.locator('#cnField-text').fill(TEXT)
+    submit(page)
+    card = page.locator('#cnItems .cn-item').first
+    memo = card.locator('.cn-note-text')
+    run = memo.locator('.cn-memo-run')
+    bar = page.locator('.cn-format-bar')
+    expect(memo).to_have_text(TEXT)
+    base, plain = font(memo)
+    select_text(memo, 6, 14)
+    expect(bar).to_be_visible()
+    assert page.evaluate('getSelection().toString()') == 'remember'
+    page.keyboard.press('Control+b')
+    expect(run).to_have_text('remember')
+    assert font(run)[1] > plain
+    for n in range(4):
+        page.keyboard.press('Control+]')
+    page.keyboard.press('Control+[')
+    expect(bar.locator('output')).to_have_text('115%')
+    assert 1.14 < font(run)[0] / base < 1.16 and font(memo) == [base,plain]
+    assert page.evaluate('getSelection().toString()') == 'remember'
+    bar.locator('.cn-format-larger').tap()
+    expect(bar.locator('output')).to_have_text('120%')
+    bar.locator('.cn-format-bold').tap()
+    assert font(run)[1] == plain
+    bar.locator('.cn-format-bold').tap()
+    assert font(run)[1] > plain
+    page.wait_for_function("""async () => {
+        const r=(await CaptureStore.listItems())[0].memoRuns;
+        return r?.length===1 && r[0].size===120 && r[0].bold;
+    }""")
+    assert page.locator('.cn-memo-form').count()==0
+    page.evaluate('getSelection().removeAllRanges()')
+    expect(bar).to_be_hidden()
+    memo.tap()
+    form=card.locator('.cn-memo-form')
+    field=form.locator('textarea')
+    field.focus()
+    field.press('Control+Home')
+    page.keyboard.insert_text('추가 ')
+    expect(form.locator('.cn-memo-run')).to_have_text('remember')
+    field.evaluate("e=>e.setSelectionRange(9,12)")
+    field.press('Control+b')
+    field.press('Control+[')
+    expect(form.locator('.cn-memo-run')).to_have_text(['rem','ember'])
+    field.press('Control+Enter')
+    expect(form).to_be_hidden()
+    expect(run).to_have_text(['rem','ember'])
+    assert font(run.first)[1]==plain and font(run.last)[1]>plain
+    menu(card)
+    editor=page.locator('#cnEditor')
+    field=editor.locator('#cnField-text')
+    field.focus()
+    field.evaluate("e=>e.setSelectionRange(9,17)")
+    editor.locator('.cn-memo-size').fill('135')
+    editor.locator('.cn-memo-bold').tap()
+    expect(editor.locator('.cn-memo-run')).to_have_text('remember')
+    submit(page)
+    expect(run).to_have_text('remember')
+    assert 1.34 < font(run)[0]/base < 1.36 and font(run)[1]>plain
+    page.reload(wait_until='domcontentloaded')
+    page.locator('#tabCapture').tap()
+    expect(run).to_have_text('remember')
+    assert memo.text_content()=='추가 '+TEXT
+    stored=page.evaluate('CaptureStore.listItems()')[0]
+    assert stored['memoRuns']==[dict(start=9,end=17,size=135,bold=True)]
+    # The attached memo shares no styling with the sentence body.
+    page.locator('[data-action=sentence-bottom]').tap()
+    page.locator('#cnField-text').fill('Independent sentence.')
+    submit(page)
+    sentence=page.locator('#cnItems .cn-item').last
+    menu(sentence)
+    field=editor.locator('#cnField-caption')
+    field.fill('한글 메모와 나머지')
+    field.evaluate('e=>e.setSelectionRange(0,2)')
+    field.press('Control+b')
+    submit(page)
+    caption=sentence.locator('.cn-caption')
+    expect(caption.locator('.cn-memo-run')).to_have_text('한글')
+    select_text(caption,3,5)
+    page.keyboard.press('Control+]')
+    expect(caption.locator('.cn-memo-run')).to_have_text(['한글','메모'])
+    page.wait_for_function("async()=> (await CaptureStore.listItems())[1].memoRuns?.length===2")
+    assert page.evaluate("""async ()=>{
+        const store=CaptureStore, raw=await store.exportArchiveData();
+        const restored=store.prepareArchiveRestore(raw);
+        if(restored.items[0].memoRuns[0].start!==9 || restored.items[1].memoRuns.length!==2)return false;
+        raw.items[0].memoRuns[0].end=1000;
+        try{store.prepareArchiveRestore(raw);return false;}catch{return true;}
+    }""")
+    assert not errors,errors
+
+
+if __name__ == '__main__':
+    with ThreadingHTTPServer(('127.0.0.1', 0), partial(Quiet, directory=str(ROOT))) as server:
+        Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            with sync_playwright() as p:
+                browser = p.chromium.launch(executable_path='/usr/bin/chromium', args=['--no-sandbox'])
+                with browser.new_context(viewport={'width': 320, 'height': 740}, has_touch=True,
+                                         is_mobile=True, service_workers='block') as context:
+                    run(context.new_page(), f'http://127.0.0.1:{server.server_port}/')
+                browser.close()
+        finally:
+            server.shutdown()
+    print('Selected text formatting, shortcuts, edits and persistence passed.')

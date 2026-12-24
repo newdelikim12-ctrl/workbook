@@ -14,14 +14,36 @@
   // Memo styling belongs to the caption, or to the text of a standalone
   // memo. Old entries should keep their original size and normal weight.
   function memoStyle(item){
-    const {memoSize=memoSizes.initial,memoBold=false}=item||{};
-    return {memoSize,memoBold};
+    const {memoSize=memoSizes.initial,memoBold=false,memoRuns=[]}=item||{};
+    return {memoSize,memoBold,memoRuns};
   }
-  function memoFields(value){
+  // Use the same UTF-16 offsets as textarea.selectionStart and DOM ranges.
+  // Keep formatting separate from the plain text used by search and backups.
+  function memoText(item){
+    return item.kind==='note'&&!item.sentence?item.text:item.caption;
+  }
+  function validRuns(runs,content){
+    if(!Array.isArray(runs))return false;
+    let previous=0;
+    for(const run of runs){
+      if(!run||typeof run!=='object'||Object.keys(run).length!==4)return false;
+      const {start,end,size,bold}=run;
+      if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<previous||end<=start
+        ||!validTextSize(size)||typeof bold!=='boolean')return false;
+      if(content!==undefined&&(end>content.length||splitsPair(content,start)||splitsPair(content,end)))return false;
+      previous=end;
+    }
+    return true;
+  }
+  function splitsPair(value,index){
+    return /[\uD800-\uDBFF]/.test(value.charAt(index-1))&&/[\uDC00-\uDFFF]/.test(value.charAt(index));
+  }
+  function memoFields(value,content){
     if(!value||typeof value!=='object'||Array.isArray(value))throw error('메모 서식을 확인해 주세요.');
-    const {memoSize,memoBold}=memoStyle(value);
+    const {memoSize,memoBold,memoRuns}=memoStyle(value);
+    if(!validRuns(memoRuns,content))throw error('선택한 글자 범위를 확인해 주세요.');
     if(!validTextSize(memoSize)||typeof memoBold!=='boolean')throw error('메모 글자 크기와 굵기를 확인해 주세요.');
-    return {...(memoSize!==memoSizes.initial?{memoSize}:{}),...(memoBold?{memoBold}:{})};
+    return {...(memoSize!==memoSizes.initial?{memoSize}:{}),...(memoBold?{memoBold}:{}),...(memoRuns.length?{memoRuns}:{})};
   }
   let opening=null;
 
@@ -383,7 +405,7 @@
   async function addNote(groupId,value,afterId=null,style={}){
     const content=text(value,'제목');
     if(!content.trim()) throw error('제목을 입력해 주세요.');
-    return addTextItem(groupId,{title:'메모',caption:'',text:content,...memoFields(style)},afterId);
+    return addTextItem(groupId,{title:'메모',caption:'',text:content,...memoFields(style,content)},afterId);
   }
   function sentenceFields(value,sentenceSize=sentenceSizes.initial){
     const content=text(value,'문장');
@@ -396,7 +418,7 @@
     const fields=sentenceFields(content,sentenceSize);
     const label=text(title,'제목').trim();
     return addTextItem(groupId,{
-      title:label||fallbackTitle(fields),caption:text(caption,'메모'),...fields,...memoFields(value),...(label?{titleSet:true}:{})
+      title:label||fallbackTitle(fields),caption:text(caption,'메모'),...fields,...memoFields(value,caption),...(label?{titleSet:true}:{})
     },afterId);
   }
   async function updateSentence(itemId,patch,options){
@@ -427,9 +449,10 @@
   }
   async function updateItem(itemId,patch,options){
     if(!patch||typeof patch!=='object'||Array.isArray(patch)) throw error('수정 내용이 올바르지 않아요.');
-    const allowed=new Set(['title','caption','text','rotation','memoSize','memoBold']);
+    const allowed=new Set(['title','caption','text','rotation','memoSize','memoBold','memoRuns']);
     function validField(key,value){
       if(key==='rotation')return ROTATIONS.has(value);
+      if(key==='memoRuns')return validRuns(value);
       if(key==='memoSize')return validTextSize(value);
       if(key==='memoBold')return typeof value==='boolean';
       return typeof value==='string';
@@ -453,12 +476,18 @@
     return transaction(['groups','items'],'readwrite',async stores=>{
       const item=await requireItem(stores,itemId),group=await requireGroup(stores,item.groupId),now=Date.now();
       const current={...item,...memoStyle(item)};
-      if(Object.keys(expected).some(key=>current[key]!==expected[key])) throw error('다른 창에서 내용이 변경되었어요. 입력을 복사한 뒤 다시 확인해 주세요.');
+      if(Object.keys(expected).some(key=>key==='memoRuns'
+        ?JSON.stringify(current[key])!==JSON.stringify(expected[key]):current[key]!==expected[key])) throw error('다른 창에서 내용이 변경되었어요. 입력을 복사한 뒤 다시 확인해 주세요.');
       // Preserve missing style fields on records that still use the defaults.
       for(const [key,value] of Object.entries(memoStyle()))if(item[key]===undefined&&values[key]===value)delete values[key];
       if(item.sentence&&'text' in values)throw error('문장 수정 메뉴에서 내용을 변경해 주세요.');
       if(item.sentence&&item.kind==='note'&&values.rotation)throw error('문장은 회전할 수 없어요.');
       const updated={...item,...values,updatedAt:now};
+      if(!('memoRuns' in values)&&memoText(item)!==memoText(updated))delete updated.memoRuns;
+      if(updated.memoRuns){
+        if(!validRuns(updated.memoRuns,memoText(updated)))throw error('선택한 글자 범위를 확인해 주세요.');
+        if(!updated.memoRuns.length)delete updated.memoRuns;
+      }
       if('title' in values){
         if(values.title)updated.titleSet=true;
         else{updated.title=fallbackTitle(item);delete updated.titleSet;}
@@ -653,6 +682,7 @@
       if(!item||!validId(item.id)||items.has(item.id)||!groups.has(item.groupId)||!KINDS.has(item.kind)||!Number.isSafeInteger(item.order)||item.order<0||!ROTATIONS.has(item.rotation)||!validTime(item.createdAt)||!validTime(item.updatedAt)) bad();
       if(['title','caption','text','mime','fileName'].some(key=>typeof item[key]!=='string')) bad();
       if(item.titleSet!==undefined&&(item.titleSet!==true||!item.title.trim()))bad();
+      if(item.memoRuns!==undefined&&!validRuns(item.memoRuns,memoText(item)))bad();
       if(item.memoSize!==undefined&&!validTextSize(item.memoSize))bad();
       if(item.memoBold!==undefined&&typeof item.memoBold!=='boolean')bad();
       if(item.sentence!==undefined){
@@ -696,6 +726,7 @@
         editProject={document:project.document,baseFileId,assets};
       }
       items.set(item.id,{id:item.id,groupId:item.groupId,kind:item.kind,order:item.order,title:item.title,caption:item.caption,text:item.text,fileId:item.fileId,mime:item.mime,fileName:item.fileName,size:item.size,rotation:item.rotation,createdAt:item.createdAt,updatedAt:item.updatedAt,
+        ...(item.memoRuns?.length?{memoRuns:item.memoRuns}:{}),
         ...(item.memoSize!==undefined?{memoSize:item.memoSize}:{}),...(item.memoBold!==undefined?{memoBold:item.memoBold}:{}),
         ...(item.titleSet?{titleSet:true}:{}),...(item.sentence?{sentence:true}:{}),...(item.sentenceSize!==undefined?{sentenceSize:item.sentenceSize}:{}),
         ...(hasEdited?{editedFileId:item.editedFileId}:{}),...(hasClean?{cleanFileId:item.cleanFileId}:{}),...(hasProject?{editProject}:{})});

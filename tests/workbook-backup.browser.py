@@ -108,7 +108,8 @@ def add_capture_data(page, pdf):
       await CaptureStore.updateItem(photo.id,{
         title:'사진 제목',caption:'사진 메모\\n\\n둘째 문단',memoSize:90,memoBold:true
       });
-      await CaptureStore.addNote(group.id,'텍스트 메모\\n다음 줄',photo.id,{memoSize:145,memoBold:true});
+      await CaptureStore.addNote(group.id,'텍스트 메모\\n다음 줄',photo.id,{memoSize:145,memoBold:true,
+        memoRuns:[{start:0,end:3,size:180,bold:false}]});
       const sentence=await CaptureStore.addSentence(group.id,{
         text:'I can edit this.\\n\\n바로 수정해요. <A & B>',sentenceSize:75
       });
@@ -163,6 +164,7 @@ def restore_between_phones(browser, base, pdf):
         note = next(i for i in captures if i['kind'] == 'note' and not i.get('sentence'))
         photo = next(i for i in captures if i.get('editProject'))
         assert note['text'] == '텍스트 메모\n다음 줄' and note['memoSize'] == 145 and note['memoBold'] is True
+        assert note['memoRuns'] == [dict(start=0, end=3, size=180, bold=False)]
         assert photo['caption'] == '사진 메모\n\n둘째 문단' and photo['memoSize'] == 90 and photo['memoBold'] is True
         assert native['caption'] == '문장 복습' and native['memoSize'] == 120 and native['memoBold'] is True
         assert legacy['kind'] == 'image' and legacy['fileId']
