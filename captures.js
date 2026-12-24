@@ -904,9 +904,10 @@ function dismissFormatSelection(element,original){
  if(current.element!==element||original!==undefined&&(!original||original.element!==element
    ||current.start!==original.start||current.end!==original.end||current.range!==original.range))return;
  ui.memoBar.hidden=true;
- const selection=window.getSelection();
- if(document.activeElement===element&&element.isContentEditable)selection.collapseToEnd();
- else selection.removeAllRanges();
+ window.getSelection().removeAllRanges();
+ // Finish the saved selection before the next tap. Otherwise the sentence
+ // actions collapse on pointer-down and move the button under the finger.
+ if(original&&document.activeElement===element&&element.isContentEditable)element.blur();
 }
 function reselectMemo(element,start,end){
  const walker=document.createTreeWalker(element,NodeFilter.SHOW_TEXT);

@@ -213,7 +213,11 @@ def run(page, base):
     expect(sentence).to_be_focused()
     expect(sentence).to_have_text('')
     sentence.fill('Discard this.')
+    sentence.press('Control+a')
+    sentence.press('Control+b')
+    expect(page.locator('.cn-format-bar')).to_be_visible()
     sentence.press('Escape')
+    expect(page.locator('.cn-format-bar')).to_be_hidden()
     expect(sentence).to_have_text(source)
     # A tap on Cancel can otherwise fire blur first and save the discarded edit.
     sentence.fill('취소할 문장')

@@ -320,6 +320,31 @@ def run(page, url):
     submit(page)
     expect(body.locator('.cn-memo-run')).to_have_text('Independent')
     expect(caption.locator('.cn-memo-run')).to_have_text(['한글','메모'])
+    # Change the selection while the previous range's close timer is running.
+    # Verify both writes before adding the next card and testing a cold reload.
+    body.scroll_into_view_if_needed()
+    bold = bar.locator('.cn-format-bold')
+    select_text(body,3,6)
+    expect(bold).to_have_attribute('aria-pressed','false')
+    bold.tap()
+    expect(bold).to_have_attribute('aria-pressed','true')
+    select_text(body,7,14)
+    page.wait_for_function('''async () => {
+        const runs = (await CaptureStore.listItems())[1].sentenceRuns;
+        return runs.length===2 && runs[0].bold && !runs[1].bold;
+    }''')
+    page.wait_for_timeout(1450)
+    expect(bar).to_be_visible()
+    assert page.evaluate('getSelection().toString()')=='pendent'
+    select_text(body,3,6)
+    expect(bold).to_have_attribute('aria-pressed','true')
+    bold.tap()
+    expect(body.locator('.cn-memo-run')).to_have_text('Independent')
+    expect(bar).to_be_hidden()
+    assert page.evaluate('getSelection().isCollapsed')
+    expect(body).not_to_be_focused()
+    stored = page.evaluate('CaptureStore.listItems()')[1]
+    assert stored['sentenceRuns'] == [dict(start=3,end=14,size=55,bold=False)]
     page.locator('[data-action=sentence-bottom]').tap()
     field.fill('직접 입력한 문장')
     field.evaluate('e=>e.setSelectionRange(3,6)')
@@ -330,23 +355,14 @@ def run(page, url):
     page.reload(wait_until='domcontentloaded')
     page.locator('#tabCapture').tap()
     expect(page.locator('.cn-sentence-text .cn-memo-run')).to_have_text(['Independent','입력한'])
-    body = page.locator('.cn-sentence-text').first
-    select_text(body,3,6)
-    page.keyboard.press('Control+b')
-    select_text(body,7,14)
-    page.wait_for_timeout(1450)
-    expect(bar).to_be_visible()
-    assert page.evaluate('getSelection().toString()')=='pendent'
-    select_text(body,3,6)
-    page.keyboard.press('Control+b')
-    expect(bar).to_be_hidden()
-    assert page.evaluate('getSelection().isCollapsed')
-    assert page.evaluate("""async () => {
-        const restored=CaptureStore.prepareArchiveRestore(await CaptureStore.exportArchiveData());
-        const [,a,b]=restored.items;
-        return a.memoRuns.length===2 && a.sentenceSize===40 && !a.sentenceRuns[0].bold && a.sentenceRuns[0].size===55
-            && b.sentenceRuns[0].size===45 && b.sentenceRuns[0].bold;
-    }""")
+    restored = page.evaluate('''async () => {
+        const archive = await CaptureStore.exportArchiveData();
+        return CaptureStore.prepareArchiveRestore(archive).items;
+    }''')
+    _, first, second = restored
+    assert len(first['memoRuns']) == 2 and first['sentenceSize'] == 40
+    assert first['sentenceRuns'] == [dict(start=3,end=14,size=55,bold=False)]
+    assert second['sentenceRuns'] == [dict(start=3,end=6,size=45,bold=True)]
     assert not errors,errors
 
 
