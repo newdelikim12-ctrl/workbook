@@ -884,7 +884,53 @@ async function saveMemoFormats(item,element,entry){
   status(errorText(err),true);window.showToast?.(errorText(err));
  }finally{memoWrites.delete(item);}
 }
+// Some mobile browsers send a normal click after a long press. Leave native
+// selection and scrolling alone, but select the touched word if neither started.
+function enableMemoHold(items){
+ let press=null;
+ function offsetAt(element,x,y){
+  const point=document.caretPositionFromPoint?.(x,y);
+  const caret=point?null:document.caretRangeFromPoint?.(x,y);
+  const text=point?.offsetNode||caret?.startContainer;
+  if(!text||!element.contains(text))return null;
+  const range=document.createRange();
+  range.selectNodeContents(element);range.setEnd(text,point?.offset??caret.startOffset);
+  return range.toString().length;
+ }
+ items.addEventListener('touchstart',event=>{
+  const element=event.target.closest('.cn-memo-button');
+  press=null;
+  if(!element||event.touches.length!==1)return;
+  const {clientX:x,clientY:y}=event.touches[0];
+  press={element,x,y,time:event.timeStamp};
+ },{passive:true});
+ items.addEventListener('touchcancel',()=>{press=null;});
+ items.addEventListener('touchmove',event=>{
+  if(!press)return;
+  const {clientX,clientY}=event.touches[0];
+  if(Math.hypot(clientX-press.x,clientY-press.y)>12)press=null;
+ },{passive:true});
+ items.addEventListener('touchend',event=>{
+  const held=press;press=null;
+  if(!held||event.timeStamp-held.time<440||!held.element.isConnected)return;
+  const {element,x,y}=held;
+  event.preventDefault();
+  if(selectedMemo()?.element===element)return;
+  const offset=offsetAt(element,x,y),value=element.textContent;
+  if(offset===null||!value.length)return;
+  const index=offset>0&&(!value[offset]||/\s/u.test(value[offset]))?offset-1:offset;
+  const word=typeof Intl.Segmenter==='function'
+   ?new Intl.Segmenter('ko',{granularity:'word'}).segment(value).containing(index):null;
+  if(word?.isWordLike)reselectMemo(element,word.index,word.index+word.segment.length);
+  else{
+   const start=value.slice(0,index).search(/\S*$/u);
+   const end=index+value.slice(index).match(/^\S*/u)[0].length;
+   if(end>start)reselectMemo(element,start,end);
+  }
+ },{passive:false});
+}
 function mountMemoToolbar(){
+ enableMemoHold(ui.items);
  const bar=node('div','cn-format-bar');
  bar.hidden=true;bar.setAttribute('role','group');bar.setAttribute('aria-label','선택한 글자 서식');
  const amount=node('output','cn-format-size');

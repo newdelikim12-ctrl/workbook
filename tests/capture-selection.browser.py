@@ -52,6 +52,22 @@ def select_text(memo, start, end):
     }""",[start,end])
 
 
+def hold_word(page, memo, start, end):
+    x, y = memo.evaluate("""(el,[start,end])=>{
+        const r=document.createRange();
+        r.setStart(el.firstChild,start);r.setEnd(el.firstChild,end);
+        const rect=r.getBoundingClientRect();
+        return [rect.x+rect.width/2, rect.y+rect.height/2];
+    }""", [start,end])
+    session = page.context.new_cdp_session(page)
+    try:
+        session.send('Input.dispatchTouchEvent', {'type':'touchStart','touchPoints':[{'x':x,'y':y,'id':1}]})
+        page.wait_for_timeout(680)
+        session.send('Input.dispatchTouchEvent', {'type':'touchEnd','touchPoints':[]})
+    finally:
+        session.detach()
+
+
 def run(page, url):
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
@@ -69,7 +85,13 @@ def run(page, url):
     bar = page.locator('.cn-format-bar')
     expect(memo).to_have_text(TEXT)
     base, plain = font(memo)
-    select_text(memo, 6, 14)
+    if page.context.browser.browser_type.name == 'chromium':
+        hold_word(page, memo, 6, 14)
+        expect(bar).to_be_visible()
+        expect(card.locator('.cn-memo-form')).to_have_count(0)
+        assert page.evaluate('getSelection().toString().trim()') == 'remember'
+    else:
+        select_text(memo, 6, 14)
     expect(bar).to_be_visible()
     assert page.evaluate('getSelection().toString()') == 'remember'
     page.keyboard.press('Control+b')
