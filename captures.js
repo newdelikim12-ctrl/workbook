@@ -190,7 +190,13 @@ function renderItem(item){
   }
   card.classList.toggle('cn-plain',!info.childElementCount);
   const menu=node('details','cn-item-menu');const summary=node('summary','cn-menu-trigger','⋯');summary.setAttribute('aria-label',(note?item.text.slice(0,40):item.title||'자료')+' 관리');const menuPanel=node('div','cn-menu-panel');
-  menu.addEventListener('toggle',()=>{if(menu.open&&menu.isConnected)fitItemMenu(menu,menuPanel);});
+  // The native toggle event can arrive after the first paint. Position the
+  // panel in the same activation, including keyboard and touch clicks.
+  summary.addEventListener('click',event=>{
+   event.preventDefault();
+   menu.open=!menu.open;
+   if(menu.open)fitItemMenu(menu,menuPanel);
+  });
   if(item.sentence)menuPanel.append(action(sentence?'문장·글자 크기 수정':'텍스트로 복사','edit-sentence','cn-menu-button',item.id));
   menuPanel.append(action(note?'제목 편집':'제목·메모','edit-item','cn-menu-button',item.id));
   if(item.kind==='image'&&!item.sentence){
