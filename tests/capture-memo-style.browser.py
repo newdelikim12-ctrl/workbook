@@ -105,6 +105,10 @@ def run(page, url):
 
     # Cancel leaves both the text and formatting intact, even in the two-column view.
     page.locator('[data-action=mode-list]').tap()
+    page.wait_for_function("""() => {
+        const [a,b]=[...document.querySelectorAll('#cnItems .cn-note-text')].map(el=>getComputedStyle(el));
+        return a && b && parseFloat(a.fontSize)>parseFloat(b.fontSize) && +a.fontWeight>+b.fontWeight;
+    }""", timeout=5000)
     assert font(memo)[0] > font(other)[0] and font(memo)[1] > font(other)[1]
     memo.tap()
     inline = cards.first.locator('.cn-memo-form')
@@ -179,6 +183,10 @@ def run(page, url):
     page.locator('#tabCapture').tap()
     expect(cards).to_have_count(4)
     assert cards.evaluate_all('cs => cs.map(c => c.dataset.itemId)') == [i['id'] for i in snapshot]
+    page.wait_for_function("""() => {
+        const [a,b]=[...document.querySelectorAll('#cnItems .cn-note-text')].map(el=>getComputedStyle(el));
+        return a && b && parseFloat(a.fontSize)>parseFloat(b.fontSize) && +a.fontWeight>+b.fontWeight;
+    }""", timeout=5000)
     assert font(memo)[0] > font(other)[0] and font(memo)[1] > font(other)[1]
     assert font(caption)[0] < font(cards.last.locator('.cn-caption'))[0]
     assert font(sentence) == initial_font

@@ -407,15 +407,16 @@
     if(!content.trim()) throw error('제목을 입력해 주세요.');
     return addTextItem(groupId,{title:'메모',caption:'',text:content,...memoFields(style,content)},afterId);
   }
-  function sentenceFields(value,sentenceSize=sentenceSizes.initial){
+  function sentenceFields(value,sentenceSize=sentenceSizes.initial,sentenceBold=false,sentenceRuns=[]){
     const content=text(value,'문장');
     if(!content.trim()) throw error('문장을 입력해 주세요.');
     if(!validTextSize(sentenceSize)) throw error('문장 글자 크기를 확인해 주세요.');
-    return {text:content,sentence:true,sentenceSize};
+    if(typeof sentenceBold!=='boolean'||!validRuns(sentenceRuns,content))throw error('문장의 글자 서식을 확인해 주세요.');
+    return {text:content,sentence:true,sentenceSize,...(sentenceBold?{sentenceBold}:{}),...(sentenceRuns.length?{sentenceRuns}:{})};
   }
   async function addSentence(groupId,value={},afterId=null){
     const {text:content,sentenceSize,title='',caption=''}=value;
-    const fields=sentenceFields(content,sentenceSize);
+    const fields=sentenceFields(content,sentenceSize,value.sentenceBold,value.sentenceRuns);
     const label=text(title,'제목').trim();
     return addTextItem(groupId,{
       title:label||fallbackTitle(fields),caption:text(caption,'메모'),...fields,...memoFields(value,caption),...(label?{titleSet:true}:{})
@@ -425,7 +426,9 @@
     const expected={...options?.expected};
     const previousSize=expected.sentenceSize??sentenceSizes.normal;
     const {text:content,sentenceSize=previousSize}=patch||{};
-    const fields=sentenceFields(content,sentenceSize);
+    const {sentenceBold=expected.sentenceBold,sentenceRuns=content===expected.text?expected.sentenceRuns:[]}=patch||{};
+    const fields=sentenceFields(content,sentenceSize,sentenceBold,sentenceRuns);
+    const sameStyle=(a,b)=>!!a.sentenceBold===!!b.sentenceBold&&JSON.stringify(a.sentenceRuns||[])===JSON.stringify(b.sentenceRuns||[]);
     return transaction(expected.fileId?STORE_NAMES:['groups','items'],'readwrite',async stores=>{
       const item=await request(stores.items.get(itemId));
       // Keep independent title, caption and order changes, but never overwrite
@@ -433,14 +436,16 @@
       if(!item||item.sentence!==true||item.editedFileId||item.cleanFileId||item.editProject
         ||expected.editedFileId||expected.cleanFileId||expected.editProject
         ||['id','groupId','kind','fileId','sentence','text'].some(key=>item[key]!==expected[key])
-        ||(item.sentenceSize??sentenceSizes.normal)!==previousSize){
+        ||(item.sentenceSize??sentenceSizes.normal)!==previousSize||!sameStyle(item,expected)){
         const conflict=error('다른 창에서 문장이 변경되었어요. 입력을 복사한 뒤 다시 확인해 주세요.');
         conflict.name='CaptureSentenceConflict';
         throw conflict;
       }
-      if(item.text===fields.text&&previousSize===fields.sentenceSize)return item;
+      if(item.text===fields.text&&previousSize===fields.sentenceSize&&sameStyle(item,fields))return item;
       const group=await requireGroup(stores,item.groupId),now=Date.now();
       const updated={...item,kind:'note',...noFile,...fields,updatedAt:now};
+      if(!fields.sentenceBold)delete updated.sentenceBold;
+      if(!fields.sentenceRuns)delete updated.sentenceRuns;
       // The first edit retires the old generated PNG in this same transaction.
       if(item.fileId)stores.files.delete(item.fileId);
       stores.items.put(updated);touchGroup(stores,group,now);
@@ -682,6 +687,8 @@
       if(!item||!validId(item.id)||items.has(item.id)||!groups.has(item.groupId)||!KINDS.has(item.kind)||!Number.isSafeInteger(item.order)||item.order<0||!ROTATIONS.has(item.rotation)||!validTime(item.createdAt)||!validTime(item.updatedAt)) bad();
       if(['title','caption','text','mime','fileName'].some(key=>typeof item[key]!=='string')) bad();
       if(item.titleSet!==undefined&&(item.titleSet!==true||!item.title.trim()))bad();
+      if(item.sentenceBold!==undefined&&(!item.sentence||typeof item.sentenceBold!=='boolean'))bad();
+      if(item.sentenceRuns!==undefined&&(!item.sentence||!validRuns(item.sentenceRuns,item.text)))bad();
       if(item.memoRuns!==undefined&&!validRuns(item.memoRuns,memoText(item)))bad();
       if(item.memoSize!==undefined&&!validTextSize(item.memoSize))bad();
       if(item.memoBold!==undefined&&typeof item.memoBold!=='boolean')bad();
@@ -726,6 +733,7 @@
         editProject={document:project.document,baseFileId,assets};
       }
       items.set(item.id,{id:item.id,groupId:item.groupId,kind:item.kind,order:item.order,title:item.title,caption:item.caption,text:item.text,fileId:item.fileId,mime:item.mime,fileName:item.fileName,size:item.size,rotation:item.rotation,createdAt:item.createdAt,updatedAt:item.updatedAt,
+        ...(item.sentenceBold?{sentenceBold:true}:{}),...(item.sentenceRuns?.length?{sentenceRuns:item.sentenceRuns}:{}),
         ...(item.memoRuns?.length?{memoRuns:item.memoRuns}:{}),
         ...(item.memoSize!==undefined?{memoSize:item.memoSize}:{}),...(item.memoBold!==undefined?{memoBold:item.memoBold}:{}),
         ...(item.titleSet?{titleSet:true}:{}),...(item.sentence?{sentence:true}:{}),...(item.sentenceSize!==undefined?{sentenceSize:item.sentenceSize}:{}),

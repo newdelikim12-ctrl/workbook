@@ -252,7 +252,7 @@ def restore_between_phones(browser, base, pdf):
         expect(target.locator('#cnItems [data-action=edit-sentence]')).to_have_count(2)
         for item in (legacy, native):
             card = target.locator(f'#cnItems [data-item-id="{item["id"]}"]')
-            expect(card.locator('textarea.cn-sentence-text')).to_have_value(item['text'])
+            expect(card.locator('.cn-sentence-text')).to_have_text(item['text'])
             expect(card.locator('[data-action=edit-image]')).to_have_count(0)
         target.locator('#tabStudy').click()
         open_backup(target)
@@ -285,7 +285,7 @@ def restore_between_phones(browser, base, pdf):
           return project.baseBlob.type==='image/png'&&(await CaptureStore.getFile(sentence.fileId)).size===sentence.size;
         }""")
         target.locator('#tabCapture').click()
-        field = target.locator(f'#cnItems [data-item-id="{native["id"]}"] textarea.cn-sentence-text')
+        field = target.locator(f'#cnItems [data-item-id="{native["id"]}"] .cn-sentence-text')
         changed = 'Edited on my new phone.\n새 기기에서 수정했어요.'
         field.fill(changed)
         field.blur()

@@ -37,13 +37,13 @@ def submit(page):
 
 def expect_native(item, text, size):
     assert item['kind'] == 'note' and item['sentence'] is True
-    assert item['text'] == text and item['sentenceSize'] == size
+    assert item['text'] == text and item['sentenceSize'] == size, (item,text,size)
     assert item['fileId'] is None and item['size'] == 0 and not item['mime']
     assert not item['fileName'] and 'editedFileId' not in item and 'editProject' not in item
 
 
 def text_field(card):
-    field = card.locator('textarea.cn-sentence-text')
+    field = card.locator('.cn-sentence-text[contenteditable="plaintext-only"]')
     expect(field).to_be_editable()
     expect(card.locator('canvas,img,.cn-media-host,[data-action=edit-image],'
                         '[data-action=reveal-image],[data-action=replace-image],'
@@ -107,7 +107,7 @@ def check_legacy(page, cards, archive):
 
     old, marked = items()
     sentence = text_field(cards.first)
-    expect(sentence).to_have_value(old['text'])
+    expect(sentence).to_have_text(old['text'])
     menu(cards.first, 'edit-sentence')
     expect(page.locator('#cnSentenceSize')).to_have_value('100')
     page.keyboard.press('Escape')
@@ -119,7 +119,7 @@ def check_legacy(page, cards, archive):
     sentence.fill(draft)
     sentence.press('Control+Enter')
     expect(cards.first.locator('.cn-inline-error')).to_contain_text('저장 공간')
-    expect(sentence).to_have_value(draft)
+    expect(sentence).to_have_text(draft)
     assert items()[0] == old
     assert page.evaluate('async id => (await CaptureStore.getFile(id)).size', old['fileId']) == png['size']
     sentence.press('Control+Enter')
@@ -142,7 +142,7 @@ def check_legacy(page, cards, archive):
     first, unchanged, copy = items()
     assert first == converted and unchanged == marked
     expect_native(copy, 'A fresh copy.', 115)
-    expect(text_field(cards.last)).to_have_value(copy['text'])
+    expect(text_field(cards.last)).to_have_text(copy['text'])
     assert copy['title'] == marked['title'] and copy['caption'] == marked['caption']
 
 
@@ -203,7 +203,7 @@ def run(page, base):
     card = page.locator(f'#cnItems [data-item-id="{original["id"]}"]')
     expect_corner_menu(card)
     sentence = text_field(card)
-    expect(sentence).to_have_value(source)
+    expect(sentence).to_have_text(source)
 
     # Tap the actual text, erase, type, cancel, and save without opening a dialog.
     sentence.tap()
@@ -211,19 +211,19 @@ def run(page, base):
     expect(page.locator('#cnEditor')).to_be_hidden()
     card.get_by_role('button', name='비우기', exact=True).tap()
     expect(sentence).to_be_focused()
-    expect(sentence).to_have_value('')
+    expect(sentence).to_have_text('')
     sentence.fill('Discard this.')
     sentence.press('Escape')
-    expect(sentence).to_have_value(source)
+    expect(sentence).to_have_text(source)
     # A tap on Cancel can otherwise fire blur first and save the discarded edit.
     sentence.fill('취소할 문장')
     card.get_by_role('button', name='취소', exact=True).tap()
-    expect(sentence).to_have_value(source)
+    expect(sentence).to_have_text(source)
     assert page.evaluate('CaptureStore.listItems()')[0] == original
     sentence.fill('')
     sentence.blur()
     expect(card.locator('.cn-inline-error:not(:empty)')).to_be_visible()
-    expect(sentence).to_have_value('')
+    expect(sentence).to_have_text('')
     assert page.evaluate('CaptureStore.listItems()')[0] == original
     updated = source + '\nBring an umbrella.'
     sentence.fill(updated)
@@ -251,7 +251,7 @@ def run(page, base):
     sentence.fill(updated)
     page.reload(wait_until='domcontentloaded')
     page.locator('#tabCapture').click()
-    expect(sentence).to_have_value(updated)
+    expect(sentence).to_have_text(updated)
     sentence.focus()
     sentence.press('Control+Enter')
     wait_saved(page, original['id'], updated)
@@ -335,7 +335,7 @@ def run(page, base):
     for query in ('산책 연습', '조건절', 'UMBRELLA', '걸을 수'):
         page.locator('#cnSearch').fill(query)
         expect(cards).to_have_count(1)
-        expect(sentence).to_have_value(updated)
+        expect(sentence).to_have_text(updated)
     page.locator('#cnSearch').fill('')
 
     # A concurrent edit wins, leaving the stale draft available to copy.
@@ -347,13 +347,13 @@ def run(page, base):
     }""")
     other.press('Control+Enter')
     expect(cards.last.locator('.cn-inline-error')).to_contain_text('다른 창')
-    expect(other).to_have_value('Keep this draft.')
+    expect(other).to_have_text('Keep this draft.')
     assert page.evaluate('CaptureStore.listItems()')[-1] == peer
     other.press('Escape')
     page.reload(wait_until='domcontentloaded')
     page.locator('#tabCapture').click()
-    expect(sentence).to_have_value(updated)
-    expect(text_field(cards.last)).to_have_value(peer['text'])
+    expect(sentence).to_have_text(updated)
+    expect(text_field(cards.last)).to_have_text(peer['text'])
 
     page.locator('[data-action=new-group]').click()
     page.locator('#cnField-name').fill('문장 복습')
@@ -365,7 +365,7 @@ def run(page, base):
     submit(page)
     expect(card).to_have_count(0)
     page.locator(f'#cnGroupChips [data-id="{target}"]').click()
-    expect(sentence).to_have_value(updated)
+    expect(sentence).to_have_text(updated)
     moved, = page.evaluate('id => CaptureStore.listItems(id)', target)
     expect_native(moved, updated, 140)
 
@@ -384,7 +384,7 @@ def run(page, base):
     submit(page)
     expect(card).to_have_count(0)
     page.locator(f'#cnGroupChips [data-id="{restored["groupId"]}"]').click()
-    expect(text_field(cards.first)).to_have_value(updated)
+    expect(text_field(cards.first)).to_have_text(updated)
     check_legacy(page, cards, legacy)
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     assert not errors, errors

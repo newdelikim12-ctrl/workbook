@@ -151,19 +151,19 @@
 #captureView .cn-sentence-card:not(.cn-plain) .cn-sentence-body{border-top:1px solid var(--input-border);border-top-left-radius:0;border-top-right-radius:0}
 #captureView .cn-sentence-body:focus-within{box-shadow:inset 0 0 0 1px var(--accent-soft)}
 #captureView .cn-writing{position:relative;border-radius:inherit;min-width:0}
-#captureView :is(.cn-writing,.cn-sentence-preview){--cn-font-size:calc(clamp(32px,4.6vw,40px) * var(--cn-size))}
-#captureView :is(.cn-sentence-text,.cn-sentence-mirror,.cn-sentence-preview){display:block;margin:0;min-width:0;min-height:46px;padding:12px 40px 12px 16px;white-space:pre-wrap;word-break:normal;overflow-wrap:anywhere;color:var(--text-title);font-size:var(--cn-font-size)!important;font-weight:500;line-height:1.65;letter-spacing:0;text-align:start;tab-size:4}
-#captureView .cn-sentence-mirror{visibility:hidden;pointer-events:none}
-#captureView .cn-sentence-text{position:absolute;inset:0;width:100%;height:100%;background:transparent;box-shadow:none;border:none;border-radius:inherit;resize:none;transition:none;overflow:hidden;user-select:text;caret-color:var(--accent);cursor:text}
+#captureView :is(.cn-sentence-text,.cn-sentence-preview){--cn-font-size:calc(clamp(32px,4.6vw,40px) * var(--cn-size))}
+#captureView :is(.cn-sentence-text,.cn-sentence-preview){display:block;margin:0;min-width:0;min-height:46px;padding:12px 40px 12px 16px;white-space:pre-wrap;word-break:normal;overflow-wrap:anywhere;color:var(--text-title);font-size:var(--cn-font-size)!important;font-weight:var(--cn-memo-weight,500);line-height:1.65;letter-spacing:0;text-align:start;tab-size:4}
+#captureView .cn-sentence-text.cn-blank:not(:focus)::before{content:attr(aria-placeholder);color:var(--muted);pointer-events:none}
+#captureView .cn-sentence-text{position:relative;width:100%;outline:0;-webkit-user-select:text;background:transparent;box-shadow:none;border:none;border-radius:inherit;resize:none;transition:none;overflow:hidden;user-select:text;caret-color:var(--accent);cursor:text}
 #captureView .cn-sentence-body .cn-inline-error{margin:0;padding:0 14px 6px}
 #captureView .cn-draft-notice{color:var(--muted)}
 #captureView .cn-sentence-body .cn-inline-actions{padding:0 12px 10px;justify-content:flex-end}
 #captureView .cn-sentence-body:not(:focus-within) .cn-inline-actions:not(.cn-dirty){display:none}
 #captureView .cn-sentence-clear{min-width:40px;min-height:36px;margin-inline-end:auto;font-size:var(--text-xs,12px)}
-#captureView .cn-items[data-mode=list] .cn-writing:not(:focus-within) .cn-sentence-mirror{max-height:180px;overflow:hidden}
+#captureView .cn-items[data-mode=list] .cn-writing:not(:focus-within) .cn-sentence-text{max-height:180px;overflow:auto}
 #captureView .cn-items[data-mode=list] .cn-sentence-text{overflow-y:auto}
 @supports (-webkit-touch-callout:none){
- #captureView .cn-writing:focus-within{--cn-font-size:max(16px,calc(clamp(32px,4.6vw,40px) * var(--cn-size)))}
+ #captureView .cn-sentence-text:focus{--cn-font-size:max(16px,calc(clamp(32px,4.6vw,40px) * var(--cn-size)))}
 }
 #captureView .cn-sentence-form .cn-field textarea{min-height:84px;height:clamp(92px,16dvh,144px)}
 #captureView .cn-memo-style{flex:0 0 100%;min-width:0;margin:4px 0 8px}

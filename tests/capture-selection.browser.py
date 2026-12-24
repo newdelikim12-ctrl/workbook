@@ -172,6 +172,62 @@ def run(page, url):
         raw.items[0].memoRuns[0].end=1000;
         try{store.prepareArchiveRestore(raw);return false;}catch{return true;}
     }""")
+    # Apply styles to the actual sentence separately from the caption.
+    body = sentence.locator('.cn-sentence-text')
+    select_text(body, 0, 11)
+    expect(bar).to_be_visible()
+    page.keyboard.press('Control+b')
+    page.keyboard.press('Control+]')
+    page.keyboard.press('Control+]')
+    page.keyboard.press('Control+[')
+    expect(bar.locator('output')).to_have_text('45%')
+    expect(body.locator('.cn-memo-run')).to_have_text('Independent')
+    assert font(body.locator('.cn-memo-run'))[1] > font(body)[1]
+    assert page.evaluate('getSelection().toString()') == 'Independent'
+    bar.locator('.cn-format-larger').tap()
+    expect(bar.locator('output')).to_have_text('50%')
+    page.wait_for_function("""async () => {
+        const item=(await CaptureStore.listItems())[1];
+        return item.sentenceRuns?.[0]?.size===50 && item.sentenceRuns[0].bold && item.memoRuns.length===2;
+    }""")
+    body.press('Control+Home')
+    page.keyboard.insert_text('학습 ')
+    body.press('Control+End')
+    body.press('Enter')
+    body.press('Enter')
+    page.keyboard.insert_text('둘째 문단')
+    body.press('Control+Enter')
+    page.wait_for_function("""async () => {
+        const item=(await CaptureStore.listItems())[1];
+        return item.text==='학습 Independent sentence.\\n\\n둘째 문단' && item.sentenceRuns[0].start===3;
+    }""", timeout=5000)
+    menu(sentence, 'edit-sentence')
+    field = editor.locator('#cnField-text')
+    field.focus()
+    field.evaluate('e=>e.setSelectionRange(3,14)')
+    field.press('Control+b')
+    field.press('Control+]')
+    expect(editor.locator('#cnSentencePreview .cn-memo-run')).to_have_text('Independent')
+    expect(editor.locator('#cnSentenceSize')).to_have_value('55')
+    submit(page)
+    expect(body.locator('.cn-memo-run')).to_have_text('Independent')
+    expect(caption.locator('.cn-memo-run')).to_have_text(['한글','메모'])
+    page.locator('[data-action=sentence-bottom]').tap()
+    field.fill('직접 입력한 문장')
+    field.evaluate('e=>e.setSelectionRange(3,6)')
+    field.press('Control+b')
+    field.press('Control+]')
+    expect(editor.locator('#cnSentencePreview .cn-memo-run')).to_have_text('입력한')
+    submit(page)
+    page.reload(wait_until='domcontentloaded')
+    page.locator('#tabCapture').tap()
+    expect(page.locator('.cn-sentence-text .cn-memo-run')).to_have_text(['Independent','입력한'])
+    assert page.evaluate("""async () => {
+        const restored=CaptureStore.prepareArchiveRestore(await CaptureStore.exportArchiveData());
+        const [,a,b]=restored.items;
+        return a.memoRuns.length===2 && a.sentenceSize===40 && !a.sentenceRuns[0].bold && a.sentenceRuns[0].size===55
+            && b.sentenceRuns[0].size===45 && b.sentenceRuns[0].bold;
+    }""")
     assert not errors,errors
 
 
