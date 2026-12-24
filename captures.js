@@ -4,7 +4,7 @@
 const root=document.getElementById('captureView');
 if(!root) return;
 const state={mounted:false,visible:false,groups:[],items:[],groupId:null,mode:'feed',query:'',loadSeq:0,renderSeq:0,handles:new Set(),mediaHandles:new Map(),revealed:new Set(),revealTokens:new Map(),observer:null,busy:0,uploadTarget:null,replaceTarget:null,viewerHandle:null,viewerZoom:null,viewerSeq:0,viewerItem:null,viewerHost:null,viewerScroll:null,viewerAngle:0,editorBusy:false,imageEditorOpening:false,imageEditorSeq:0};
-let ui={},followingEnd=false;
+const ui={};
 // Keep unsaved text across filtering, layout changes and temporary storage errors.
 const sentenceDrafts=new Map();
 // A page reload can interrupt IndexedDB before the last focusout write commits.
@@ -43,23 +43,6 @@ function disposeMedia(){state.renderSeq++;state.observer?.disconnect();state.obs
 function lock(){root.classList.toggle('cn-busy',state.busy>0);root.setAttribute('aria-busy',String(state.busy>0));root.querySelectorAll('[data-cn-lock]').forEach(b=>{b.disabled=state.busy>0||!state.groups.length;});if(ui.deleteGroup)ui.reorderGroups.disabled=ui.deleteGroup.disabled=state.busy>0||state.groups.length<=1;}
 async function busy(fn,success,sound){state.busy++;lock();try{const out=await fn();if(success)saved(success,sound);return out;}catch(err){status(errorText(err),true);throw err;}finally{state.busy--;lock();}}
 function emptyMessage(title,detail){const box=node('div','cn-empty');box.append(node('div','cn-empty-symbol','▧'),node('strong','',title),node('p','',detail));return box;}
-function updateScrollButtons(){
- if(!state.visible)return;
- const page=document.scrollingElement,max=page.scrollHeight-page.clientHeight;
- ui.scrollNav.hidden=max<=2||!ui.items.firstElementChild?.matches('.cn-item');
- ui.start.hidden=page.scrollTop<=1;
- ui.end.hidden=page.scrollTop>=max-1;
-}
-function updateScrollNav(){
- // Remain at the end while late-loading media changes the page height.
- if(state.visible&&followingEnd)window.scrollTo({top:document.scrollingElement.scrollHeight,behavior:'instant'});
- updateScrollButtons();
-}
-function jumpCapture(position){
- followingEnd=position==='end';
- if(!followingEnd)window.scrollTo({top:0,behavior:'instant'});
- updateScrollNav();
-}
 function mount(){
  if(state.mounted)return;state.mounted=true;
  root.classList.add('cn-root');
@@ -78,11 +61,6 @@ function mount(){
  const titleBottom=action('제목 입력','new-note','cn-button cn-outline');
  titleBottom.dataset.cnLock='';
  ui.bottomActions.append(addBottom,sentenceBottom,titleBottom);
- ui.scrollNav=node('nav','cn-scroll-nav');ui.scrollNav.hidden=true;ui.scrollNav.setAttribute('aria-label','캡처노트 빠른 이동');
- for(const [position,icon,label] of [['start','▲','맨 위로'],['end','▼','맨 아래로']]){
-  const button=action(icon,'jump','cn-scroll-button');
-  ui[position]=button;button.dataset.position=position;button.setAttribute('aria-label',label);button.title=label;ui.scrollNav.append(button);
- }
  const local=node('p','cn-local-note','자료는 이 브라우저에 저장돼요. 비공개 창을 닫거나 기기를 바꾸기 전에 백업해 주세요.');
  ui.file=node('input');ui.file.id='cnFileInput';ui.file.type='file';ui.file.multiple=true;ui.file.accept='image/*,application/pdf,.pdf';ui.file.hidden=true;
  ui.replaceFile=node('input');ui.replaceFile.id='cnReplaceFileInput';ui.replaceFile.type='file';ui.replaceFile.accept='image/*';ui.replaceFile.hidden=true;
@@ -91,23 +69,9 @@ function mount(){
  ui.viewer=node('dialog','cn-viewer');ui.viewer.id='cnViewer';ui.viewer.setAttribute('aria-labelledby','cnViewerTitle');
  ui.viewer.addEventListener('cancel',()=>window.playSound?.('esc'));
  ui.viewer.addEventListener('close',()=>{if(!ui.viewer.open)disposeViewer();});
- root.append(head,groups,tools,ui.status,ui.items,ui.bottomActions,local,ui.scrollNav,ui.file,ui.replaceFile,ui.restore,ui.editor,ui.viewer);
+ root.append(head,groups,tools,ui.status,ui.items,ui.bottomActions,local,ui.file,ui.replaceFile,ui.restore,ui.editor,ui.viewer);
  ui.memoBar=mountMemoToolbar();
  root.addEventListener('click',onClick);
- const tabBar=document.getElementById('tabBar');
- const resize=()=>{
-  if(state.visible&&tabBar)ui.scrollNav.style.setProperty('--cn-tab-height',tabBar.offsetHeight+'px');
-  updateScrollNav();
- };
- if('ResizeObserver' in window){
-  const observer=new ResizeObserver(resize);
-  observer.observe(root);if(tabBar)observer.observe(tabBar);
- }
- window.addEventListener('resize',resize);
- window.addEventListener('scroll',updateScrollButtons,{passive:true});
- for(const event of ['pointerdown','wheel','keydown']){
-  window.addEventListener(event,()=>{followingEnd=false;},{capture:true,passive:true});
- }
  root.addEventListener('keydown',e=>{const typing=e.target.matches?.('input,textarea,select')||e.target.isContentEditable;if(e.shiftKey&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&(e.key==='ArrowLeft'||e.key==='ArrowRight')&&!typing&&!hasOpenDialog())return;if(e.key==='Escape'){const menu=e.target.closest('.cn-item-menu[open]');if(menu){e.preventDefault();closeItemMenu(menu);}}e.stopPropagation();});
  document.addEventListener('visibilitychange',()=>{
   if(document.hidden)ui.items.querySelector('.cn-sentence-text:focus')?.blur();
@@ -117,7 +81,7 @@ function mount(){
   const files=[...ui.file.files],target=state.uploadTarget||{groupId:state.groupId,afterId:null};
   ui.file.value='';state.uploadTarget=null;
   if(files.length)uploadFiles(files,target).catch(err=>{
-   if(target.followEnd&&state.visible&&state.groupId===target.groupId)window.showToast?.(errorText(err));
+   if(state.visible&&state.groupId===target.groupId)window.showToast?.(errorText(err));
   });
  });
  ui.file.addEventListener('cancel',()=>{state.uploadTarget=null;});
@@ -139,12 +103,12 @@ function mount(){
   root.classList.remove('cn-dragging');
   if(!e.dataTransfer?.files.length)return;
   e.preventDefault();
-  if(!hasOpenDialog())uploadFiles([...e.dataTransfer.files],{groupId:state.groupId,afterId:null,followEnd:true}).catch(()=>{});
+  if(!hasOpenDialog())uploadFiles([...e.dataTransfer.files],{groupId:state.groupId,afterId:null}).catch(()=>{});
  });
  document.addEventListener('paste',e=>{if(!state.visible||hasOpenDialog()||e.target.matches?.('input,textarea,select')||e.target.isContentEditable)return;const files=[...(e.clipboardData?.files||[])];if(files.length){e.preventDefault();uploadFiles(files,{groupId:state.groupId,afterId:null}).catch(()=>{});}});
 }
 async function open(){mount();state.visible=true;await refresh();}
-function close(){ui.memoBar.hidden=true;ui.items.querySelector('.cn-sentence-text:focus')?.blur();state.revealed.clear();state.revealTokens.clear();state.replaceTarget=null;state.visible=false;followingEnd=false;ui.scrollNav.hidden=true;state.loadSeq++;state.imageEditorSeq++;state.imageEditorOpening=false;disposeMedia();if(ui.editor?.open&&!state.editorBusy)ui.editor.close();if(ui.viewer?.open)ui.viewer.close();window.CaptureEditor?.close?.();}
+function close(){ui.memoBar.hidden=true;ui.items.querySelector('.cn-sentence-text:focus')?.blur();state.revealed.clear();state.revealTokens.clear();state.replaceTarget=null;state.visible=false;state.loadSeq++;state.imageEditorSeq++;state.imageEditorOpening=false;disposeMedia();if(ui.editor?.open&&!state.editorBusy)ui.editor.close();if(ui.viewer?.open)ui.viewer.close();window.CaptureEditor?.close?.();}
 async function refresh(){
  const seq=++state.loadSeq;status('자료를 불러오는 중…');
  try{
@@ -152,7 +116,7 @@ async function refresh(){
   state.groups=groups;if(!groups.some(g=>g.id===state.groupId))state.groupId=groups[0]?.id||null;
   const items=state.groupId?await window.CaptureStore.listItems(state.groupId):[];if(seq!==state.loadSeq)return;
   state.items=items;pref.set('group',state.groupId||'');renderGroups();renderItems();status('');return true;
- }catch(err){if(seq!==state.loadSeq)return;status(errorText(err),true);disposeMedia();ui.items.replaceChildren(emptyMessage('자료를 열지 못했어요','저장 공간 사용이 가능한 브라우저에서 다시 시도해 주세요.'));updateScrollNav();}
+ }catch(err){if(seq!==state.loadSeq)return;status(errorText(err),true);disposeMedia();ui.items.replaceChildren(emptyMessage('자료를 열지 못했어요','저장 공간 사용이 가능한 브라우저에서 다시 시도해 주세요.'));}
 }
 function renderGroups(){
  ui.groups.replaceChildren();for(const group of state.groups){const b=action(group.name,'group','cn-group-chip',group.id);b.setAttribute('aria-pressed',String(group.id===state.groupId));ui.groups.append(b);}
@@ -222,16 +186,14 @@ function renderItem(item){
 }
 function renderItems(){
  ui.memoBar.hidden=true;
- followingEnd=false;
  disposeMedia();const seq=state.renderSeq;ui.items.replaceChildren();ui.items.dataset.mode=state.mode;ui.feed.setAttribute('aria-pressed',String(state.mode==='feed'));ui.list.setAttribute('aria-pressed',String(state.mode==='list'));pref.set('mode',state.mode);
- const items=state.items.filter(itemMatches);if(!items.length){ui.items.append(emptyMessage(state.query?'검색 결과가 없어요':'첫 캡처를 모아 보세요',state.query?'제목, 문장 또는 메모의 다른 단어로 검색해 보세요.':'아래 ＋로 사진이나 PDF를 추가하거나 문장과 제목을 입력해 보세요.'));updateScrollNav();return;}
+ const items=state.items.filter(itemMatches);if(!items.length){ui.items.append(emptyMessage(state.query?'검색 결과가 없어요':'첫 캡처를 모아 보세요',state.query?'제목, 문장 또는 메모의 다른 단어로 검색해 보세요.':'아래 ＋로 사진이나 PDF를 추가하거나 문장과 제목을 입력해 보세요.'));return;}
  const pending=[];
  for(const item of items){
   const {card,media}=renderItem(item);
   ui.items.append(card);if(media)pending.push([media,item]);
  }
  lock();
- updateScrollNav();
  if('IntersectionObserver' in window){state.observer=new IntersectionObserver(entries=>{for(const entry of entries){if(!entry.isIntersecting)continue;state.observer?.unobserve(entry.target);const item=state.items.find(i=>i.id===entry.target.dataset.mediaId);if(item)mountMedia(entry.target,item,seq);}}, {rootMargin:'700px 0px'});pending.forEach(([host])=>state.observer.observe(host));}
  else pending.forEach(([host,item])=>mountMedia(host,item,seq));
 }
@@ -375,14 +337,13 @@ function fitItemMenu(menu,panel){
  panel.style.setProperty('--cn-menu-room',Math.max(120,opensAbove?above:below)+'px');
 }
 function closeItemMenu(menu){menu.open=false;menu.querySelector('summary').focus({preventScroll:true});}
-function selectFiles(afterId=null,followEnd=false){state.uploadTarget={groupId:state.groupId,afterId,followEnd};ui.file.click();}
+function selectFiles(afterId=null){state.uploadTarget={groupId:state.groupId,afterId};ui.file.click();}
 async function uploadFiles(files,target){
  if(state.busy)return;
  await busy(async()=>{
   status(files.length+'개 파일을 저장하는 중…');
   await window.CaptureStore.addFiles(target.groupId,files,target.afterId);
   await refresh();
-  if(target.followEnd&&state.visible&&state.groupId===target.groupId)jumpCapture('end');
  },files.length+'개 자료를 추가했어요.','add');
 }
 async function refreshReplacedImage(updated){
@@ -442,14 +403,8 @@ async function onClick(e){
    if(previous!==state.mode)window.playSound?.('toggle');
    return;
   }
-  if(name==='upload-bottom'){selectFiles(null,true);return;}
+  if(name==='upload-bottom'){selectFiles();return;}
   if(name==='insert-files'){selectFiles(id);return;}
-  if(name==='jump'){
-   const top=window.scrollY;
-   jumpCapture(b.dataset.position);
-   if(window.scrollY!==top)window.playSound?.(window.scrollY>top?'navDown':'navUp');
-   return;
-  }
   if(name==='reorder-groups'){groupOrderDialog();return;}
   if(name==='new-group'){groupDialog();return;}if(name==='rename-group'){groupDialog(state.groups.find(g=>g.id===state.groupId));return;}if(name==='delete-group'){deleteGroupDialog();return;}
   if(name==='sentence-bottom'||name==='insert-sentence'){sentenceDialog(null,name==='insert-sentence'?id:null);return;}
@@ -622,7 +577,8 @@ function sentenceBody(item){
   format(start,end,command){
    formatMemo(style,text.length,start,end,command);
    paint();reselectMemo(input,start,end);change();
-   if(text===item.text)commit();
+   // Leave edited text and its formatting together in the draft until Save.
+   return text===item.text?commit():null;
   }
  });
  function sync(){
@@ -660,6 +616,7 @@ function sentenceBody(item){
  });
  input.addEventListener('blur',()=>{if(!selectedMemo()||selectedMemo().element!==input)paint();});
  function revert(){
+  dismissFormatSelection(input);
   const draft=sentenceDrafts.get(item.id);
   if(draft?.pending)return;
   sentenceDrafts.delete(item.id);
@@ -669,7 +626,7 @@ function sentenceBody(item){
  }
  function commit(){
   const draft=sentenceDrafts.get(item.id);
-  if(!draft)return;
+  if(!draft)return true;
   if(draft.pending)return draft.pending;
   // Edits made during a write must be based on the result of that write.
   draft.pending=(async()=>{
@@ -688,9 +645,11 @@ function sentenceBody(item){
     if(state.query&&!itemMatches(draft.expected)&&body.isConnected)renderItems();
     saved('문장을 저장했어요.','memoSave',input);
    }
+   return true;
   })().catch(err=>{
    draft.error=errorText(err);draft.conflict=err?.name==='CaptureSentenceConflict';
    if(!body.isConnected)status(draft.error,true);
+   return false;
   }).finally(()=>{
    draft.pending=null;
    if(body.isConnected)sync();
@@ -711,15 +670,21 @@ function sentenceBody(item){
   text='';style.memoRuns=[];paint();change();
  });
  cancel.addEventListener('click',revert);
- save.addEventListener('click',()=>{
-  commit();
+ async function finishEditing(){
+  // A format-only change may already have completed its automatic write.
+  const selection=selectedMemo();
+  if(await commit())dismissFormatSelection(input,selection);
+ }
+ function saveAndBlur(){
   if(body.contains(document.activeElement))document.activeElement.blur();
- });
- body.addEventListener('focusout',e=>{if(!body.contains(e.relatedTarget))commit();});
+  else finishEditing();
+ }
+ save.addEventListener('click',saveAndBlur);
+ body.addEventListener('focusout',e=>{if(!body.contains(e.relatedTarget))finishEditing();});
  input.addEventListener('keydown',e=>{
   if(e.isComposing||e.keyCode===229)return;
   if(e.key==='Escape'){e.preventDefault();revert();}
-  if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();input.blur();}
+  if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();saveAndBlur();}
  });
  return body;
 }
@@ -932,6 +897,17 @@ function selectedMemo(){
  if(start>=end)return;
  return {element,item,start,end,range};
 }
+function dismissFormatSelection(element,original){
+ const current=selectedMemo();
+ if(!current){ui.memoBar.hidden=true;return;}
+ // A slow save must never clear a newer selection or move another caret.
+ if(current.element!==element||original!==undefined&&(!original||original.element!==element
+   ||current.start!==original.start||current.end!==original.end||current.range!==original.range))return;
+ ui.memoBar.hidden=true;
+ const selection=window.getSelection();
+ if(document.activeElement===element&&element.isContentEditable)selection.collapseToEnd();
+ else selection.removeAllRanges();
+}
 function reselectMemo(element,start,end){
  const walker=document.createTreeWalker(element,NodeFilter.SHOW_TEXT);
  const range=document.createRange();
@@ -966,9 +942,11 @@ async function saveMemoFormats(item,element,entry){
    const updated=await window.CaptureStore.updateItem(item.id,patch,{expected});
    syncMemoFields(item,updated,title);
   }while(style!==entry.style);
+  return true;
  }catch(err){
   if(element.isConnected)renderMemo(element,item[key],window.CaptureStore.memoStyle(title?item.titleStyle:item));
   status(errorText(err),true);window.showToast?.(errorText(err));
+  return false;
  }finally{writesFor(element).delete(item);}
 }
 // Some mobile browsers send a normal click after a long press. Leave native
@@ -1034,17 +1012,18 @@ function mountMemoToolbar(){
   bar.hidden=false;
   const left=Math.max(6,Math.min(innerWidth-bar.offsetWidth-6,(rect.left+rect.right-bar.offsetWidth)/2));
   // Keep the rest of a short memo readable and leave room for selection handles.
-  const box=element.getBoundingClientRect();
-  const below=Math.min(box.bottom,rect.bottom+72)+14;
+  // Also keep the sentence's Save and Cancel buttons reachable.
+  const box=(element.closest('.cn-sentence-body')||element).getBoundingClientRect();
+  const below=Math.min(box.bottom,rect.bottom+110)+14;
   const above=Math.max(box.top,rect.top-72)-bar.offsetHeight-12;
   const top=below+bar.offsetHeight<=bottom?below:above>=6?above:
    rect.bottom+14+bar.offsetHeight<=bottom?rect.bottom+14:rect.top-bar.offsetHeight-12;
   bar.style.left=left+'px';bar.style.top=Math.max(6,top)+'px';
  }
- function apply(selected,command){
+ function applyToCard(selected,command){
   const {element,item,start,end}=selected;
   const editor=sentenceEditors.get(element);
-  if(editor){editor.format(start,end,command);update();return;}
+  if(editor)return editor.format(start,end,command);
   const text=element.textContent,style={...styleOf(item,element)};
   formatMemo(style,text.length,start,end,command);
   renderMemo(element,text,style);
@@ -1056,7 +1035,19 @@ function mountMemoToolbar(){
    entry={style};writes.set(item,entry);
    entry.pending=saveMemoFormats(item,element,entry);
   }
+  return entry.pending;
+ }
+ // Keep the range for consecutive taps or shortcut repeats. Only dismiss
+ // after the last write succeeds and the user has paused formatting.
+ let closeTimer,revision=0;
+ async function apply(selected,command){
+  clearTimeout(closeTimer);
+  const current=++revision;
+  const pending=applyToCard(selected,command);
+  const range=selectedMemo();
   update();
+  if(!range||!await pending||current!==revision)return;
+  closeTimer=setTimeout(()=>dismissFormatSelection(selected.element,range),1200);
  }
  function button(text,command,label){
   const b=node('button','cn-format-'+command,text);
@@ -1108,14 +1099,13 @@ function sentenceDialog(item,afterId=null){
    if(copy)Object.assign(fields,{title:window.CaptureStore.itemTitle(item),caption:item.caption,titleStyle:item.titleStyle},window.CaptureStore.memoStyle(item));
    return window.CaptureStore.addSentence(groupId,fields,copy?item.id:afterId);
   },
-  afterRefresh:revealTextItem(groupId,item,afterId)
+  afterRefresh:revealTextItem(groupId)
  });
 }
-function revealTextItem(groupId,item,afterId){
+function revealTextItem(groupId){
  return result=>{
    if(state.groupId!==groupId)return;
    if(!itemMatches(result)){ui.search.value=state.query='';renderItems();}
-   if(!item&&!afterId){jumpCapture('end');return;}
    const card=[...ui.items.children].find(card=>card.dataset.itemId===result.id);
    card?.scrollIntoView({block:'nearest',behavior:'instant'});
  };
@@ -1132,7 +1122,7 @@ function noteDialog(item,afterId=null){
  showDialog({title:item?'제목 편집':'제목 입력',fields,success:item?'제목을 수정했어요.':'제목을 추가했어요.',sound:item?'memoSave':'add',
   controls:(form,error)=>pairedControls(form,error,form.elements.text,style,titleStyle),
   onSubmit:v=>item?window.CaptureStore.updateItem(item.id,{text:v.text,...('title' in v?{title:v.title,titleStyle}:{}),...style},{expected}):window.CaptureStore.addNote(groupId,v.text,afterId,style),
-  afterRefresh:revealTextItem(groupId,item,afterId)});
+  afterRefresh:revealTextItem(groupId)});
 }
 function fileDialog(item){
  const style=window.CaptureStore.memoStyle(item);

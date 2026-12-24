@@ -288,27 +288,16 @@ def navigation_regression(browser,base,image_path,pdf_path):
         page.locator(f'#cnGroupChips [data-id="{group_id}"]').click()
         cards=page.locator('#cnItems .cn-item')
         expect(cards).to_have_count(13)
-        rail=page.locator('.cn-scroll-nav')
+        jumps=page.locator('#captureView .cn-scroll-nav,#captureView [data-action=jump]')
+        expect(jumps).to_have_count(0)
         search=page.locator('#cnSearch')
         search.fill('찾을 메모')
         expect(cards).to_have_count(7)
-        up=rail.locator('[data-position=start]')
-        down=rail.locator('[data-position=end]')
-        expect(rail.locator('[data-position=middle]')).to_have_count(0)
-        expect(up).to_be_hidden()
-        expect(down).to_be_visible()
         page.evaluate("scrollTo({top:document.scrollingElement.scrollHeight/2,behavior:'instant'})")
-        expect(up).to_be_visible()
-        expect(down).to_be_visible()
-        up.click()
-        page.wait_for_function('scrollY < 2')
-        expect(up).to_be_hidden()
+        expect(jumps).to_have_count(0)
         search.clear()
-        down.click()
-        page.wait_for_function('document.scrollingElement.scrollHeight-innerHeight-scrollY < 2')
-        expect(up).to_be_visible()
-        expect(down).to_be_hidden()
-
+        page.evaluate("scrollTo({top:document.scrollingElement.scrollHeight,behavior:'instant'})")
+        expect(jumps).to_have_count(0)
         upload=page.get_by_role('button',name='목록 끝에 이미지·PDF 추가',exact=True)
         assert upload.evaluate("button=>button.getBoundingClientRect().bottom<=document.getElementById('tabBar').getBoundingClientRect().top")
         before=page.evaluate('id=>CaptureStore.listItems(id)',group_id)
@@ -320,9 +309,8 @@ def navigation_regression(browser,base,image_path,pdf_path):
         after=page.evaluate('id=>CaptureStore.listItems(id)',group_id)
         assert after[:13]==before and [entry['kind'] for entry in after[13:]]==['image','pdf']
         page.locator('#tabList').click()
-        expect(rail).to_be_hidden()
         expect(upload).to_be_hidden()
-        return {'case':'capture navigation','contextualScrollButtons':True,'appendMediaToActiveGroup':True}
+        return {'case':'capture navigation','noScrollButtons':True,'appendMediaToActiveGroup':True}
     finally:context.close()
 
 

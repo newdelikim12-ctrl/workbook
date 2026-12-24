@@ -129,7 +129,8 @@ def check_photo_fields(page, url):
         const [item]=await CaptureStore.listItems();
         return item.titleStyle?.memoRuns[0].size===115 && item.memoRuns[0].size===90 && !item.memoRuns[0].bold;
     }""")
-    page.evaluate('getSelection().removeAllRanges()')
+    expect(bar).to_be_hidden()
+    assert page.evaluate('getSelection().isCollapsed')
     title.tap()
     inline = card.locator('.cn-title-form')
     field = inline.locator('input[type=text]')
@@ -210,8 +211,9 @@ def run(page, url):
         return r?.length===1 && r[0].size===120 && r[0].bold;
     }""")
     assert page.locator('.cn-memo-form').count()==0
-    page.evaluate('getSelection().removeAllRanges()')
+    # No manual deselection is necessary after a burst of direct formatting.
     expect(bar).to_be_hidden()
+    assert page.evaluate('getSelection().isCollapsed')
     memo.tap()
     form=card.locator('.cn-memo-form')
     field=form.locator('textarea')
@@ -286,13 +288,23 @@ def run(page, url):
         const item=(await CaptureStore.listItems())[1];
         return item.sentenceRuns?.[0]?.size===50 && item.sentenceRuns[0].bold && item.memoRuns.length===2;
     }""")
+    # Explicit Save also finishes a selection that has already been autosaved.
+    sentence.get_by_role('button',name='저장',exact=True).tap()
+    expect(bar).to_be_hidden(timeout=900)
+    assert page.evaluate('getSelection().isCollapsed')
     body.press('Control+Home')
     page.keyboard.insert_text('학습 ')
     body.press('Control+End')
     body.press('Enter')
     body.press('Enter')
     page.keyboard.insert_text('둘째 문단')
+    select_text(body,3,14)
+    page.keyboard.press('Control+]')
+    page.keyboard.press('Control+[')
+    expect(bar).to_be_visible()
     body.press('Control+Enter')
+    expect(bar).to_be_hidden(timeout=900)
+    assert page.evaluate('getSelection().isCollapsed')
     page.wait_for_function("""async () => {
         const item=(await CaptureStore.listItems())[1];
         return item.text==='학습 Independent sentence.\\n\\n둘째 문단' && item.sentenceRuns[0].start===3;
@@ -318,6 +330,17 @@ def run(page, url):
     page.reload(wait_until='domcontentloaded')
     page.locator('#tabCapture').tap()
     expect(page.locator('.cn-sentence-text .cn-memo-run')).to_have_text(['Independent','입력한'])
+    body = page.locator('.cn-sentence-text').first
+    select_text(body,3,6)
+    page.keyboard.press('Control+b')
+    select_text(body,7,14)
+    page.wait_for_timeout(1450)
+    expect(bar).to_be_visible()
+    assert page.evaluate('getSelection().toString()')=='pendent'
+    select_text(body,3,6)
+    page.keyboard.press('Control+b')
+    expect(bar).to_be_hidden()
+    assert page.evaluate('getSelection().isCollapsed')
     assert page.evaluate("""async () => {
         const restored=CaptureStore.prepareArchiveRestore(await CaptureStore.exportArchiveData());
         const [,a,b]=restored.items;
