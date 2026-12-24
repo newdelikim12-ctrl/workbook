@@ -106,7 +106,8 @@ def add_capture_data(page, pdf):
         {blob:original,fileName:'문장.png',sentence:'I took notes.\\n필기했어요.'}
       ]);
       await CaptureStore.updateItem(photo.id,{
-        title:'사진 제목',caption:'사진 메모\\n\\n둘째 문단',memoSize:90,memoBold:true
+        title:'사진 제목',titleStyle:{memoSize:115,memoRuns:[{start:3,end:5,size:150,bold:true}]},
+        caption:'사진 메모\\n\\n둘째 문단',memoSize:90,memoBold:true
       });
       await CaptureStore.addNote(group.id,'텍스트 메모\\n다음 줄',photo.id,{memoSize:145,memoBold:true,
         memoRuns:[{start:0,end:3,size:180,bold:false}]});
@@ -165,6 +166,7 @@ def restore_between_phones(browser, base, pdf):
         photo = next(i for i in captures if i.get('editProject'))
         assert note['text'] == '텍스트 메모\n다음 줄' and note['memoSize'] == 145 and note['memoBold'] is True
         assert note['memoRuns'] == [dict(start=0, end=3, size=180, bold=False)]
+        assert photo['titleStyle'] == dict(memoSize=115, memoRuns=[dict(start=3, end=5, size=150, bold=True)])
         assert photo['caption'] == '사진 메모\n\n둘째 문단' and photo['memoSize'] == 90 and photo['memoBold'] is True
         assert native['caption'] == '문장 복습' and native['memoSize'] == 120 and native['memoBold'] is True
         assert legacy['kind'] == 'image' and legacy['fileId']

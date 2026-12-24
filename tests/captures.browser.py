@@ -292,15 +292,22 @@ def navigation_regression(browser,base,image_path,pdf_path):
         search=page.locator('#cnSearch')
         search.fill('찾을 메모')
         expect(cards).to_have_count(7)
-        middle=cards.filter(has_text='찾을 메모 7')
-        expect(middle).not_to_be_in_viewport()
-        rail.locator('[data-action=jump][data-position=middle]').click()
-        expect(middle).to_be_in_viewport()
-        rail.locator('[data-action=jump][data-position=start]').click()
+        up=rail.locator('[data-position=start]')
+        down=rail.locator('[data-position=end]')
+        expect(rail.locator('[data-position=middle]')).to_have_count(0)
+        expect(up).to_be_hidden()
+        expect(down).to_be_visible()
+        page.evaluate("scrollTo({top:document.scrollingElement.scrollHeight/2,behavior:'instant'})")
+        expect(up).to_be_visible()
+        expect(down).to_be_visible()
+        up.click()
         page.wait_for_function('scrollY < 2')
+        expect(up).to_be_hidden()
         search.clear()
-        rail.locator('[data-action=jump][data-position=end]').click()
+        down.click()
         page.wait_for_function('document.scrollingElement.scrollHeight-innerHeight-scrollY < 2')
+        expect(up).to_be_visible()
+        expect(down).to_be_hidden()
 
         upload=page.get_by_role('button',name='목록 끝에 이미지·PDF 추가',exact=True)
         assert upload.evaluate("button=>button.getBoundingClientRect().bottom<=document.getElementById('tabBar').getBoundingClientRect().top")
@@ -315,7 +322,7 @@ def navigation_regression(browser,base,image_path,pdf_path):
         page.locator('#tabList').click()
         expect(rail).to_be_hidden()
         expect(upload).to_be_hidden()
-        return {'case':'capture navigation','filteredMiddleAndEnds':True,'appendMediaToActiveGroup':True}
+        return {'case':'capture navigation','contextualScrollButtons':True,'appendMediaToActiveGroup':True}
     finally:context.close()
 
 
@@ -424,8 +431,8 @@ def run():
                     expect(first.locator('.cn-item-title')).to_have_text(one.name)
                     expect(first.locator('.cn-caption')).to_have_count(0)
                     first.locator('[data-action=edit-title]').click()
-                    first.locator('.cn-title-form input').fill('')
-                    first.locator('.cn-title-form input').press('Enter')
+                    first.locator('.cn-title-field input').fill('')
+                    first.locator('.cn-title-field input').press('Enter')
                     expect(first.locator('.cn-item-title, .cn-caption, .cn-title-form')).to_have_count(0)
                     expect(first.locator('.cn-menu-trigger')).to_be_visible()
                     page.locator('#cnSearch').fill(one.name)
@@ -455,7 +462,7 @@ def run():
                 page.locator('[data-action=mode-list]').click();assert page.locator('#cnItems').get_attribute('data-mode')=='list'
                 first.locator('[data-action=edit-title]').click()
                 title=first.get_by_role('textbox',name='자료 제목')
-                expect(first.locator('.cn-title-form label')).to_be_visible()
+                expect(first.locator('.cn-title-form > label')).to_be_visible()
                 assert title.input_value()=='첫 캡처' and page.locator('#cnEditor').is_hidden()
                 first.locator('.cn-title-field .clear-x').click()
                 assert title.input_value()==''

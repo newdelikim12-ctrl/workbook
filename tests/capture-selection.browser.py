@@ -2,6 +2,8 @@
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from io import BytesIO
+from PIL import Image
 from threading import Thread
 
 from playwright.sync_api import expect, sync_playwright
@@ -66,6 +68,100 @@ def hold_word(page, memo, start, end):
         session.send('Input.dispatchTouchEvent', {'type':'touchEnd','touchPoints':[]})
     finally:
         session.detach()
+
+
+def check_photo_fields(page, url):
+    errors = []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.route('https://**/*', lambda route: route.abort())
+    page.goto(url, wait_until='domcontentloaded')
+    page.locator('#tabCapture').tap()
+    page.wait_for_selector('#cnGroupChips button')
+    page.set_default_timeout(9000)
+    buffer = BytesIO()
+    Image.new('RGB', (320, 160), '#fafafa').save(buffer, 'PNG')
+    with page.expect_file_chooser() as chooser:
+        page.locator('[data-action=upload-bottom]').tap()
+    chooser.value.set_files({'name':'photo.png','mimeType':'image/png','buffer':buffer.getvalue()})
+    card = page.locator('#cnItems .cn-item')
+    expect(card.locator('.cn-capture-image')).to_be_visible()
+    dots = card.locator('.cn-menu-trigger')
+    assert float(dots.evaluate("e=>getComputedStyle(e).opacity")) >= .85
+    menu(card)
+    editor = page.locator('#cnEditor')
+    name = editor.locator('#cnField-title')
+    text = editor.locator('#cnField-caption')
+    name.fill('  단어 photo 정리  ')
+    name.evaluate('e=>e.setSelectionRange(5,10)')
+    name.press('Control+b')
+    name.press('Control+]')
+    expect(editor.locator('.cn-title-size')).to_have_value('105')
+    expect(editor.locator('.cn-title-preview .cn-memo-run')).to_have_text('photo')
+    text.fill('첫 줄\n사진 설명')
+    text.evaluate('e=>e.setSelectionRange(4,6)')
+    text.press('Control+[')
+    text.press('Control+b')
+    expect(editor.locator('.cn-memo-size')).to_have_value('95')
+    expect(editor.locator('.cn-memo-preview .cn-memo-run')).to_have_text('사진')
+    expect(editor.locator('.cn-title-preview')).to_be_hidden()
+    assert editor.evaluate("el=>el.scrollWidth<=el.clientWidth+1")
+    submit(page)
+    title = card.locator('.cn-title-button')
+    caption = card.locator('.cn-caption')
+    title_run = title.locator('.cn-memo-run')
+    caption_run = caption.locator('.cn-memo-run')
+    expect(title_run).to_have_text('photo')
+    expect(caption_run).to_have_text('사진')
+    assert font(title_run)[0] > font(title)[0] and font(title_run)[1] > font(title)[1]
+    assert font(caption_run)[0] < font(caption)[0] and font(caption_run)[1] > font(caption)[1]
+    bar = page.locator('.cn-format-bar')
+    select_text(title,3,8)
+    expect(bar).to_be_visible()
+    page.keyboard.press('Control+]')
+    bar.locator('.cn-format-larger').tap()
+    expect(bar.locator('output')).to_have_text('115%')
+    select_text(caption,4,6)
+    page.keyboard.press('Control+b')
+    page.keyboard.press('Control+[')
+    expect(bar.locator('output')).to_have_text('90%')
+    assert font(caption_run)[1] == font(caption)[1]
+    page.wait_for_function("""async () => {
+        const [item]=await CaptureStore.listItems();
+        return item.titleStyle?.memoRuns[0].size===115 && item.memoRuns[0].size===90 && !item.memoRuns[0].bold;
+    }""")
+    page.evaluate('getSelection().removeAllRanges()')
+    title.tap()
+    inline = card.locator('.cn-title-form')
+    field = inline.locator('input[type=text]')
+    field.evaluate('e=>e.setSelectionRange(3,8)')
+    field.press('Control+[')
+    expect(inline.locator('.cn-title-size')).to_have_value('110')
+    field.press('Home')
+    page.keyboard.insert_text('새 ')
+    field.press('Enter')
+    expect(title).to_have_text('새 단어 photo 정리')
+    expect(title_run).to_have_text('photo')
+    expect(caption_run).to_have_text('사진')
+    page.reload(wait_until='domcontentloaded')
+    page.locator('#tabCapture').tap()
+    expect(title_run).to_have_text('photo')
+    expect(caption_run).to_have_text('사진')
+    assert page.evaluate("""async () => {
+        const s=CaptureStore, raw=await s.exportArchiveData();
+        const [item]=s.prepareArchiveRestore(raw).items;
+        const r=item.titleStyle.memoRuns[0];
+        if(r.start!==5||r.end!==10||r.size!==110||!r.bold||item.memoRuns[0].size!==90)return false;
+        const snapshot=structuredClone(item);
+        await s.updateItem(item.id,{title:item.title,titleStyle:{memoSize:140}});
+        try{
+            await s.updateItem(item.id,{title:item.title,titleStyle:{}},
+                {expected:{title:snapshot.title,titleStyle:snapshot.titleStyle}});
+            return false;
+        }catch{}
+        raw.items[0].titleStyle.memoRuns[0].end=999;
+        try{s.prepareArchiveRestore(raw);return false;}catch{return true;}
+    }""")
+    assert not errors, errors
 
 
 def run(page, url):
@@ -240,6 +336,9 @@ if __name__ == '__main__':
                 with browser.new_context(viewport={'width': 320, 'height': 740}, has_touch=True,
                                          is_mobile=True, service_workers='block') as context:
                     run(context.new_page(), f'http://127.0.0.1:{server.server_port}/')
+                with browser.new_context(viewport={'width':320, 'height':740}, has_touch=True,
+                                         is_mobile=True, service_workers='block') as context:
+                    check_photo_fields(context.new_page(), f'http://127.0.0.1:{server.server_port}/')
                 browser.close()
         finally:
             server.shutdown()
