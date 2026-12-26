@@ -143,6 +143,9 @@ def check_photo_fields(page, url):
     bar.locator('.cn-format-larger').tap()
     expect(bar.locator('output')).to_have_text('115%')
     select_text(caption,4,6)
+    # The same toolbar stays visible while selectionchange moves it from
+    # the 115% title to the 95% caption. Wait for that event before measuring.
+    expect(bar.locator('output')).to_have_text('95%')
     check_toolbar(page)
     page.keyboard.press('Control+b')
     page.keyboard.press('Control+[')
