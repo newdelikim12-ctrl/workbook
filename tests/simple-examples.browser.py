@@ -128,8 +128,23 @@ def run(context, base):
     expect(page.locator('#cardExample')).to_be_hidden()
     assert not page.locator('#card').evaluate("card=>card.classList.contains('revealed')")
     page.set_viewport_size({'width': 320, 'height': 640})
-    page.evaluate('cardReveal(true)')
+    # A tap must not turn the next study shortcut into another button click.
+    page.keyboard.press('Enter')
     assert_card_fits(page, examples[1])
+    assert page.evaluate('exList(words[0])') == examples
+    direction = page.locator('#cardDirBtn')
+    direction.tap()
+    assert page.evaluate("cardDir === 'k2e'")
+    page.keyboard.press('Space')
+    assert page.evaluate("cardDir === 'k2e' && currentIndex !== 0 && !words[0].mastered")
+    page.keyboard.press('ArrowLeft')
+    assert page.evaluate('currentIndex === 0')
+    # Explicit keyboard focus still activates the control.
+    page.locator('#cardNaverBtn').focus()
+    page.keyboard.press('Tab')
+    expect(direction).to_be_focused()
+    page.keyboard.press('Enter')
+    assert page.evaluate("cardDir === 'e2k' && currentIndex === 0")
     page.reload()
     assert page.evaluate('exList(words[0])') == examples
     page.evaluate('showWord(words[0],0,true,true);openWordEditor()')

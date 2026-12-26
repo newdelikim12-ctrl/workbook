@@ -36,6 +36,28 @@ def font(element):
     }""")
 
 
+def check_toolbar(page):
+    bar = page.locator('.cn-format-bar')
+    expect(bar).to_be_visible()
+    # Measure the actual text range, including size changes and line breaks.
+    metrics = bar.evaluate('''async bar => {
+        await new Promise(requestAnimationFrame);
+        const range=getSelection().getRangeAt(0);
+        const text=range.getBoundingClientRect(), box=bar.getBoundingClientRect();
+        const body=range.startContainer.parentElement.closest('.cn-sentence-body');
+        const save=body?.querySelector('.cn-primary');
+        return {gap:box.top-text.bottom, left:box.left, right:innerWidth-box.right,
+                room:save ? save.getBoundingClientRect().top-box.bottom : null,
+                reachable:!save || document.elementFromPoint(
+                    save.getBoundingClientRect().left+save.offsetWidth/2,
+                    save.getBoundingClientRect().top+save.offsetHeight/2)===save};
+    }''')
+    assert 8 <= metrics['gap'] <= 12, metrics
+    assert min(metrics['left'], metrics['right']) >= 4, metrics
+    if metrics['room'] is not None:
+        assert metrics['room'] >= 10 and metrics['reachable'], metrics
+
+
 def select_text(memo, start, end):
     memo.evaluate("""(element, [start,end])=>{
         element.focus();
@@ -116,11 +138,12 @@ def check_photo_fields(page, url):
     assert font(caption_run)[0] < font(caption)[0] and font(caption_run)[1] > font(caption)[1]
     bar = page.locator('.cn-format-bar')
     select_text(title,3,8)
-    expect(bar).to_be_visible()
+    check_toolbar(page)
     page.keyboard.press('Control+]')
     bar.locator('.cn-format-larger').tap()
     expect(bar.locator('output')).to_have_text('115%')
     select_text(caption,4,6)
+    check_toolbar(page)
     page.keyboard.press('Control+b')
     page.keyboard.press('Control+[')
     expect(bar.locator('output')).to_have_text('90%')
@@ -272,8 +295,9 @@ def run(page, url):
     }""")
     # Apply styles to the actual sentence separately from the caption.
     body = sentence.locator('.cn-sentence-text')
+    body.evaluate("el => el.scrollIntoView({block:'center',behavior:'instant'})")
     select_text(body, 0, 11)
-    expect(bar).to_be_visible()
+    check_toolbar(page)
     page.keyboard.press('Control+b')
     page.keyboard.press('Control+]')
     page.keyboard.press('Control+]')
@@ -288,6 +312,7 @@ def run(page, url):
         const item=(await CaptureStore.listItems())[1];
         return item.sentenceRuns?.[0]?.size===50 && item.sentenceRuns[0].bold && item.memoRuns.length===2;
     }""")
+    check_toolbar(page)
     # Explicit Save also finishes a selection that has already been autosaved.
     sentence.get_by_role('button',name='저장',exact=True).tap()
     expect(bar).to_be_hidden(timeout=900)
@@ -299,6 +324,7 @@ def run(page, url):
     body.press('Enter')
     page.keyboard.insert_text('둘째 문단')
     select_text(body,3,14)
+    check_toolbar(page)
     page.keyboard.press('Control+]')
     page.keyboard.press('Control+[')
     expect(bar).to_be_visible()

@@ -70,7 +70,7 @@ function mount(){
  ui.viewer.addEventListener('cancel',()=>window.playSound?.('esc'));
  ui.viewer.addEventListener('close',()=>{if(!ui.viewer.open)disposeViewer();});
  root.append(head,groups,tools,ui.status,ui.items,ui.bottomActions,local,ui.file,ui.replaceFile,ui.restore,ui.editor,ui.viewer);
- ui.memoBar=mountMemoToolbar();
+ ui.hideMemoBar=mountMemoToolbar();
  root.addEventListener('click',onClick);
  root.addEventListener('keydown',e=>{const typing=e.target.matches?.('input,textarea,select')||e.target.isContentEditable;if(e.shiftKey&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&(e.key==='ArrowLeft'||e.key==='ArrowRight')&&!typing&&!hasOpenDialog())return;if(e.key==='Escape'){const menu=e.target.closest('.cn-item-menu[open]');if(menu){e.preventDefault();closeItemMenu(menu);}}e.stopPropagation();});
  document.addEventListener('visibilitychange',()=>{
@@ -108,7 +108,7 @@ function mount(){
  document.addEventListener('paste',e=>{if(!state.visible||hasOpenDialog()||e.target.matches?.('input,textarea,select')||e.target.isContentEditable)return;const files=[...(e.clipboardData?.files||[])];if(files.length){e.preventDefault();uploadFiles(files,{groupId:state.groupId,afterId:null}).catch(()=>{});}});
 }
 async function open(){mount();state.visible=true;await refresh();}
-function close(){ui.memoBar.hidden=true;ui.items.querySelector('.cn-sentence-text:focus')?.blur();state.revealed.clear();state.revealTokens.clear();state.replaceTarget=null;state.visible=false;state.loadSeq++;state.imageEditorSeq++;state.imageEditorOpening=false;disposeMedia();if(ui.editor?.open&&!state.editorBusy)ui.editor.close();if(ui.viewer?.open)ui.viewer.close();window.CaptureEditor?.close?.();}
+function close(){ui.hideMemoBar();ui.items.querySelector('.cn-sentence-text:focus')?.blur();state.revealed.clear();state.revealTokens.clear();state.replaceTarget=null;state.visible=false;state.loadSeq++;state.imageEditorSeq++;state.imageEditorOpening=false;disposeMedia();if(ui.editor?.open&&!state.editorBusy)ui.editor.close();if(ui.viewer?.open)ui.viewer.close();window.CaptureEditor?.close?.();}
 async function refresh(){
  const seq=++state.loadSeq;status('자료를 불러오는 중…');
  try{
@@ -185,7 +185,7 @@ function renderItem(item){
   return {card,media};
 }
 function renderItems(){
- ui.memoBar.hidden=true;
+ ui.hideMemoBar();
  disposeMedia();const seq=state.renderSeq;ui.items.replaceChildren();ui.items.dataset.mode=state.mode;ui.feed.setAttribute('aria-pressed',String(state.mode==='feed'));ui.list.setAttribute('aria-pressed',String(state.mode==='list'));pref.set('mode',state.mode);
  const items=state.items.filter(itemMatches);if(!items.length){ui.items.append(emptyMessage(state.query?'검색 결과가 없어요':'첫 캡처를 모아 보세요',state.query?'제목, 문장 또는 메모의 다른 단어로 검색해 보세요.':'아래 ＋로 사진이나 PDF를 추가하거나 문장과 제목을 입력해 보세요.'));return;}
  const pending=[];
@@ -899,11 +899,11 @@ function selectedMemo(){
 }
 function dismissFormatSelection(element,original){
  const current=selectedMemo();
- if(!current){ui.memoBar.hidden=true;return;}
+ if(!current){ui.hideMemoBar();return;}
  // A slow save must never clear a newer selection or move another caret.
  if(current.element!==element||original!==undefined&&(!original||original.element!==element
    ||current.start!==original.start||current.end!==original.end||current.range!==original.range))return;
- ui.memoBar.hidden=true;
+ ui.hideMemoBar();
  window.getSelection().removeAllRanges();
  // Finish the saved selection before the next tap. Otherwise the sentence
  // actions collapse on pointer-down and move the button under the finger.
@@ -1001,25 +1001,44 @@ function mountMemoToolbar(){
  bar.hidden=true;bar.setAttribute('role','group');bar.setAttribute('aria-label','선택한 글자 서식');
  const amount=node('output','cn-format-size');
  const styleOf=(item,element)=>writesFor(element).get(item)?.style||window.CaptureStore.memoStyle(element.dataset.action==='edit-title'?item.titleStyle:item);
+ // Reserve only the space needed between a short sentence and its actions.
+ // Keep the text itself unchanged so touch selection and its offsets survive.
+ let spacedField=null;
+ // Fold and keyboard transitions can reflow the text after the resize event.
+ const layoutObserver=window.ResizeObserver&&new ResizeObserver(()=>requestAnimationFrame(reposition));
+ function reserve(field,pixels=0){
+  if(spacedField&&spacedField!==field)spacedField.style.removeProperty('padding-bottom');
+  spacedField=field;
+  if(field)field.style.paddingBottom=pixels+'px';
+ }
+ function hide(){
+  bar.hidden=true;
+  layoutObserver?.disconnect();
+  reserve(null);
+ }
  function update(){
   const selected=selectedMemo();
-  if(!selected){bar.hidden=true;return;}
+  if(!selected){hide();return;}
   const {element,item,start,end,range}=selected;
+  const field=element.closest('.cn-writing');
+  if(field!==spacedField)reserve(null);
   const rect=range.getBoundingClientRect();
-  const bottom=document.getElementById('tabBar')?.getBoundingClientRect().top||innerHeight;
-  if(rect.bottom<0||rect.top>bottom){bar.hidden=true;return;}
+  const view=window.visualViewport;
+  const minY=view?.offsetTop||0;
+  const bottom=Math.min(minY+(view?.height||innerHeight),document.getElementById('tabBar')?.getBoundingClientRect().top||innerHeight);
+  if(rect.bottom<minY||rect.top>bottom){hide();return;}
   const current=selectionStyle(sentenceEditors.get(element)?.style||styleOf(item,element),element.textContent.length,start,end);
   bold.setAttribute('aria-pressed',String(current.bold));amount.value=current.size+'%';
+  if(bar.hidden)layoutObserver?.observe(root);
   bar.hidden=false;
-  const left=Math.max(6,Math.min(innerWidth-bar.offsetWidth-6,(rect.left+rect.right-bar.offsetWidth)/2));
-  // Keep the rest of a short memo readable and leave room for selection handles.
-  // Also keep the sentence's Save and Cancel buttons reachable.
-  const box=(element.closest('.cn-sentence-body')||element).getBoundingClientRect();
-  const below=Math.min(box.bottom,rect.bottom+110)+14;
-  const above=Math.max(box.top,rect.top-72)-bar.offsetHeight-12;
-  const top=below+bar.offsetHeight<=bottom?below:above>=6?above:
-   rect.bottom+14+bar.offsetHeight<=bottom?rect.bottom+14:rect.top-bar.offsetHeight-12;
-  bar.style.left=left+'px';bar.style.top=Math.max(6,top)+'px';
+  const width=bar.offsetWidth,height=bar.offsetHeight;
+  const left=Math.max(6,Math.min(innerWidth-width-6,(rect.left+rect.right-width)/2));
+  // Anchor to the selected lines, not the card edge. Flip above only when
+  // the keyboard or the tab bar leaves too little room underneath.
+  const below=rect.bottom+10,above=rect.top-height-10;
+  const top=below+height<=bottom-4?below:above>=minY+4?above:Math.max(minY+4,bottom-height-4);
+  if(field)reserve(field,Math.max(0,Math.ceil(top+height+12-element.getBoundingClientRect().bottom)));
+  bar.style.left=left+'px';bar.style.top=top+'px';
  }
  function applyToCard(selected,command){
   const {element,item,start,end}=selected;
@@ -1071,8 +1090,11 @@ function mountMemoToolbar(){
   button('가＋','larger','선택한 글자 크게 (Ctrl+])'),bold);
  root.append(bar);
  document.addEventListener('selectionchange',update);
- window.addEventListener('resize',()=>{if(!bar.hidden)update();});
- document.addEventListener('scroll',()=>{if(!bar.hidden)update();},true);
+ const reposition=()=>{if(!bar.hidden)update();};
+ window.addEventListener('resize',reposition);
+ document.addEventListener('scroll',reposition,true);
+ window.visualViewport?.addEventListener('resize',reposition);
+ window.visualViewport?.addEventListener('scroll',reposition);
  window.addEventListener('keydown',event=>{
   if(!state.visible||event.target.matches?.('textarea,input,select,[contenteditable]:not(.cn-sentence-text)'))return;
   const command=memoShortcut(event);
@@ -1081,7 +1103,7 @@ function mountMemoToolbar(){
   if(!selected)return;
   event.preventDefault();event.stopPropagation();apply(selected,command);
  },true);
- return bar;
+ return hide;
 }
 function sentenceDialog(item,afterId=null){
  const groupId=state.groupId,copy=!!item?.editedFileId;
