@@ -249,6 +249,43 @@ def offline(context, base):
     page.wait_for_function('exList(words[3]).length===1')
     assert_example(page.evaluate('exList(words[3])[0]'), 'trapezoid', min_words=3)
 
+    # Exercise the same local lookup with a wireless keyboard in both layouts.
+    def send_key(key, **options):
+        return page.evaluate('''options => !document.activeElement.dispatchEvent(
+            new KeyboardEvent('keydown', {code:'KeyO', bubbles:true, cancelable:true, ...options})
+        )''', dict(key=key, **options))
+
+    page.evaluate('showWord(words[1],1,true,true)')
+    search = page.locator('#gSearch')
+    search.focus()
+    assert not send_key('ㅐ')
+    assert not send_key('Process', isComposing=True)
+    search.blur()
+    assert not send_key('o', ctrlKey=True)
+    page.keyboard.press('n')
+    expect(example).to_be_focused()
+    assert not send_key('o')
+    page.keyboard.press('Escape')
+    expect(example).to_be_hidden()
+    assert not page.evaluate('exList(words[1])')
+
+    page.keyboard.press('o')
+    page.wait_for_function('exList(words[1]).length===1', timeout=5000)
+    assert_example(page.evaluate('exList(words[1])[0]'), 'narrative', min_words=7)
+    assert send_key('o', repeat=True)
+    assert page.evaluate('pendingCardExample === null && currentIndex === 1')
+    page.evaluate('showWord(words[2],2,true,true);cardReveal(true)')
+    assert send_key('ㅐ', code='')
+    page.wait_for_function('exList(words[2]).length===2', timeout=5000)
+    saved = page.evaluate('exList(words[2])')
+    assert saved[0]=='I eat an apple.' and saved[1]!=saved[0]
+    expect(page.locator('#cardExample')).to_contain_text(saved[1])
+    page.evaluate('showWord(words[0],0,true,true)')
+    assert send_key('Process', isComposing=True)
+    page.wait_for_function('exList(words[0]).length===2', timeout=5000)
+    page.reload(wait_until='domcontentloaded')
+    assert page.evaluate('exList(words[2])') == saved
+
 
 if __name__ == '__main__':
     with ThreadingHTTPServer(('127.0.0.1', 0), partial(Quiet, directory=str(ROOT))) as server:
