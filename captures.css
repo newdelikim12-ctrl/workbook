@@ -165,7 +165,7 @@
 #captureView .cn-memo-style .cn-size-header{flex-wrap:wrap;gap:4px 8px}
 #captureView :is(.cn-memo-bold,.cn-title-bold){min-height:36px;border-radius:10px;padding:5px 12px;font-weight:750;font-size:var(--text-sm,13px);background:var(--h3-bg);color:var(--muted);border:1px solid var(--input-border)}
 #captureView :is(.cn-memo-bold,.cn-title-bold)[aria-pressed=true]{color:var(--text-title);background:var(--accent-tint);border-color:var(--accent)}
-#captureView :is(.cn-memo-preview,.cn-title-preview){padding:10px 12px;min-height:48px;max-height:clamp(82px,15dvh,136px);overflow:auto;overscroll-behavior:contain;border:1px solid var(--input-border);border-radius:var(--radius-control,10px);background:var(--surface-raised)}
+#captureView :is(.cn-memo-preview,.cn-title-preview){padding:10px 12px;min-height:48px;max-height:clamp(82px,15dvh,136px);overflow:auto;border:1px solid var(--input-border);border-radius:var(--radius-control,10px);background:var(--surface-raised)}
 #captureView .cn-title-preview{font-size:calc(var(--text-lg,16px) * var(--cn-memo-scale,1));font-weight:var(--cn-memo-weight,600);color:var(--text-title);white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
 #captureView .cn-note-preview{background:var(--container-bg)}
 #captureView .cn-inline-controls .cn-memo-style{margin-bottom:4px}
@@ -184,8 +184,19 @@
 #captureView .cn-size-row{margin:2px 0 12px}
 #captureView .cn-size-row input[type=range]{width:0;height:42px;margin:0 3px;cursor:pointer;touch-action:pan-y}
 #captureView .cn-size-row input[type=range]:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:8px}
-#captureView .cn-sentence-preview{height:clamp(110px,20dvh,204px);border-radius:var(--radius-control,10px);border:1px solid var(--input-border);overflow:auto;overscroll-behavior:contain}
+#captureView .cn-sentence-preview{height:clamp(110px,20dvh,204px);border-radius:var(--radius-control,10px);border:1px solid var(--input-border);overflow:auto}
 #captureView .cn-preview-empty{opacity:.7}
+/* Keep a single vertical scroll surface on touch screens, including over
+   formatted spans. Leave the native range input in charge of size changes. */
+@media (any-pointer:coarse){
+ #captureView :is(.cn-inline-controls,.cn-editor-form) .cn-memo-style{touch-action:pan-y}
+ #captureView .cn-memo-field textarea,#captureView .cn-editor-form:has(.cn-memo-style) .cn-field textarea{height:auto;field-sizing:content}
+ #captureView :is(.cn-title-preview,.cn-memo-preview,.cn-sentence-preview){height:auto;max-height:none;overflow:visible}
+ #captureView .cn-dialog:has(.cn-memo-style){
+  max-height:calc(var(--phone-vv-height,100dvh) - 24px);
+  inset-block:var(--phone-vv-top,0px) calc(100% - var(--phone-vv-height,100dvh) - var(--phone-vv-top,0px));
+ }
+}
 #captureView .cn-viewer{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:var(--page-bg,var(--container-bg));color:var(--text-main);overflow:hidden}
 #captureView .cn-viewer[open]{display:flex;flex-direction:column}
 #captureView .cn-viewer-bar{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3,12px);flex-shrink:0;padding:12px max(14px,env(safe-area-inset-right)) 12px max(14px,env(safe-area-inset-left));background:var(--surface-raised,var(--container-bg));border-bottom:1px solid var(--input-border);z-index:2}
