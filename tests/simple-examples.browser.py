@@ -265,7 +265,13 @@ def offline(context, base):
     page.keyboard.press('n')
     expect(example).to_be_focused()
     assert not send_key('o')
-    page.keyboard.press('Escape')
+    # Closing an editor must release its field even before the next paint.
+    assert page.evaluate('''() => {
+        document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {
+            key:'Escape',bubbles:true,cancelable:true
+        }));
+        return !document.activeElement.closest('#wordEditBack');
+    }''')
     expect(example).to_be_hidden()
     assert not page.evaluate('exList(words[1])')
 
