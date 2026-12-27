@@ -1,4 +1,4 @@
-// Local grade 9 practice and optional online lookup. Only an explicit search sends a word.
+// Local grade 9 sentences and optional online lookup. Only an explicit search sends a word.
 window.WorkbookExamples=(()=>{
   'use strict';
   const dialog=document.getElementById('exampleLookup');
@@ -108,7 +108,7 @@ window.WorkbookExamples=(()=>{
       dialog.showModal();
     });
   }
-  // Original practice sentences. Keep the user's saved example as plain English,
+  // Original examples. Keep the user's saved example as plain English,
   // so edits, backups, old cards and speech keep using the existing format.
   let studyPromise;
   function studyBook(){
@@ -120,13 +120,13 @@ window.WorkbookExamples=(()=>{
         const rows=new Map();
         for(const file of files){
           for(const line of file.trim().split(/\r?\n/)){
-            const [targets,topic,en,ko,tip]=line.split('\t');
-            if(!tip||!en||!ko||!topic)continue;
+            const [targets,topic,en,ko]=line.split('\t');
+            if(!targets||!en||!ko||!topic)continue;
             const tags=targets.split('|').map(entry=>{
               const [word,sense]=entry.split('~');
               return {word:word.replace(/-/g,' '),hints:sense?sense.split(','):[]};
             });
-            rows.set(en,{en,topic,ko,tip,tags});
+            rows.set(en,{en,topic,ko,tags});
           }
         }
         return rows;
@@ -171,93 +171,5 @@ window.WorkbookExamples=(()=>{
     const confirmGeneral=/[가-힣]/.test(gloss)&&ranked.some(r=>r.tag?.hints.length);
     return {rows,confirmGeneral};
   }
-
-  const practice=document.getElementById('examplePractice');
-  const start=document.getElementById('examplePracticeBtn');
-  const part=name=>document.getElementById('practice'+name);
-  const reveal=part('Reveal'),answer=part('Answer'),sentence=part('Sentence');
-  let drills=[],position=0;
-  function practiceButton(examples,word){
-    drills=[];
-    if(examples.length&&word){
-      const variants=exampleVariants(word.eng);
-      if(variants.length){
-        const pattern=examplePattern(variants);
-        for(const en of examples){
-          const matches=Array.from(en.matchAll(pattern));
-          if(matches.length)drills.push({en,matches,meaning:word.kor});
-        }
-      }
-    }
-    start.hidden=!drills.length;
-    if(practice.open)practice.close();
-  }
-  function paintSentence(item,show){
-    let from=0;
-    sentence.replaceChildren();
-    for(const match of item.matches){
-      const at=match.index+match[1].length;
-      sentence.append(item.en.slice(from,at));
-      const target=document.createElement(show?'mark':'span');
-      if(show)target.textContent=match[2];
-      else{
-        target.className='practice-gap';
-        target.setAttribute('role','img');
-        target.setAttribute('aria-label','빈칸');
-      }
-      sentence.append(target);
-      from=at+match[2].length;
-    }
-    sentence.append(item.en.slice(from));
-  }
-  function renderAnswer(item){
-    const data=item.data;
-    part('Topic').textContent=data?'9급 대비 · '+data.topic:'내 예문';
-    part('Meaning').textContent=data?.ko||item.meaning;
-    part('Tip').textContent=data?.tip||'';
-  }
-  async function showDrill(index){
-    position=(index+drills.length)%drills.length;
-    const item=drills[position];
-    answer.hidden=true;
-    reveal.textContent='정답 확인';
-    reveal.setAttribute('aria-expanded','false');
-    part('Count').textContent=(position+1)+' / '+drills.length;
-    practice.querySelector('.practice-controls').hidden=drills.length<2;
-    paintSentence(item,false);
-    renderAnswer(item);
-    practice.scrollTop=0;
-    const data=await details(item.en);
-    if(drills[position]!==item||!practice.open)return;
-    item.data=data;
-    renderAnswer(item);
-  }
-  start.onclick=()=>{
-    if(!drills.length||anyDialogOpen())return;
-    showDrill(drills.length-1);
-    practice.showModal();
-    reveal.focus({preventScroll:true});
-  };
-  reveal.onclick=()=>{
-    const show=answer.hidden;
-    paintSentence(drills[position],show);
-    answer.hidden=!show;
-    reveal.textContent=show?'다시 풀기':'정답 확인';
-    reveal.setAttribute('aria-expanded',String(show));
-  };
-  part('Close').onclick=()=>practice.close();
-  part('Previous').onclick=()=>showDrill(position-1);
-  part('Next').onclick=()=>showDrill(position+1);
-  practice.addEventListener('keydown',event=>{
-    if(drills.length>1&&['ArrowLeft','ArrowRight'].includes(event.key)){
-      event.preventDefault();
-      showDrill(position+(event.key==='ArrowRight'?1:-1));
-    }
-  });
-  practice.addEventListener('close',()=>{
-    sentence.replaceChildren();
-    part('Meaning').textContent=part('Tip').textContent='';
-    answer.hidden=true;
-  });
-  return {choose,study,details,practiceButton};
+  return {choose,study,details};
 })();

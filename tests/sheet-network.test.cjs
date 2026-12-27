@@ -260,7 +260,7 @@ test('an explicit invalid-link load cancels an older request even if the origina
   assert.deepEqual(s.renders,[]);assert.deepEqual(s.tabs(),[]);assert.equal(s.alerts.length,1);
 });
 
-test('Grade 9 practice data has unique, maskable sentences, translations and study cues',()=>{
+test('Grade 9 examples have matching terms, unique sentences, translations and study cues',()=>{
   const context=vm.createContext({});
   vm.runInContext(sourceBetween('function exampleKey(','function contextScore('),context);
   const files=fs.readdirSync(path.join(__dirname,'../vendor/examples')).filter(f=>f.startsWith('grade9-'));
