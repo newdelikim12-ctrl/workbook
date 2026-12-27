@@ -552,6 +552,7 @@ function exampleFillSetup(){
   const context=vm.createContext({_editTarget:null,Event,
     document:{getElementById:()=>input},showToast:message=>toasts.push(message),
     getExamples:()=>new Promise(resolve=>{complete=resolve;})});
+  vm.runInContext(app.slice(app.indexOf('function exampleKey('),app.indexOf('function exampleVariants(')),context);
   vm.runInContext(app.slice(app.indexOf('let _exFillIdx='),app.indexOf('function cardClick(')),context);
   return {context,toasts,get input(){return input;},replace(next){input=next;},
     request:()=>vm.runInContext('exampleFill("lsEditEx","cat")',context),

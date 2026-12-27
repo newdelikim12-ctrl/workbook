@@ -259,3 +259,51 @@ test('an explicit invalid-link load cancels an older request even if the origina
   s.pending[0].resolve(tabs('11','Old lesson'));await first;
   assert.deepEqual(s.renders,[]);assert.deepEqual(s.tabs(),[]);assert.equal(s.alerts.length,1);
 });
+
+test('Grade 9 practice data has unique, maskable sentences, translations and study cues',()=>{
+  const context=vm.createContext({});
+  vm.runInContext(sourceBetween('function exampleKey(','function contextScore('),context);
+  const files=fs.readdirSync(path.join(__dirname,'../vendor/examples')).filter(f=>f.startsWith('grade9-'));
+  const seen=new Set(),topics=new Set(),terms=new Set();
+  for(const file of files){
+    const text=fs.readFileSync(path.join(__dirname,'../vendor/examples',file),'utf8');
+    for(const line of text.trim().split(/\r?\n/)){
+      const fields=line.split('\t');
+      assert.equal(fields.length,5,line);
+      const [targets,topic,en,ko,tip]=fields;
+      assert.ok(!seen.has(en),en);
+      seen.add(en);
+      topics.add(topic);
+      assert.match(en,/[.!?]$/);
+      assert.ok(en.length<=165&&en.split(' ').length>=9,en);
+      assert.match(ko,/[가-힣]/);
+      assert.match(tip,/[가-힣]/);
+      for(const tag of targets.split('|')){
+        const [word,senses]=tag.split('~');
+        if(senses)assert.ok(senses.split(',').every(s=>s.trim()),tag);
+        const variants=context.exampleVariants(word);
+        assert.ok(variants.length&&context.examplePattern([variants[0]]).test(en),word+' in '+en);
+        terms.add(word);
+      }
+    }
+  }
+  assert.deepEqual([...topics].sort(),['대화','독해','안내문','업무 메일'].sort());
+  assert.ok(seen.size>=330&&terms.size>=1000);
+});
+
+test('Examples prefer practical context and match inflected verbs and complete phrases',()=>{
+  const context=vm.createContext({});
+  vm.runInContext(sourceBetween('function exampleAt(','function exampleBook(')+
+    sourceBetween('function exampleKey(','async function getExamples('),context);
+  const ranked=context.rankExamples('1\tA\tI saw a notice on the wall yesterday.\n'+
+    '2\tB\tPlease read the notice before submitting your application to the department.', 'notice');
+  assert.equal(ranked[0].id,'2');
+  for(const [word,en,expected] of [
+    ['submit','The committee submitted a report.','submitted'],
+    ['take into account','They took into account the cost.','took into account'],
+    ['be eligible for','You are eligible for a discount.','are eligible for'],
+    ['apply for','Residents applied for assistance.','applied for'],
+    ['art','The partners reviewed the article.',undefined],
+    ['apply for','The policy applies to all staff.',undefined]
+  ])assert.equal(context.examplePattern(context.exampleVariants(word)).exec(en)?.[2],expected);
+});

@@ -84,8 +84,8 @@ def run(context, base):
         localStorage.setItem('soundOn','0');
         localStorage.setItem('activeDeckId','a');
         localStorage.setItem('decks', JSON.stringify([{id:'a',name:'단어장',words:[
-          {eng:'affect',kor:'영향을 주다',example:'My own example.'},
-          {eng:'sleep',kor:'수면'},
+          {eng:'piano',kor:'피아노',example:'My own example.'},
+          {eng:'bicycle',kor:'자전거'},
           {eng:'zzzunknownwordzzz',kor:'없는',example:'Keep this.'}
         ]}]));
     })()""")
@@ -124,7 +124,7 @@ def run(context, base):
     page.wait_for_function('exList(words[0]).length===2')
     examples = page.evaluate('exList(words[0])')
     assert examples[0] == 'My own example.'
-    source = assert_example(examples[1], 'affect')
+    source = assert_example(examples[1], 'piano')
     expect(page.locator('#cardExample')).to_be_hidden()
     assert not page.locator('#card').evaluate("card=>card.classList.contains('revealed')")
     page.set_viewport_size({'width': 320, 'height': 640})
@@ -168,7 +168,7 @@ def run(context, base):
     add.press('Enter')
     expect(page.locator('#cardExample')).to_be_visible()
     sentence, = page.evaluate('exList(words[1])')
-    assert_example(sentence, 'sleep')
+    assert_example(sentence, 'bicycle')
     assert_card_fits(page, sentence)
     saved = page.evaluate('JSON.stringify(decks)')
 
@@ -224,14 +224,24 @@ def offline(context, base):
     page.evaluate('showWord(words[0],0,true,true)')
     page.locator('#cardExampleAddBtn').tap()
     page.wait_for_function('exList(words[0]).length===1')
-    assert_example(page.evaluate('exList(words[0])[0]'), 'metric', min_words=7)
+    assert 'metric system' in page.evaluate('exList(words[0])[0]')
+    page.keyboard.press('Enter')
+    page.locator('#examplePracticeBtn').tap()
+    expect(page.locator('#practiceTopic')).to_have_text('9급 대비 · 안내문')
+    expect(page.locator('#practiceSentence')).not_to_contain_text('metric')
+    page.locator('#practiceReveal').tap()
+    expect(page.locator('#practiceSentence mark')).to_have_text('metric')
+    expect(page.locator('#practiceMeaning')).to_contain_text('미터법')
+    expect(page.locator('#practiceTip')).to_contain_text('convert')
+    page.locator('#practiceClose').tap()
 
     page.evaluate('showWord(words[1],1,true,true);openWordEditor()')
     page.locator('#wordEditExRows button[title="예문 자동으로 가져오기"]').tap()
     example = page.locator('#wordEditExRows textarea')
     expect(example).not_to_have_value('')
-    source = assert_example(example.input_value(), 'narrative', min_words=7)
-    assert_credit(page.locator('#wordEditExRows'), source)
+    narrative = example.input_value()
+    assert 'narrative' in narrative and 'chronological' in narrative
+    expect(page.locator('#wordEditExRows .example-credit')).to_contain_text('9급 대비 · 독해')
     example.fill('I wrote this myself.')
     expect(page.locator('#wordEditExRows .example-credit')).to_be_hidden()
     page.evaluate('closeWordEditor(false)')
@@ -277,7 +287,7 @@ def offline(context, base):
 
     page.keyboard.press('o')
     page.wait_for_function('exList(words[1]).length===1', timeout=5000)
-    assert_example(page.evaluate('exList(words[1])[0]'), 'narrative', min_words=7)
+    assert page.evaluate('exList(words[1])[0]') == narrative
     assert send_key('o', repeat=True)
     assert page.evaluate('pendingCardExample === null && currentIndex === 1')
     page.evaluate('showWord(words[2],2,true,true);cardReveal(true)')
@@ -288,9 +298,63 @@ def offline(context, base):
     expect(page.locator('#cardExample')).to_contain_text(saved[1])
     page.evaluate('showWord(words[0],0,true,true)')
     assert send_key('Process', isComposing=True)
+    # The next general example for a tagged sense is previewed even offline.
+    expect(page.locator('#exampleLookupTitle')).to_have_text('일반 예문 확인')
+    expect(page.locator('#exampleLookupSearch')).to_be_hidden()
+    assert page.evaluate('exList(words[0]).length===1')
+    page.locator('#exampleLookupSave').tap()
     page.wait_for_function('exList(words[0]).length===2', timeout=5000)
     page.reload(wait_until='domcontentloaded')
     assert page.evaluate('exList(words[2])') == saved
+
+    # Distinguish senses without sending the Korean gloss to a search service.
+    cases = [
+        ('issue', '발급하다', 'issue a replacement'),
+        ('issue', '문제', 'resolve the issue'),
+        ('account for', '차지하다', 'larger proportion'),
+        ('account for', '설명하다', 'discrepancy'),
+        ('book', '책', 'library'),
+        ('book', '예약하다', 'in advance'),
+        ('apply', '적용되다', 'rules apply'),
+        ('meet', '충족하다', 'meet the requirements'),
+        ('metric', '지표', 'popularity'),
+        ('affect', '영향을 미치다', 'affect'),
+        ('sleep', '수면', 'sleep'),
+    ]
+    sentences = page.evaluate("""async cases => Promise.all(cases.map(async ([en,ko])=>{
+        const [row] = await getExamples(en,new Set(),ko);
+        if (!row?.topic || !row.ko || !row.tip) throw Error(en+' has no study cues');
+        return row.en;
+    }))""", cases)
+    for case, sentence in zip(cases, sentences):
+        assert case[2] in sentence, (case, sentence)
+    # Existing examples and saved practice sentences can be revisited together.
+    page.evaluate("""() => {
+        words[0].eng='account for';
+        words[0].kor='차지하다';
+        setExList(words[0],['Rent accounts for half of our monthly spending.']);
+        showWord(words[0],0,true,true);
+        cardReveal(true);
+    }""")
+    page.keyboard.press('o')
+    page.wait_for_function('exList(words[0]).length===2')
+    before = page.evaluate('JSON.stringify(decks)')
+    page.locator('#examplePracticeBtn').tap()
+    expect(page.locator('#practiceSentence')).not_to_contain_text('account for')
+    expect(page.locator('#cardContent')).to_be_hidden()
+    page.keyboard.press('Enter')
+    expect(page.locator('#practiceSentence mark')).to_have_text('account for')
+    expect(page.locator('#practiceTip')).to_contain_text('비중')
+    page.keyboard.press('ArrowLeft')
+    expect(page.locator('#practiceAnswer')).to_be_hidden()
+    expect(page.locator('#practiceSentence')).not_to_contain_text('accounts for')
+    page.locator('#practiceReveal').tap()
+    expect(page.locator('#practiceSentence mark')).to_have_text('accounts for')
+    expect(page.locator('#practiceMeaning')).to_have_text('차지하다')
+    expect(page.locator('#practiceTip')).to_be_hidden()
+    page.keyboard.press('Escape')
+    expect(page.locator('#cardContent')).to_be_visible()
+    assert page.evaluate('JSON.stringify(decks)') == before
 
 
 if __name__ == '__main__':

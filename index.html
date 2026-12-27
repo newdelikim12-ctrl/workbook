@@ -41,7 +41,7 @@ for(const type of ['gesturestart','gesturechange']){
 <link rel="manifest" href="manifest.json">
 <link rel="stylesheet" href="captures.css?v=2026-12-26.170">
 <link rel="stylesheet" href="word-audit.css?v=2026-12-16.142">
-<script defer src="word-examples.js?v=2026-12-21.152"></script>
+<script defer src="word-examples.js?v=2026-12-27.171"></script>
 <script defer src="word-spelling.js?v=2026-11-29.114"></script>
 <script defer src="word-audit.js?v=2026-12-16.142"></script>
 <link rel="stylesheet" href="wrong-archive.css?v=2026-12-16.142">
@@ -693,6 +693,24 @@ button.gs-add-note:disabled{opacity:.5;cursor:default}
 .app-dialog::backdrop{background:var(--overlay,#0008)}
 .app-dialog h4{margin:0 0 12px;color:var(--text-title);font-size:var(--text-xl);line-height:1.3}
 .app-dialog p{margin:10px 0}
+#examplePracticeBtn{margin-top:calc(6px * var(--card-spacing,1));border:1px solid var(--card-line);border-radius:10px;padding:6px 13px;box-shadow:none;background:var(--card-control);font-size:var(--fs-xs);font-weight:650;color:var(--accent);line-height:1.45}
+#examplePracticeBtn[hidden],#examplePractice [hidden]{display:none}
+#examplePracticeBtn:hover{background:var(--card-control-hover)}
+#examplePractice::backdrop{backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+body:has(#examplePractice[open]) #cardContent{visibility:hidden}
+#examplePractice{max-width:480px;text-align:left;overflow-wrap:anywhere}
+.practice-top,.practice-controls{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#examplePractice h4{margin:0;font-size:var(--text-lg)}
+#practiceTopic,#practiceCount{color:var(--muted);font-size:var(--fs-sm);font-weight:600}
+#examplePractice #practiceSentence{margin:16px 0 12px;border-radius:var(--radius-control);padding:16px 18px;background:var(--accent-tint);color:var(--text-title);line-height:1.65;font-size:clamp(17px,4.5vw,20px);white-space:pre-wrap}
+#practiceSentence mark{background:none;color:var(--accent);font-weight:800;text-decoration:underline;text-underline-offset:4px}
+#practiceSentence .practice-gap{display:inline-block;width:4.5em;border-bottom:2px solid var(--accent);vertical-align:baseline}
+#practiceMeaning{font-size:var(--fs-md);word-break:keep-all}
+#practiceTip{border-left:3px solid var(--accent-soft);color:var(--muted);padding-left:12px;font-size:var(--fs-sm);word-break:keep-all}
+#practiceTip:empty{display:none}
+#examplePractice button{font-size:var(--fs-md);padding:8px;min-height:44px}
+#examplePractice .practice-controls{justify-content:center;margin-top:12px;gap:16px}
+#examplePractice .practice-controls button{font-size:22px;width:44px;line-height:1}
 #exampleLookup{max-width:384px;overflow-wrap:anywhere}
 #exampleLookup h4{font-size:var(--fs-sm);color:var(--muted);margin-bottom:4px}
 #exampleLookupTerm{display:block;color:var(--text-title);font-size:var(--text-xl);line-height:1.35}
@@ -1089,7 +1107,7 @@ body.capture-open #tabBar{position:fixed;left:50%;bottom:max(10px,env(safe-area-
 <div class="card-toolbar" onclick="event.stopPropagation()">
 <button id="cardListBtn" onclick="event.stopPropagation();cardOpenInList()" title="목록학습에서 이 단어 보기"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg> <span class="lbl">목록</span></button>
 <div class="card-example-actions" role="group" aria-label="예문 도구">
-<button id="cardExampleAddBtn" type="button" disabled onclick="addCardExample()" title="예문 하나를 찾아 자동 추가 (O / ㅐ)" aria-keyshortcuts="O ㅐ" aria-label="영어 예문 추가">＋ 예문</button>
+<button id="cardExampleAddBtn" type="button" disabled onclick="addCardExample()" title="9급 대비 예문 우선 추가 (O / ㅐ)" aria-keyshortcuts="O ㅐ" aria-label="영어 예문 추가">＋ 예문</button>
 <button id="cardNaverBtn" type="button" disabled onclick="event.stopPropagation();openNaverExample()" onkeydown="if(event.key==='Enter'||event.key===' ')event.stopPropagation()" title="네이버 예문 보기 (P)" aria-label="네이버 예문 보기 (P)" aria-keyshortcuts="P"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h3l4 3v-3h2"/><path d="M7 8h10M7 12h5M16 20l5-5M17 15h4v4"/></svg></button>
 </div>
 <button id="cardDirBtn" onclick="event.stopPropagation();toggleCardDir()" title="영어/한글 먼저 보기 전환"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg> <span class="lbl">영→한</span></button>
@@ -1099,6 +1117,7 @@ body.capture-open #tabBar{position:fixed;left:50%;bottom:max(10px,env(safe-area-
 <div id="back">뜻</div>
 <div id="cardSupplement" class="card-supplement" role="region" aria-label="내 예문과 메모" onclick="event.stopPropagation()">
 <div id="cardExample" style="display:none"></div>
+<button type="button" id="examplePracticeBtn" hidden aria-haspopup="dialog" aria-controls="examplePractice">빈칸 연습</button>
 <div id="cardNote" onclick="event.stopPropagation();openNoteEditor()" title="탭하면 내 메모를 쓰거나 고칠 수 있어요"></div>
 </div>
 <div class="hint" id="cardHint">카드를 누르면 정답을 확인할 수 있어요</div>
@@ -1434,6 +1453,28 @@ body.capture-open #tabBar{position:fixed;left:50%;bottom:max(10px,env(safe-area-
     <button id="noteDelBtn" onclick="clearCardNote()">이 카드의 메모 전체 삭제</button>
   </div>
 </div>
+<dialog id="examplePractice" class="app-dialog" aria-labelledby="practiceTitle" onkeydown="event.stopPropagation()">
+  <div class="practice-top">
+    <h4 id="practiceTitle">빈칸 연습</h4>
+    <span id="practiceTopic"></span>
+  </div>
+  <div aria-live="polite">
+    <p id="practiceSentence" lang="en"></p>
+    <div id="practiceAnswer" hidden>
+      <p id="practiceMeaning"></p>
+      <p id="practiceTip"></p>
+    </div>
+  </div>
+  <div class="practice-controls" hidden>
+    <button type="button" class="cf-cancel" id="practicePrevious" aria-label="이전 예문">‹</button>
+    <span id="practiceCount"></span>
+    <button type="button" class="cf-cancel" id="practiceNext" aria-label="다음 예문">›</button>
+  </div>
+  <div class="move-actions">
+    <button type="button" class="cf-cancel" id="practiceClose">닫기</button>
+    <button type="button" class="cf-ok" id="practiceReveal" aria-controls="practiceAnswer" autofocus>정답 확인</button>
+  </div>
+</dialog>
 <dialog id="exampleLookup" class="app-dialog" aria-labelledby="exampleLookupTitle exampleLookupTerm" aria-describedby="exampleLookupStatus" onkeydown="event.stopPropagation()">
   <h4 id="exampleLookupTitle">온라인 예문</h4>
   <strong id="exampleLookupTerm" lang="en"></strong>
@@ -1538,7 +1579,7 @@ body.capture-open #tabBar{position:fixed;left:50%;bottom:max(10px,env(safe-area-
 </script>
 
 <script>
-const APP_VERSION='2026-12-26.170'; // 배포할 때마다 올려주세요
+const APP_VERSION='2026-12-27.171'; // 배포할 때마다 올려주세요
 const _ICONS={
   trash:'<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/>',
   book:'<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',list:'<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>',layers:'<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',shuffle:'<polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/>',xcircle:'<circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/>',eye:'<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',eyeoff:'<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>',check:'<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>',plus:'<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/>',repeat:'<polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>',save:'<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>',circle:'<circle cx="12" cy="12" r="10"/>',refresh:'<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>',vol:'<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/>',volx:'<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>',moon:'<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>',edit:'<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/>',branch:'<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>',msg:'<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>',sun:'<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>'};
@@ -3878,7 +3919,7 @@ function addExRow(text){
 }
 function wordEditorOpen(){ let b=document.getElementById('wordEditBack'); return !!b&&b.classList.contains('show'); }
 let _editTarget=null, _noteTarget=null;
-function anyDialogOpen(){ return !!document.getElementById('exampleLookup')?.open||confirmOpen()||noteEditorOpen()||wordEditorOpen()||moveWordsOpen()||!!document.getElementById('deckNameDialog')?.open||!!document.getElementById('fullBackupProgress')?.open||!!window.CaptureNotebook?.hasOpenDialog?.()||!!window.WordAudit?.isOpen?.(); }
+function anyDialogOpen(){ return !!document.getElementById('examplePractice')?.open||!!document.getElementById('exampleLookup')?.open||confirmOpen()||noteEditorOpen()||wordEditorOpen()||moveWordsOpen()||!!document.getElementById('deckNameDialog')?.open||!!document.getElementById('fullBackupProgress')?.open||!!window.CaptureNotebook?.hasOpenDialog?.()||!!window.WordAudit?.isOpen?.(); }
 // N 키: 수정창을 열되 바로 새 예문 칸에 커서를 둔다
 function openExampleEditor(){ openWordEditor(true); }
 function openWordEditor(focusNewEx){
@@ -4284,6 +4325,7 @@ function showExample(text){
   let exs=Array.isArray(text)?text:(text?[text]:[]);
   el.innerHTML=exs.map(function(t){ return '<div class="card-ex">"'+escapeHtml(t)+'"</div>'; }).join('');
   el.style.display=exs.length?'block':'none';
+  globalThis.WorkbookExamples?.practiceButton(exs,words[currentIndex]);
   fitCardExample();
 }
 
@@ -4346,6 +4388,13 @@ async function updateExampleCredit(input,credit){
   let source=input.exampleSource?.en===text?input.exampleSource:
     exampleSources(_editTarget).find(item=>item.en===text);
   if(!source){
+    const practice=await WorkbookExamples.details(text);
+    if(!credit.isConnected||input.value.trim()!==text)return;
+    if(practice){
+      credit.textContent='9급 대비 · '+practice.topic+'  /  '+practice.ko;
+      credit.hidden=false;
+      return;
+    }
     const book=await exampleBook().catch(()=>null);
     source=book&&exampleAt(book,book.indexOf('\t'+text+'\n'));
   }
@@ -4366,38 +4415,71 @@ function drawExampleCredit(credit,source){
 function exampleKey(text){
   return text.normalize('NFKC').toLowerCase().replace(/[’‘]/g,"'").replace(/\s+/g,' ').trim();
 }
-function rankExamples(book,word,exclude=null){
+function exampleVariants(word){
+  if(!word||word.length>120)return [];
   const term=exampleKey(word).replace(/[-‐‑]/g,' ').replace(/\s+/g,' ');
   if(!/^[a-z]+(?:[' ][a-z]+)*$/.test(term))return [];
-  // Match whole terms, including conjugated phrasal verbs such as "looked up".
   const [head,...tail]=term.split(' ');
-  const forms=[head+'s',head+'es',head+'ed',head+'ing'];
-  if(head.endsWith('e'))forms.push(head+'d',head.slice(0,-1)+'ing');
-  if(/[^aeiou]y$/.test(head))forms.push(head.slice(0,-1)+'ies',head.slice(0,-1)+'ied');
-  const variants=[term,...forms.map(form=>[form,...tail].join(' '))];
-  // Terms above contain only ASCII letters, apostrophes and spaces.
-  const pattern=new RegExp('[\\t -]('+variants.join('|').replaceAll(' ','[ -]')+')(?=[ ,.!?-])','gi');
-  const seen=new Set(),context=[],short=[],other=[];
-  // Prefer the exact spelling in a complete context. Within each group,
-  // keep the collection's ordering by clause structure and familiar vocabulary.
-  for(const match of book.matchAll(pattern)){
+  const irregular={
+    be:'am is are was were been being',get:'got gotten',have:'has had',do:'did done',go:'went gone',
+    take:'took taken',give:'gave given',make:'made',come:'came',bring:'brought',break:'broke broken',
+    catch:'caught',choose:'chose chosen',deal:'dealt',draw:'drew drawn',find:'found',grow:'grew grown',
+    hold:'held',keep:'kept',lead:'led',leave:'left',meet:'met',pay:'paid',run:'ran',see:'saw seen',
+    send:'sent',set:'set',speak:'spoke spoken',spend:'spent',stand:'stood',write:'wrote written',
+    build:'built',seek:'sought',rise:'rose risen',fall:'fell fallen',lay:'laid',wear:'wore worn',
+    put:'put',begin:'began begun',cut:'cut',forget:'forgot forgotten',sit:'sat',win:'won',withdraw:'withdrew withdrawn',
+    lose:'lost',stick:'stuck',say:'said',teach:'taught',buy:'bought',sell:'sold',tell:'told',think:'thought',understand:'understood'
+  };
+  const forms=[head];
+  if(head.length>1){
+    const y=/[^aeiou]y$/.test(head),base=head.slice(0,-1);
+    const doubled=/^(?:admit|ban|begin|commit|cut|drop|equip|fit|forget|get|occur|permit|plan|prefer|put|refer|regret|run|set|sit|stop|submit|transfer|win)$/.test(head);
+    const stem=doubled?head+head.at(-1):head;
+    forms.push(y?base+'ies':head+(/(?:s|x|z|ch|sh|do|go)$/.test(head)?'es':'s'));
+    forms.push((/[^e]e$/.test(head)&&head!=='be'?base:stem)+'ing');
+    if(Object.hasOwn(irregular,head))forms.push(...irregular[head].split(' '));
+    else forms.push(y?base+'ied':head.endsWith('e')?head+'d':stem+'ed');
+  }
+  return [...new Set(forms)].map(form=>[form,...tail].join(' '));
+}
+function examplePattern(variants){
+  // Only ASCII letters, spaces and apostrophes pass exampleVariants.
+  const body=variants.join('|').replaceAll(' ','[ ‐‑-]').replaceAll("'","['’]");
+  return new RegExp("(^|[^a-z'’])("+body+")(?=$|[^a-z'’])",'gi');
+}
+function contextScore(en){
+  const count=en.split(/\s+/).length;
+  const clue=/\b(?:although|despite|because|since|unless|if|when|while|whereas|instead|rather than|so that|even though|in order to|due to|until|before|after|once|which|whose|whether|however|therefore|according to)\b/i;
+  const practical=/\b(?:applicants?|apply|applications?|department|documents?|customers?|clients?|company|government|information|offices?|employees?|public|residents?|services?|meetings?|schedule|committee|project|policy|policies|report|research|results?|study|survey|please|could you|would you|request|notice|budget|resources?|environment|evidence|staff|deadline|manager|business|community|safety|education|health)\b/i;
+  return (clue.test(en)?8:0)+(practical.test(en)?9:0)-Math.abs(14-count)
+    -(/['’](?:ve|d|ll|re|m|t)\b/i.test(en)?2:0)
+    -(/\b(?:Tom|Mary|Sami|Layla|Fadil|Mennad|Baya)\b/.test(en)?8:0);
+}
+function rankExamples(book,word,exclude=null){
+  const variants=exampleVariants(word);
+  if(!variants.length)return [];
+  const seen=new Set(),ranked=[];
+  for(const match of book.matchAll(examplePattern(variants))){
     const item=exampleAt(book,match.index);
     if(!item)continue;
     const key=exampleKey(item.en);
     if(seen.has(key)||exclude?.has(key))continue;
     seen.add(key);
-    const same=match[1].toLowerCase().replaceAll('-',' ')===term;
-    if(!same)other.push(item);
-    else if(item.en.split(' ').length>=8)context.push(item);
-    else short.push(item);
-    if(context.length>=12)break;
+    const exact=exampleKey(match[2]).replace(/[‐‑-]/g,' ')===variants[0];
+    const full=item.en.split(' ').length>=8;
+    const score=(full?40:0)+(exact?12:0)+contextScore(item.en);
+    ranked.push({item,score});
+    // Bound work for very common terms while comparing a wider range of contexts.
+    if(ranked.length>=96)break;
   }
-  return context.concat(short,other).slice(0,12);
+  return ranked.sort((a,b)=>b.score-a.score).slice(0,12).map(entry=>entry.item);
 }
 // Cache only local results in memory, including misses. Never persist a search history.
 const exampleMatches=new Map();
-async function getExamples(word,exclude){
+async function getExamples(word,exclude,meaning=''){
   if(!word?.trim()||word.length>120)return [];
+  const focused=await globalThis.WorkbookExamples?.study(word,meaning,exclude);
+  if(focused?.rows.length)return focused.rows;
   const key=exampleKey(word);
   let matches=exampleMatches.get(key);
   if(!matches){
@@ -4406,7 +4488,10 @@ async function getExamples(word,exclude){
     exampleMatches.set(key,matches);
   }
   if(matches.length===12&&exclude&&matches.every(row=>exclude.has(exampleKey(row.en)))){
-    return rankExamples(await exampleBook(),key,exclude);
+    matches=rankExamples(await exampleBook(),key,exclude);
+  }
+  if(focused?.confirmGeneral){
+    return matches.filter(row=>!exclude?.has(exampleKey(row.en))).map(row=>({...row,verifySense:true}));
   }
   return matches;
 }
@@ -4436,23 +4521,23 @@ async function addCardExample(){
     !anyDialogOpen()&&editIndex!==currentIndex&&lsEditIndex!==currentIndex;
   try{
     const saved=new Set(previous.map(exampleKey));
-    const list=await getExamples(eng,saved).catch(()=>null);
+    const list=await getExamples(eng,saved,kor).catch(()=>null);
     if(!unchanged())return;
     if(!list)return showToast('예문 모음을 불러오지 못했어요. 다시 시도해 주세요.');
     let next=list.find(item=>!saved.has(exampleKey(item.en)));
-    if(!next)next=await WorkbookExamples.choose(eng,previous);
+    if(!next||next.verifySense)next=await WorkbookExamples.choose(eng,previous,false,next?list:[],kor);
     if(!next||!unchanged())return;
     const examples=[...previous,next.en];
     if(!persistWordEdit(word,eng,kor,examples,[next]))return;
     if(document.getElementById('card').classList.contains('revealed'))showExample(examples);
     playSound('memoSave');
-    showToast('예문을 하나 추가했어요.');
+    showToast(next.topic?'9급 대비 · '+next.topic+' 예문을 추가했어요.':'예문을 하나 추가했어요.');
   }finally{
     if(pendingCardExample===request){pendingCardExample=null;updateCardExampleButton();}
   }
 }
 // 수정 폼: 버튼 한 번으로 예문 채우기(반복 클릭 시 다음 예문)
-let _exFillIdx=Object.create(null);
+let _exFillIdx=new WeakMap();
 let _exFillSeq=0;
 async function exampleFill(inputId,word){
   let inp=document.getElementById(inputId);
@@ -4467,23 +4552,34 @@ async function exampleFill(inputId,word){
   const unchanged=()=>seq===_exFillSeq&&(!target||_editTarget===target)&&
     (head?.value.trim()??word.trim())===query&&(meaning?.value||'')===sense&&
     document.getElementById(inputId)===inp&&inp.value===originalValue;
-  const list=await getExamples(query).catch(()=>null);
+  const others=target?[...document.querySelectorAll('#wordEditExRows textarea')].filter(t=>t!==inp).map(t=>t.value):[];
+  const existing=[...others,originalValue];
+  const previous=_exFillIdx.get(inp);
+  const used=previous?.query===query&&previous.sense===sense&&previous.last===originalValue?previous.used:new Set();
+  const saved=new Set(used);
+  for(const value of existing)if(value.trim())saved.add(exampleKey(value));
+  const list=await getExamples(query,saved,sense).catch(()=>null);
   if(!unchanged())return;
   if(!list)return showToast('예문 모음을 불러오지 못했어요. 다시 시도해 주세요.');
-  let choice;
-  if(list.length){
-    const key=query.toLowerCase();
-    _exFillIdx[key]=((_exFillIdx[key]??-1)+1)%list.length;
-    choice=list[_exFillIdx[key]];
-  }else{
-    const existing=target?[...document.querySelectorAll('#wordEditExRows textarea')].map(t=>t.value):[originalValue];
-    choice=await WorkbookExamples.choose(query,existing,true);
+  let candidates=list.filter(item=>!saved.has(exampleKey(item.en)));
+  if(!candidates.length&&used.size){
+    // Start a new cycle without repeating examples in the other fields.
+    used.clear();
+    const excluded=new Set(others.map(exampleKey));
+    candidates=(await getExamples(query,excluded,sense).catch(()=>[])).filter(row=>!excluded.has(exampleKey(row.en)));
+    if(!unchanged())return;
+  }
+  let choice=candidates[0];
+  if(!choice||choice.verifySense){
+    choice=await WorkbookExamples.choose(query,existing,true,candidates,sense);
     if(!choice||!unchanged())return;
   }
+  used.add(exampleKey(choice.en));
+  _exFillIdx.set(inp,{query,sense,used,last:choice.en});
   inp.exampleSource=choice.license?choice:null;
   inp.value=choice.en;
   inp.dispatchEvent(new Event('input',{bubbles:true}));
-  showToast(list.length>1?'예문을 채웠어요 (다시 누르면 다음 예문)':'예문을 채웠어요.');
+  showToast(choice.topic?'9급 대비 · '+choice.topic+' 예문을 채웠어요.':'예문을 채웠어요.');
 }
 
 function cardClick(readAloud=true){
