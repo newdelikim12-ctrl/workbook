@@ -61,7 +61,7 @@
    const sample=document.createElement('div');
    const text=document.createElement('span');
    const shortcut=document.createElement('kbd');
-   shortcut.textContent='Shift + '+number;
+   shortcut.textContent='Alt + '+number;
    sample.append(text,shortcut);
    preview.append(sample);
    const row=document.createElement('div');

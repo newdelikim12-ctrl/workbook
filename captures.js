@@ -251,6 +251,7 @@ function editItemInline(item,trigger,key){
    if(!state.visible||state.groupId!==item.groupId)return;
    if(!form.isConnected){await refresh();return;}
    item[key]=updated[key];
+   directHistories.delete(trigger);
    syncMemoFields(item,updated,isTitle);
    if(itemMatches(item)){
     if(isTitle){
@@ -537,6 +538,78 @@ function readSentenceBlocks(parent){
  }
  return value;
 }
+// Keyboard layouts can report Hangul characters for the same physical keys.
+function historyKey(e){
+ if(!(e.ctrlKey||e.metaKey)||e.altKey||e.isComposing||e.keyCode===229)return;
+ const key=e.key.toLowerCase();
+ if(e.code==='KeyZ'||key==='z'||key==='ㅋ')return e.shiftKey?'redo':'undo';
+ if(e.code==='KeyY'||key==='y'||key==='ㅛ')return 'redo';
+}
+function snapshot(text,style,start,end=start){
+ // Formatting operations replace memoRuns, so snapshots can share old arrays.
+ return {text,style:{...style},start,end};
+}
+function editHistory(){
+ const past=[],future=[];
+ let group=null,time=0;
+ function push(before,after,kind){
+  if(before.text===after.text&&JSON.stringify(before.style)===JSON.stringify(after.style))return;
+  const last=past.at(-1),now=performance.now();
+  // A drag or an IME composition is one edit. Combine uninterrupted typing
+  // but keep each shortcut, paste and selection replacement independent.
+  if(kind&&last&&kind===group&&(typeof kind==='object'||
+     (now-time<850&&before.start===before.end&&last.after.end===before.start))){
+   last.after=after;
+  }else{
+   past.push({before,after});
+   if(past.length>80)past.shift();
+  }
+  future.length=0;group=kind;time=now;
+ }
+ function step(direction){
+  const undo=direction==='undo',entry=(undo?past:future).pop();
+  group=null;
+  if(!entry)return;
+  (undo?future:past).push(entry);
+  return undo?entry.before:entry.after;
+ }
+ return {push,step,clear(){past.length=future.length=0;group=null;}};
+}
+function fieldHistory(input,controls,restore){
+ const history=editHistory();
+ let composition=null;
+ input.addEventListener('compositionstart',()=>{composition={};});
+ input.addEventListener('compositionend',()=>{composition=null;});
+ function move(direction){
+  const state=history.step(direction);
+  if(state)return restore(state);
+ }
+ function keydown(e){
+  const direction=historyKey(e);
+  if(!direction||composition)return;
+  e.preventDefault();e.stopPropagation();move(direction);
+ }
+ input.addEventListener('keydown',keydown);
+ controls.addEventListener('keydown',keydown);
+ input.addEventListener('beforeinput',e=>{
+  if(e.cancelable&&!composition&&(e.inputType==='historyUndo'||e.inputType==='historyRedo')){
+   e.preventDefault();move(e.inputType==='historyUndo'?'undo':'redo');
+  }
+ });
+ function typed(before,after,e){
+  const kind=/^(insertText|deleteContentBackward|deleteContentForward)$/.test(e.inputType)?e.inputType:null;
+  history.push(before,after,composition||kind);
+ }
+ return {...history,typed,move};
+}
+function sentenceRange(input,length){
+ const sel=window.getSelection();
+ if(!sel?.rangeCount||!input.contains(sel.anchorNode)||!input.contains(sel.focusNode))return;
+ const range=sel.getRangeAt(0),prefix=document.createRange();
+ prefix.selectNodeContents(input);prefix.setEnd(range.startContainer,range.startOffset);
+ const start=Math.min(length,prefix.toString().length);
+ return {start,end:Math.min(length,start+range.toString().length)};
+}
 // A plaintext-only editor renders the selected ranges in place, without
 // accepting pasted markup. Never replace its DOM during native composition.
 function sentenceBody(item){
@@ -572,24 +645,31 @@ function sentenceBody(item){
   if(!draft.pending&&sameSentence(draft,item))sentenceDrafts.delete(item.id);
   sync();
  }
+ const history=fieldHistory(input,actions,entry=>{
+  const saved=!sentenceDrafts.has(item.id);
+  beforeEdit=null;
+  text=entry.text;style={...entry.style};
+  input.focus({preventScroll:true});
+  paint();reselectMemo(input,entry.start,entry.end);change();
+  if(saved)return commit();
+ });
  sentenceEditors.set(input,{
+  move:history.move,
   get style(){return style;},
   get length(){return text.length;},
   format(start,end,command){
    const onlyFormatting=text===item.text&&start!==end;
+   const before=snapshot(text,style,start,end);
    const next=formatDraft(text,style,start,end,command);
    text=next.text;
+   history.push(before,snapshot(text,style,next.start,next.end));
    paint();reselectMemo(input,next.start,next.end);change();
    return onlyFormatting?commit():null;
   }
  });
  function applyLine(command){
-  const sel=window.getSelection();
-  if(!sel?.rangeCount||!input.contains(sel.anchorNode)||!input.contains(sel.focusNode))return;
-  const range=sel.getRangeAt(0),prefix=document.createRange();
-  prefix.selectNodeContents(input);prefix.setEnd(range.startContainer,range.startOffset);
-  const start=Math.min(text.length,prefix.toString().length);
-  sentenceEditors.get(input).format(start,Math.min(text.length,start+range.toString().length),command);
+  const range=sentenceRange(input,text.length);
+  if(range)sentenceEditors.get(input).format(range.start,range.end,command);
  }
  input.addEventListener('focus',()=>{
   if(!actions.querySelector('.cn-prefix-tools'))actions.prepend(outlineButtons(applyLine));
@@ -605,20 +685,14 @@ function sentenceBody(item){
  }
  paint();sync();
  let beforeEdit=null;
- input.addEventListener('beforeinput',()=>{
-  const sel=window.getSelection();
-  if(!sel?.rangeCount)return;
-  const range=sel.getRangeAt(0);
-  if(!input.contains(range.startContainer))return;
-  const prefix=document.createRange();
-  prefix.selectNodeContents(input);prefix.setEnd(range.startContainer,range.startOffset);
-  const start=prefix.toString().length;
-  beforeEdit={start,end:start+range.toString().length};
+ input.addEventListener('beforeinput',e=>{
+  if(!e.defaultPrevented)beforeEdit=sentenceRange(input,text.length);
  });
  input.addEventListener('input',event=>{
   const blocks=input.querySelector('div,p,br');
   const next=blocks?readSentenceBlocks(input):input.textContent.replace(/\n$/,'');
   const caret=next.length-text.length+(beforeEdit?.end??text.length);
+  const prior=snapshot(text,style,beforeEdit?.start??text.length,beforeEdit?.end);
   rebaseMemo(style,text,next,beforeEdit);
   beforeEdit=null;text=next;change();
   if(blocks&&!event.isComposing){
@@ -626,6 +700,8 @@ function sentenceBody(item){
    const pos=Math.max(0,Math.min(caret,text.length));
    reselectMemo(input,pos,pos);
   }
+  const range=sentenceRange(input,text.length);
+  history.typed(prior,snapshot(text,style,range?.start??text.length,range?.end),event);
  });
  input.addEventListener('blur',()=>{if(!selectedMemo()||selectedMemo().element!==input)paint();});
  function revert(){
@@ -633,6 +709,7 @@ function sentenceBody(item){
   const draft=sentenceDrafts.get(item.id);
   if(draft?.pending)return;
   sentenceDrafts.delete(item.id);
+  history.clear();beforeEdit=null;
   text=item.text;style=sentenceStyle(item);paint();sync();
   if(body.contains(document.activeElement))document.activeElement.blur();
   if(draft?.conflict)refresh();
@@ -680,7 +757,10 @@ function sentenceBody(item){
  actions.addEventListener('mousedown',event=>event.preventDefault());
  clear.addEventListener('click',()=>{
   input.focus();
+  const range=sentenceRange(input,text.length);
+  const prior=snapshot(text,style,range?.start??text.length,range?.end);
   text='';style.memoRuns=[];paint();change();
+  history.push(prior,snapshot(text,style,0));
  });
  cancel.addEventListener('click',revert);
  async function finishEditing(){
@@ -841,9 +921,9 @@ function renderMemo(element,text,style){
 // Presets change complete lines. The marker is editable text, and the size
 // and weight are normal saved runs, independent of future preset changes.
 function outlineShortcut(e){
- if(!e.shiftKey||e.ctrlKey||e.metaKey||e.altKey||e.isComposing||e.keyCode===229)return;
+ if(!e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||e.isComposing||e.keyCode===229)return;
  const digit=/^(?:Digit|Numpad)([123])$/.exec(e.code)?.[1];
- const slot=Number(digit||({'1':1,'2':2,'3':3,'!':1,'@':2,'#':3})[e.key]);
+ const slot=Number(digit||(/^[123]$/.test(e.key)?e.key:0));
  if(slot)return {slot};
 }
 function lineMarker(line){
@@ -911,7 +991,7 @@ function updateOutlineButtons(group){
   if(!slot)continue;
   const {marker,indent,delta,bold}=presets[slot-1];
   b.textContent=marker+' '+slot;
-  b.title=slot+'번 서식 · '+marker+' · '+indent+'칸 · '+(delta>0?'+':'')+delta+'%p'+(bold?' · 굵게':'')+' (Shift+'+slot+')';
+  b.title=slot+'번 서식 · '+marker+' · '+indent+'칸 · '+(delta>0?'+':'')+delta+'%p'+(bold?' · 굵게':'')+' (Alt+'+slot+')';
   b.setAttribute('aria-label',b.title);
  }
 }
@@ -922,7 +1002,7 @@ function outlineButtons(apply){
  for(const slot of [1,2,3,0]){
   const b=node('button','',slot?'':'해제');
   b.type='button';b.dataset.outline=slot;
-  if(slot)b.setAttribute('aria-keyshortcuts','Shift+'+slot);
+  if(slot)b.setAttribute('aria-keyshortcuts','Alt+'+slot);
   else b.setAttribute('aria-label','말머리 서식 해제');
   b.addEventListener('mousedown',e=>e.preventDefault());
   b.addEventListener('click',()=>apply({slot}));
@@ -974,22 +1054,37 @@ function memoControls(input,style,error,kind='text'){
   refreshStyle();
  }
  function apply(command){
-  const next=formatDraft(input.value,style,input.selectionStart,input.selectionEnd,command,input.maxLength);
+  const before=current();
+  const next=formatDraft(input.value,style,before.start,before.end,command,input.maxLength);
   if(!next)return;
-  if(command?.slot!==undefined){
-   previous=input.value=next.text;
-   beforeEdit=null;
-   input.focus({preventScroll:true});
-   input.setSelectionRange(next.start,next.end);
-   input.dispatchEvent(new Event('input',{bubbles:true}));
-   return;
-  }
+  const after=snapshot(next.text,style,next.start,next.end);
+  history.push(before,after,drag);
+  if(command?.slot!==undefined){restore(after);return;}
   error.textContent='';paint();
  }
- input.addEventListener('beforeinput',()=>{beforeEdit={start:input.selectionStart};});
- input.addEventListener('input',()=>{
-  rebaseMemo(style,previous,input.value,beforeEdit);
-  previous=input.value;beforeEdit=null;paint();
+ function current(){return snapshot(input.value,style,input.selectionStart,input.selectionEnd);}
+ function restore(entry){
+  Object.assign(style,entry.style);
+  previous=input.value=entry.text;
+  beforeEdit=null;
+  input.focus({preventScroll:true});
+  input.setSelectionRange(entry.start,entry.end);
+  input.dispatchEvent(new Event('input',{bubbles:true}));
+ }
+ const history=fieldHistory(input,group,restore);
+ let drag=null;
+ slider.addEventListener('pointerdown',()=>{drag={};});
+ for(const type of ['pointerup','pointercancel','change','blur'])slider.addEventListener(type,()=>{drag=null;});
+ input.addEventListener('beforeinput',e=>{
+  if(!e.defaultPrevented)beforeEdit={start:input.selectionStart,end:input.selectionEnd};
+ });
+ input.addEventListener('input',event=>{
+  if(previous!==input.value){
+   const prior=snapshot(previous,style,beforeEdit?.start??previous.length,beforeEdit?.end);
+   rebaseMemo(style,previous,input.value,beforeEdit);
+   history.typed(prior,current(),event);
+  }
+  previous=input.value;beforeEdit=null;error.textContent='';paint();
  });
  for(const event of ['select','selectionchange','keyup','pointerup','focus'])input.addEventListener(event,refreshStyle);
  input.addEventListener('keydown',e=>{
@@ -1000,7 +1095,7 @@ function memoControls(input,style,error,kind='text'){
  bold.addEventListener('click',()=>apply('bold'));
  header.append(bold);
  group.append(outlineButtons(apply),header,row,node('div','cn-field-label','미리보기'),preview,
-  node('p','cn-format-hint','글자를 선택하면 그 부분만 바뀝니다. Ctrl+B 굵게 · Ctrl+[ 축소 · Ctrl+] 확대'));
+  node('p','cn-format-hint','글자를 선택하면 그 부분만 바뀝니다. Ctrl+B 굵게 · Ctrl+[ 축소 · Ctrl+] 확대 · Ctrl+Z 되돌리기 · Ctrl+Y 다시 실행'));
  group.addEventListener('mousedown',e=>{if(e.target.closest('button'))e.preventDefault();});
  input.closest('.cn-field,.cn-memo-field,.cn-title-field').after(group);
  paint();
@@ -1020,7 +1115,7 @@ function pairedControls(form,error,body,style,titleStyle){
  activate(form.querySelector('input[type=text],textarea'));
 }
 // Selection on a saved card works without opening a textarea or a dialog.
-const memoWrites=new WeakMap(),titleWrites=new WeakMap();
+const memoWrites=new WeakMap(),titleWrites=new WeakMap(),directHistories=new WeakMap();
 function expectedTitle(item){return {title:item.title,titleStyle:item.titleStyle||{}};}
 function writesFor(element){return element.dataset.action==='edit-title'?titleWrites:memoWrites;}
 function selectedMemo(){
@@ -1097,6 +1192,7 @@ async function saveMemoFormats(item,element,entry){
   }while(style!==entry.style);
   return true;
  }catch(err){
+  directHistories.delete(element);
   if(element.isConnected)renderMemo(element,item[key],window.CaptureStore.memoStyle(title?item.titleStyle:item));
   status(errorText(err),true);window.showToast?.(errorText(err));
   return false;
@@ -1192,13 +1288,27 @@ function mountMemoToolbar(){
   if(field)reserve(field,Math.max(0,Math.ceil(top+height+12-element.getBoundingClientRect().bottom)));
   bar.style.left=left+'px';bar.style.top=top+'px';
  }
+ let lastFormatted=null;
  function applyToCard(selected,command){
   const {element,item,start,end}=selected;
   const editor=sentenceEditors.get(element);
-  if(editor)return editor.format(start,end,command);
-  const text=element.textContent,style={...styleOf(item,element)};
-  const next=formatDraft(text,style,start,end,command,element.dataset.action==='edit-title'?200:-1);
-  if(!next)return;
+  lastFormatted=element;
+  if(editor)return command.direction?editor.move(command.direction):editor.format(start,end,command);
+  let history=directHistories.get(element);
+  if(!history){history=editHistory();directHistories.set(element,history);}
+  let next;
+  if(command.direction){
+   next=history.step(command.direction);
+   if(!next)return;
+  }else{
+   const text=element.textContent,style={...styleOf(item,element)};
+   const before=snapshot(text,style,start,end);
+   const change=formatDraft(text,style,start,end,command,element.dataset.action==='edit-title'?200:-1);
+   if(!change)return;
+   next=snapshot(change.text,style,change.start,change.end);
+   history.push(before,next);
+  }
+  const style={...next.style};
   renderMemo(element,next.text,style);
   reselectMemo(element,next.start,next.end);
   const writes=writesFor(element);
@@ -1249,10 +1359,19 @@ function mountMemoToolbar(){
  window.visualViewport?.addEventListener('resize',reposition);
  window.visualViewport?.addEventListener('scroll',reposition);
  window.addEventListener('keydown',event=>{
-  if(!state.visible||event.target.matches?.('textarea,input,select,[contenteditable]:not(.cn-sentence-text)'))return;
-  const command=outlineShortcut(event)||memoShortcut(event);
+  if(!state.visible||hasOpenDialog()||event.target.matches?.('textarea,input,select,[contenteditable]:not(.cn-sentence-text)'))return;
+  const direction=historyKey(event);
+  // Focused text fields have their own editing history.
+  if(direction&&event.target.closest?.('.cn-sentence-body,.cn-inline-controls'))return;
+  const command=direction?{direction}:outlineShortcut(event)||memoShortcut(event);
   if(!command)return;
-  const selected=selectedMemo();
+  let selected=selectedMemo();
+  if(!selected&&direction){
+   const element=event.target.closest?.('.cn-selectable')||(event.target===document.body?lastFormatted:null);
+   if(!element||!ui.items.contains(element))return;
+   const item=getItem(element.dataset.id);
+   if(item)selected={element,item};
+  }
   if(!selected)return;
   event.preventDefault();event.stopPropagation();apply(selected,command);
  },true);

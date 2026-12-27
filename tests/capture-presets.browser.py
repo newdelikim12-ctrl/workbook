@@ -43,15 +43,20 @@ def run(page):
 
     # A partial selection skips blank lines and excludes the next line at offset zero.
     page.locator('[data-action=new-note]').tap()
+    # Shift stays available to type punctuation even inside a formatted field.
+    for n in range(1, 4):
+        field.press(f'Shift+Digit{n}')
+        expect(page.locator(f'#cnEditor [data-outline="{n}"]')).to_have_attribute('aria-keyshortcuts', f'Alt+{n}')
+    assert field.input_value() == '!@#'
     field.fill('첫째🌿\n\n둘째\n보존')
     field.evaluate('e=>e.setSelectionRange(e.value.indexOf("보존"),e.value.length)')
     field.press('Control+b')
     field.evaluate('e=>e.setSelectionRange(1,e.value.indexOf("보존"))')
-    field.press('Shift+Digit1')
+    field.press('Alt+Digit1')
     assert field.input_value() == '■ 첫째🌿\n\n■ 둘째\n보존'
     field.press('Control+Home')
     for n in (2, 3, 3):
-        field.press(f'Shift+{n}')
+        field.press(f'Alt+{n}')
     title = '  - 첫째🌿\n\n■ 둘째\n보존'
     assert field.input_value() == title
     submit(page)
@@ -60,7 +65,7 @@ def run(page):
     # Applying the preset before typing must also style the new text.
     page.locator('[data-action=sentence-bottom]').tap()
     field.focus()
-    field.press('Shift+Digit2')
+    field.press('Alt+Digit2')
     page.keyboard.insert_text('Opening')
     assert field.input_value() == ' ○ Opening'
     submit(page)
@@ -68,7 +73,7 @@ def run(page):
     expect(body).to_have_text(' ○ Opening')
     body.press('Control+End')
     body.press('Enter')
-    body.press('Shift+Digit1')
+    body.press('Alt+Digit1')
     page.keyboard.insert_text('다음 줄')
     body.press('Control+Enter')
     sentence = ' ○ Opening\n■ 다음 줄'
@@ -86,12 +91,12 @@ def run(page):
     photo.locator('[data-action=edit-item]').tap()
     name = page.locator('#cnField-title')
     name.fill('표제')
-    name.press('Shift+Digit2')
+    name.press('Alt+Digit2')
     page.locator('#cnField-caption').fill('설명')
     submit(page)
     caption = photo.locator('.cn-caption')
     caption.evaluate('e=>{e.focus();getSelection().selectAllChildren(e)}')
-    page.keyboard.press('Shift+Digit1')
+    page.keyboard.press('Alt+Digit1')
     page.wait_for_function('''async () => (await CaptureStore.listItems()).some(i=>i.caption==='■ 설명')''')
 
     page.reload(wait_until='domcontentloaded')
@@ -115,6 +120,7 @@ def run(page):
     # The settings affect subsequent applications without rewriting old notes.
     page.locator('[data-action=preset-settings]').tap()
     settings = page.locator('#cnPresetSettings')
+    expect(settings.locator('kbd')).to_have_text(['Alt + 1', 'Alt + 2', 'Alt + 3'])
     first = settings.locator('[data-preset="1"]')
     first.locator('select[name=marker]').select_option('◆')
     first.locator('select[name=indent]').select_option('1')
@@ -126,7 +132,7 @@ def run(page):
     page.locator('#tabCapture').tap()
     page.locator('[data-action=new-note]').tap()
     field.fill('새 서식')
-    field.press('Shift+Digit1')
+    field.press('Alt+Digit1')
     assert field.input_value() == ' ◆ 새 서식'
     page.locator('#cnEditor [data-outline="0"]').tap()
     assert field.input_value() == '새 서식'
@@ -155,4 +161,4 @@ if __name__ == '__main__':
             assert not errors, errors
             browser.close()
         server.shutdown()
-    print('Capture presets, Shift+1–3, labels, relative font sizes, selection and reload passed.')
+    print('Capture presets, Alt+1–3, labels, relative font sizes, selection and reload passed.')

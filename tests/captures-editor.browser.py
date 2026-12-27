@@ -508,6 +508,30 @@ def highlighter(browser, base, image_path):
         action(page, 'redo').click()
         assert draft(page) == straight
 
+        # Physical shortcuts and both Korean key representations must all
+        # restore exactly the same pixels as the toolbar actions.
+        page.keyboard.press('Control+z')
+        assert draft(page) == original
+        page.keyboard.press('Control+y')
+        assert draft(page) == straight
+
+        def shortcut(key, code, composing=False):
+            return page.evaluate('''args=>!document.activeElement.dispatchEvent(
+                new KeyboardEvent('keydown',{...args,ctrlKey:true,cancelable:true,bubbles:true})
+            )''', dict(key=key,code=code,isComposing=composing))
+
+        assert not shortcut('ㅋ', 'KeyZ', composing=True)
+        assert draft(page) == straight
+        for undo, redo in [(('ㅋ', ''), ('ㅛ', '')), (('Process', 'KeyZ'), ('Process', 'KeyY'))]:
+            assert shortcut(*undo) and draft(page) == original
+            assert shortcut(*redo) and draft(page) == straight
+        tool(page, 'text')
+        page.mouse.click(*point(page, 0.2, 0.4))
+        page.locator('#cneText').fill('Annotation')
+        assert not shortcut('ㅋ', 'KeyZ') and draft(page) == straight
+        action(page, 'text-cancel').click()
+        tool(page, 'highlight')
+
         lock.uncheck()
         draw_stroke(page, [(0.15, 0.5), (0.5, 0.78), (0.85, 0.5)], touch=True)
         assert pixel(234)[2] < 255 and pixel(150)[2] == 255

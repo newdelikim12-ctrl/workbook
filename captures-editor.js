@@ -44,7 +44,7 @@ function createUI(s){
   tools.append(b);
  }
  ui.imageInput=node('input');ui.imageInput.type='file';ui.imageInput.accept='image/*';ui.imageInput.id='cneImageInput';ui.imageInput.hidden=true;
- const history=node('div','cne-history');ui.undo=button('↶ 취소','undo','cne-button cne-compact');ui.undo.title='이전 편집 취소 (Ctrl/⌘+Z)';ui.redo=button('↷ 다시','redo','cne-button cne-compact');ui.redo.title='편집 다시 실행';ui.rotate=button('↻ 회전','rotate','cne-button cne-compact');ui.reset=button('원본으로','reset','cne-button cne-compact');ui.reset.title='처음 등록한 원본으로 되돌리기 (실행 취소 가능)';history.append(ui.undo,ui.redo,ui.rotate,ui.reset);
+ const history=node('div','cne-history');ui.undo=button('↶ 취소','undo','cne-button cne-compact');ui.undo.title='이전 편집 취소 (Ctrl/⌘+Z)';ui.redo=button('↷ 다시','redo','cne-button cne-compact');ui.redo.title='편집 다시 실행 (Ctrl/⌘+Y)';ui.rotate=button('↻ 회전','rotate','cne-button cne-compact');ui.reset=button('원본으로','reset','cne-button cne-compact');ui.reset.title='처음 등록한 원본으로 되돌리기 (실행 취소 가능)';history.append(ui.undo,ui.redo,ui.rotate,ui.reset);
  ui.options=node('div','cne-options');ui.colorWrap=node('label','cne-option');ui.colorWrap.append(node('span','','색상'));ui.color=node('input');ui.color.id='cneColor';ui.color.type='color';ui.color.value='#e53935';ui.color.setAttribute('aria-label','선과 글자 색상');ui.colorWrap.append(ui.color);
  ui.widthWrap=node('label','cne-option');ui.widthWrap.append(node('span','','굵기'));ui.width=node('select');ui.width.id='cneWidth';ui.width.setAttribute('aria-label','선 굵기');ui.widthWrap.append(ui.width);
  ui.lockWrap=node('label','cne-lock');ui.lineLock=node('input');ui.lineLock.type='checkbox';ui.lineLock.id='cneLineLock';ui.lineLock.checked=true;ui.lockWrap.append(ui.lineLock,node('span','','수평 밑줄'));
@@ -282,6 +282,12 @@ function mutate(s,method,arg){
   return true;
  }catch(err){error(s,friendly(err));update(s);return false;}
 }
+function applyHistory(s,command){
+ if(!ready(s))return;
+ clearDraft(s);
+ // A command with no history can still dismiss a pending crop or ink preview.
+ if(!mutate(s,command))preview(s);
+}
 function tool(s,value){
  if(!ready(s))return;
  clearGesture(s);hideAim(s,true);s.crop=null;s.inkStart=null;if(value!=='text')s.textAnchor=null;
@@ -405,12 +411,41 @@ function attach(s){
  if(a==='position-cancel'){clearDraft(s);preview(s);update(s);return;}
  if(a==='swatch'){ui.color.value=b.dataset.color;update(s);return;}
  if(a==='add-image'){ui.imageInput.click();return;}if(a==='delete-object'&&s.selectedId){clearDraft(s);mutate(s,'deleteObject',s.selectedId);return;}
- if(a==='rotate'){mutate(s,'rotate');return;}if(a==='undo'||a==='redo'){clearDraft(s);mutate(s,a);preview(s);return;}if(a==='reset'){if(mutate(s,'reset')){ui.text.value='';configureSizes(s);update(s);}return;}
+ if(a==='rotate'){mutate(s,'rotate');return;}if(a==='undo'||a==='redo'){applyHistory(s,a);return;}if(a==='reset'){if(mutate(s,'reset')){ui.text.value='';configureSizes(s);update(s);}return;}
  if(a==='crop-apply'&&s.crop){mutate(s,'crop',s.crop);return;}if(a==='crop-cancel'){s.crop=null;preview(s);update(s);return;}
  if(a==='text-cancel'){s.textAnchor=null;ui.text.value='';preview(s);update(s);return;}
  if(a==='text-apply'&&s.textAnchor&&ui.text.value.trim()){const draft=textDraft(s);if(draft.width>s.engine.width||draft.height>s.engine.height){error(s,'글자 크기를 줄이거나 줄바꿈해 이미지 안에 맞춰 주세요.');return;}if(mutate(s,'text',{x:draft.x,y:draft.y,text:draft.text,color:ui.color.value,size:draft.size})){ui.text.value='';s.textAnchor=null;preview(s);update(s);}return;}
  });
- listen(s,dialog,'keydown',e=>{e.stopPropagation();if(s.saving){if(e.key==='Escape')e.preventDefault();return;}if(e.key==='Escape'&&(s.gesture||s.inkStart)){e.preventDefault();clearDraft(s);hideAim(s,true);preview(s);update(s);return;}const typing=e.target.matches?.('input,textarea,select')||e.target.isContentEditable;if(!typing&&s.tool==='select'&&s.selectedId&&ready(s)&&(e.key==='Delete'||e.key==='Backspace')){e.preventDefault();clearDraft(s);mutate(s,'deleteObject',s.selectedId);return;}if(!typing&&(e.ctrlKey||e.metaKey)&&!e.altKey){const k=e.key.toLowerCase();if(k==='z'||k==='y'){e.preventDefault();if(ready(s)){clearDraft(s);mutate(s,k==='y'||e.shiftKey?'redo':'undo');}return;}}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();save(s);}});
+ function editorKey(e){
+  e.stopPropagation();
+  if(s.saving){if(e.key==='Escape')e.preventDefault();return;}
+  if(e.isComposing||e.keyCode===229)return;
+  if(e.key==='Escape'&&(s.gesture||s.inkStart)){
+   e.preventDefault();clearDraft(s);hideAim(s,true);preview(s);update(s);return;
+  }
+  const typing=e.target.matches?.('textarea,input:not([type=color],[type=checkbox])')||e.target.isContentEditable;
+  if(!typing&&!e.target.matches?.('select,input')&&s.tool==='select'&&s.selectedId&&ready(s)&&(e.key==='Delete'||e.key==='Backspace')){
+   e.preventDefault();clearDraft(s);mutate(s,'deleteObject',s.selectedId);return;
+  }
+  if(!(e.ctrlKey||e.metaKey))return;
+  const key=e.key.toLowerCase();
+  if(!typing&&!e.altKey){
+   // Korean keyboards may report the physical key, its jamo, or both.
+   const undo=e.code==='KeyZ'||key==='z'||key==='ㅋ';
+   const redo=e.code==='KeyY'||key==='y'||key==='ㅛ';
+   if(undo||redo){
+    e.preventDefault();
+    applyHistory(s,redo||e.shiftKey?'redo':'undo');return;
+   }
+  }
+  if(key==='s'){e.preventDefault();save(s);}
+ }
+ listen(s,dialog,'keydown',editorKey);
+ // Disabling the last-used toolbar action (e.g. the only Undo) can
+ // return focus to the body. Keep shortcuts in the open editor.
+ listen(s,document,'keydown',e=>{
+  if(dialog.open&&e.target===document.body)editorKey(e);
+ },{capture:true});
  listen(s,ui.selection,'pointerdown',e=>{const handle=e.target.closest('[data-cne-handle]'),body=e.target.closest('[data-cne-action="move-object"]');if(handle||body)objectPointerDown(s,e,handle?.dataset.cneHandle||null,!!body);});
  listen(s,ui.objectSelect,'change',()=>{if(!ready(s))return;clearDraft(s);s.selectedId=ui.objectSelect.value||null;error(s,'');preview(s);update(s);});listen(s,ui.imageInput,'change',()=>{const file=ui.imageInput.files?.[0];ui.imageInput.value='';importImage(s,file);});
  listen(s,ui.overlay,'pointerdown',e=>pointerDown(s,e));listen(s,ui.overlay,'pointerenter',e=>pointerMove(s,e));listen(s,ui.overlay,'pointermove',e=>pointerMove(s,e));listen(s,ui.overlay,'pointerup',e=>pointerUp(s,e));listen(s,ui.overlay,'pointerleave',()=>{if(!s.inkStart)hideAim(s,true);});
