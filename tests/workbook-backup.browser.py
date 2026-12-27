@@ -48,6 +48,11 @@ SETTINGS = {
     'lsFilter': 'mastered', 'lsAutoSpeak': None, 'activeTab': 'study',
     'wordbook.spelling.accepted.v1': '["webphrasing"]',
     'captureNotebook.mode': 'list',
+    'captureNotebook.presets': json.dumps([
+        dict(marker='◆', indent=1, delta=15, bold=True),
+        dict(marker='○', indent=2, delta=5, bold=False),
+        dict(marker='-', indent=3, delta=0, bold=False),
+    ]),
 }
 
 

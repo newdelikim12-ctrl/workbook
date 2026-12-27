@@ -46,16 +46,21 @@
     return {...(memoSize!==memoSizes.initial?{memoSize}:{}),...(memoBold?{memoBold}:{}),...(memoRuns.length?{memoRuns}:{})};
   }
   // Titles have their own formatting, independent of the caption on the same card.
+  // Keep the indentation of a list item while trimming ordinary title whitespace.
+  function cleanTitle(raw){
+    const match=/^ {1,4}(\S)(?: |$)/u.exec(raw);
+    return match&&global.CapturePresets?.markers.includes(match[1])?raw.trimEnd():raw.trim();
+  }
   function titleFields(style,rawTitle){
     if(style===undefined)return {};
     const fields=memoFields(style,rawTitle);
     if(Object.keys(style).some(key=>!['memoSize','memoBold','memoRuns'].includes(key)))
       throw error('제목 서식을 확인해 주세요.');
-    const title=rawTitle.trim();
+    const title=cleanTitle(rawTitle);
     if(!title)return {};
     if(fields.memoRuns&&title!==rawTitle){
       // The title is stored trimmed. Move selection offsets by the same amount.
-      const offset=rawTitle.length-rawTitle.trimStart().length;
+      const offset=rawTitle.startsWith(title)?0:rawTitle.length-rawTitle.trimStart().length;
       fields.memoRuns=fields.memoRuns.map(run=>({...run,start:Math.max(0,run.start-offset),
         end:Math.min(title.length,run.end-offset)})).filter(run=>run.start<run.end);
       if(!fields.memoRuns.length)delete fields.memoRuns;
@@ -434,7 +439,7 @@
   async function addSentence(groupId,value={},afterId=null){
     const {text:content,sentenceSize,title='',caption=''}=value;
     const fields=sentenceFields(content,sentenceSize,value.sentenceBold,value.sentenceRuns);
-    const label=text(title,'제목').trim();
+    const label=cleanTitle(text(title,'제목'));
     return addTextItem(groupId,{
       title:label||fallbackTitle(fields),caption:text(caption,'메모'),...fields,...memoFields(value,caption),...titleFields(value.titleStyle,title),...(label?{titleSet:true}:{})
     },afterId);
@@ -484,7 +489,7 @@
     for(const [key,value] of Object.entries(patch)){
       if(!allowed.has(key))throw error('수정할 수 없는 항목이 있어요.');
       if(!validField(key,value))throw error('수정 내용이 올바르지 않아요.');
-      values[key]=key==='title'?value.trim():value;
+      values[key]=key==='title'?cleanTitle(value):value;
     }
     if('titleStyle' in values&&!('title' in values))throw error('제목을 확인해 주세요.');
     const expected={};

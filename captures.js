@@ -38,7 +38,7 @@ function saved(text,sound='memoSave',anchor=ui.status){
  window.playSound?.(sound);
  window.WorkbookEffects?.play('save',anchor);
 }
-function hasOpenDialog(){return !!(ui.editor?.open||ui.viewer?.open||state.imageEditorOpening||window.CaptureEditor?.hasOpenDialog?.());}
+function hasOpenDialog(){return !!(document.getElementById('cnPresetSettings')?.open||ui.editor?.open||ui.viewer?.open||state.imageEditorOpening||window.CaptureEditor?.hasOpenDialog?.());}
 function disposeMedia(){state.renderSeq++;state.observer?.disconnect();state.observer=null;for(const h of state.handles){try{h.destroy();}catch(e){}}state.handles.clear();state.mediaHandles.clear();}
 function lock(){root.classList.toggle('cn-busy',state.busy>0);root.setAttribute('aria-busy',String(state.busy>0));root.querySelectorAll('[data-cn-lock]').forEach(b=>{b.disabled=state.busy>0||!state.groups.length;});if(ui.deleteGroup)ui.reorderGroups.disabled=ui.deleteGroup.disabled=state.busy>0||state.groups.length<=1;}
 async function busy(fn,success,sound){state.busy++;lock();try{const out=await fn();if(success)saved(success,sound);return out;}catch(err){status(errorText(err),true);throw err;}finally{state.busy--;lock();}}
@@ -47,7 +47,7 @@ function mount(){
  if(state.mounted)return;state.mounted=true;
  root.classList.add('cn-root');
  const head=node('header','cn-header'),intro=node('div','cn-heading');intro.append(node('h2','','캡처노트'));
- const backup=node('div','cn-backup-actions');const exp=action('백업','export','cn-button cn-quiet');exp.dataset.cnLock='';const imp=action('복원','restore','cn-button cn-quiet');imp.dataset.cnLock='';backup.append(exp,imp);head.append(intro,backup);
+ const backup=node('div','cn-backup-actions');const exp=action('백업','export','cn-button cn-quiet');exp.dataset.cnLock='';const imp=action('복원','restore','cn-button cn-quiet');imp.dataset.cnLock='';backup.append(action('서식','preset-settings','cn-button cn-outline'),exp,imp);head.append(intro,backup);
  const groups=node('div','cn-groups-area');const groupRow=node('div','cn-groups-row');ui.groups=node('div','cn-group-chips');ui.groups.id='cnGroupChips';ui.groups.setAttribute('aria-label','캡처 목록');const newGroup=action('＋ 목록','new-group','cn-button cn-outline');newGroup.dataset.cnLock='';groupRow.append(ui.groups,newGroup);groups.append(groupRow);
  const groupInfo=node('div','cn-group-info');ui.groupTitle=node('span','cn-group-title');ui.count=node('span','cn-count');const groupTools=node('div','cn-group-tools');const ren=action('이름 변경','rename-group','cn-text-button');ren.dataset.cnLock='';ui.deleteGroup=action('목록 삭제','delete-group','cn-text-button');ui.deleteGroup.dataset.cnLock='';ui.reorderGroups=action('순서 변경','reorder-groups','cn-text-button');
  groupTools.append(ui.reorderGroups,ren,ui.deleteGroup);groupInfo.append(ui.groupTitle,ui.count,groupTools);groups.append(groupInfo);
@@ -108,7 +108,7 @@ function mount(){
  document.addEventListener('paste',e=>{if(!state.visible||hasOpenDialog()||e.target.matches?.('input,textarea,select')||e.target.isContentEditable)return;const files=[...(e.clipboardData?.files||[])];if(files.length){e.preventDefault();uploadFiles(files,{groupId:state.groupId,afterId:null}).catch(()=>{});}});
 }
 async function open(){mount();state.visible=true;await refresh();}
-function close(){ui.hideMemoBar();ui.items.querySelector('.cn-sentence-text:focus')?.blur();state.revealed.clear();state.revealTokens.clear();state.replaceTarget=null;state.visible=false;state.loadSeq++;state.imageEditorSeq++;state.imageEditorOpening=false;disposeMedia();if(ui.editor?.open&&!state.editorBusy)ui.editor.close();if(ui.viewer?.open)ui.viewer.close();window.CaptureEditor?.close?.();}
+function close(){document.getElementById('cnPresetSettings')?.close();ui.hideMemoBar();ui.items.querySelector('.cn-sentence-text:focus')?.blur();state.revealed.clear();state.revealTokens.clear();state.replaceTarget=null;state.visible=false;state.loadSeq++;state.imageEditorSeq++;state.imageEditorOpening=false;disposeMedia();if(ui.editor?.open&&!state.editorBusy)ui.editor.close();if(ui.viewer?.open)ui.viewer.close();window.CaptureEditor?.close?.();}
 async function refresh(){
  const seq=++state.loadSeq;status('자료를 불러오는 중…');
  try{
@@ -403,6 +403,7 @@ async function onClick(e){
    if(previous!==state.mode)window.playSound?.('toggle');
    return;
   }
+  if(name==='preset-settings'){window.CapturePresets.open();return;}
   if(name==='upload-bottom'){selectFiles();return;}
   if(name==='insert-files'){selectFiles(id);return;}
   if(name==='reorder-groups'){groupOrderDialog();return;}
@@ -575,11 +576,23 @@ function sentenceBody(item){
   get style(){return style;},
   get length(){return text.length;},
   format(start,end,command){
-   formatMemo(style,text.length,start,end,command);
-   paint();reselectMemo(input,start,end);change();
-   // Leave edited text and its formatting together in the draft until Save.
-   return text===item.text?commit():null;
+   const onlyFormatting=text===item.text&&start!==end;
+   const next=formatDraft(text,style,start,end,command);
+   text=next.text;
+   paint();reselectMemo(input,next.start,next.end);change();
+   return onlyFormatting?commit():null;
   }
+ });
+ function applyLine(command){
+  const sel=window.getSelection();
+  if(!sel?.rangeCount||!input.contains(sel.anchorNode)||!input.contains(sel.focusNode))return;
+  const range=sel.getRangeAt(0),prefix=document.createRange();
+  prefix.selectNodeContents(input);prefix.setEnd(range.startContainer,range.startOffset);
+  const start=Math.min(text.length,prefix.toString().length);
+  sentenceEditors.get(input).format(start,Math.min(text.length,start+range.toString().length),command);
+ }
+ input.addEventListener('focus',()=>{
+  if(!actions.querySelector('.cn-prefix-tools'))actions.prepend(outlineButtons(applyLine));
  });
  function sync(){
   const draft=sentenceDrafts.get(item.id);
@@ -683,6 +696,8 @@ function sentenceBody(item){
  body.addEventListener('focusout',e=>{if(!body.contains(e.relatedTarget))finishEditing();});
  input.addEventListener('keydown',e=>{
   if(e.isComposing||e.keyCode===229)return;
+  const command=outlineShortcut(e);
+  if(command){e.preventDefault();applyLine(command);return;}
   if(e.key==='Escape'){e.preventDefault();revert();}
   if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();saveAndBlur();}
  });
@@ -780,6 +795,13 @@ function rebaseMemo(style,before,after,selection){
   if(run.start<start)rebased.push({...run,end:Math.min(start,run.end)});
   if(run.start<=start&&run.end>=oldEnd&&(start>run.start||oldEnd>start)&&start<run.end)
    rebased.push({...run,start,end:newEnd});
+  // Text typed just after a list marker (or at the end of its line)
+  // inherits the preset. Enter starts a fresh, unformatted line.
+  if(start===oldEnd&&run.end===start&&(start===before.length||before[start]==='\n')){
+   const line=before.slice(before.lastIndexOf('\n',start-1)+1,start);
+   const addition=after.slice(start,newEnd).split('\n',1)[0];
+   if(addition&&lineMarker(line))rebased.push({...run,start,end:start+addition.length});
+  }
   if(run.end>oldEnd)rebased.push({...run,start:Math.max(run.start,oldEnd)+delta,end:run.end+delta});
  }
  compactRuns(style,rebased);
@@ -790,17 +812,128 @@ function renderMemo(element,text,style){
  const weight=bold=>title?(bold?'900':'600'):(bold?'750':'400');
  element.style.setProperty('--cn-memo-weight',weight(style.memoBold));
  const fragment=document.createDocumentFragment();
+ // The saved text uses one ordinary space per indent. Widen just these
+ // spaces in the rendered note, keeping DOM range and clipboard offsets.
+ function appendText(parent,start,end){
+  const part=text.slice(start,end);
+  let at=0;
+  for(const m of part.matchAll(/^ {1,4}(?=\S(?: |$))/gm)){
+   const pos=start+m.index;
+   if(pos&&text[pos-1]!=='\n'||!window.CapturePresets.markers.includes(text[pos+m[0].length]))continue;
+   if(at<m.index)parent.append(part.slice(at,m.index));
+   parent.append(node('span','cn-outline-indent',m[0]));
+   at=m.index+m[0].length;
+  }
+  parent.append(part.slice(at));
+ }
  let at=0;
  for(const {start,end,size,bold} of style.memoRuns){
-  if(start>at)fragment.append(text.slice(at,start));
-  const span=node('span','cn-memo-run',text.slice(start,end));
+  if(start>at)appendText(fragment,at,start);
+  const span=node('span','cn-memo-run');
+  appendText(span,start,end);
   span.style.fontSize=size/style.memoSize+'em';
   span.style.fontWeight=weight(bold);
   fragment.append(span);at=end;
  }
- fragment.append(text.slice(at));
+ appendText(fragment,at,text.length);
  element.replaceChildren(fragment);
 }
+// Presets change complete lines. The marker is editable text, and the size
+// and weight are normal saved runs, independent of future preset changes.
+function outlineShortcut(e){
+ if(!e.shiftKey||e.ctrlKey||e.metaKey||e.altKey||e.isComposing||e.keyCode===229)return;
+ const digit=/^(?:Digit|Numpad)([123])$/.exec(e.code)?.[1];
+ const slot=Number(digit||({'1':1,'2':2,'3':3,'!':1,'@':2,'#':3})[e.key]);
+ if(slot)return {slot};
+}
+function lineMarker(line){
+ const match=/^[ \t]*(\S)(?:[ \t]+|$)/u.exec(line);
+ return match&&window.CapturePresets.markers.includes(match[1])?match[0]:'';
+}
+function outlineLines(text,style,start,end,slot,maxLength=-1){
+ const preset=slot&&window.CapturePresets.read()[slot-1];
+ const {min,max}=window.CaptureStore.memoSizes;
+ const size=preset?Math.min(max,Math.max(min,style.memoSize+preset.delta)):style.memoSize;
+ const prefix=preset?' '.repeat(preset.indent)+preset.marker+' ':'';
+ const first=start?text.lastIndexOf('\n',start-1)+1:0;
+ // A selection ending exactly at the next line's start excludes that line.
+ const stop=end>start&&text[end-1]==='\n'?end-1:end;
+ let at=first,offset=0,runIndex=0,from=0;
+ const parts=[],runs=[],positions=[start,end];
+ // Copy unaffected runs, splitting at line boundaries and shifting UTF-16
+ // offsets by the cumulative change in prefix lengths.
+ function copy(until){
+  parts.push(text.slice(from,until));
+  while(runIndex<style.memoRuns.length){
+   const run=style.memoRuns[runIndex];
+   if(run.start>=until)break;
+   if(run.end>from)runs.push({...run,start:Math.max(from,run.start)+offset,end:Math.min(until,run.end)+offset});
+   if(run.end>until)break;
+   runIndex++;
+  }
+ }
+ while(at<=stop){
+  const newline=text.indexOf('\n',at),to=newline<0?text.length:newline;
+  const line=text.slice(at,to),old=lineMarker(line);
+  if((preset&&(start===end||line.trim()))||old){
+   const cut=old.length||line.length-line.trimStart().length;
+   const next=prefix+line.slice(cut),delta=next.length-line.length;
+   copy(at);
+   parts.push(next);
+   if(preset)runs.push({start:at+offset,end:at+offset+next.length,size,bold:preset.bold});
+   for(let i=0;i<2;i++){
+    const pos=i?end:start;
+    if(pos>to)positions[i]+=delta;
+    else if(pos>=at)positions[i]=at+offset+prefix.length+Math.max(0,pos-at-cut);
+   }
+   from=to;offset+=delta;
+  }
+  at=to+1;
+ }
+ copy(text.length);
+ const value=parts.join('');
+ if(maxLength>=0&&value.length>maxLength){
+  window.showToast?.('말머리를 포함해 '+maxLength+'자까지 입력할 수 있어요.');
+  return null;
+ }
+ compactRuns(style,runs);
+ return {text:value,start:positions[0],end:positions[1]};
+}
+function formatDraft(text,style,start,end,command,maxLength){
+ if(command?.slot!==undefined)return outlineLines(text,style,start,end,command.slot,maxLength);
+ formatMemo(style,text.length,start,end,command);
+ return {text,start,end};
+}
+function updateOutlineButtons(group){
+ const presets=window.CapturePresets.read();
+ for(const b of group.querySelectorAll('button[data-outline]')){
+  const slot=Number(b.dataset.outline);
+  if(!slot)continue;
+  const {marker,indent,delta,bold}=presets[slot-1];
+  b.textContent=marker+' '+slot;
+  b.title=slot+'번 서식 · '+marker+' · '+indent+'칸 · '+(delta>0?'+':'')+delta+'%p'+(bold?' · 굵게':'')+' (Shift+'+slot+')';
+  b.setAttribute('aria-label',b.title);
+ }
+}
+function outlineButtons(apply){
+ const group=node('div','cn-prefix-tools');
+ group.setAttribute('role','group');group.setAttribute('aria-label','말머리 서식');
+ group.append(node('span','','말머리'));
+ for(const slot of [1,2,3,0]){
+  const b=node('button','',slot?'':'해제');
+  b.type='button';b.dataset.outline=slot;
+  if(slot)b.setAttribute('aria-keyshortcuts','Shift+'+slot);
+  else b.setAttribute('aria-label','말머리 서식 해제');
+  b.addEventListener('mousedown',e=>e.preventDefault());
+  b.addEventListener('click',()=>apply({slot}));
+  group.append(b);
+ }
+ updateOutlineButtons(group);
+ return group;
+}
+window.addEventListener('capture-presets-changed',()=>{
+ root.querySelectorAll('.cn-prefix-tools').forEach(updateOutlineButtons);
+});
 function memoShortcut(event){
  if(!(event.ctrlKey||event.metaKey)||event.altKey||event.shiftKey||event.isComposing)return;
  if(event.code==='KeyB'||event.key.toLowerCase()==='b')return 'bold';
@@ -841,7 +974,16 @@ function memoControls(input,style,error,kind='text'){
   refreshStyle();
  }
  function apply(command){
-  formatMemo(style,input.value.length,input.selectionStart,input.selectionEnd,command);
+  const next=formatDraft(input.value,style,input.selectionStart,input.selectionEnd,command,input.maxLength);
+  if(!next)return;
+  if(command?.slot!==undefined){
+   previous=input.value=next.text;
+   beforeEdit=null;
+   input.focus({preventScroll:true});
+   input.setSelectionRange(next.start,next.end);
+   input.dispatchEvent(new Event('input',{bubbles:true}));
+   return;
+  }
   error.textContent='';paint();
  }
  input.addEventListener('beforeinput',()=>{beforeEdit={start:input.selectionStart};});
@@ -851,13 +993,13 @@ function memoControls(input,style,error,kind='text'){
  });
  for(const event of ['select','selectionchange','keyup','pointerup','focus'])input.addEventListener(event,refreshStyle);
  input.addEventListener('keydown',e=>{
-  const command=memoShortcut(e);
-  if(!command||input.selectionStart===input.selectionEnd)return;
+  const command=outlineShortcut(e)||memoShortcut(e);
+  if(!command||command.slot===undefined&&input.selectionStart===input.selectionEnd)return;
   e.preventDefault();apply(command);
  });
  bold.addEventListener('click',()=>apply('bold'));
  header.append(bold);
- group.append(header,row,node('div','cn-field-label','미리보기'),preview,
+ group.append(outlineButtons(apply),header,row,node('div','cn-field-label','미리보기'),preview,
   node('p','cn-format-hint','글자를 선택하면 그 부분만 바뀝니다. Ctrl+B 굵게 · Ctrl+[ 축소 · Ctrl+] 확대'));
  group.addEventListener('mousedown',e=>{if(e.target.closest('button'))e.preventDefault();});
  input.closest('.cn-field,.cn-memo-field,.cn-title-field').after(group);
@@ -910,6 +1052,7 @@ function dismissFormatSelection(element,original){
  if(original&&document.activeElement===element&&element.isContentEditable)element.blur();
 }
 function reselectMemo(element,start,end){
+ if(!element.textContent){window.getSelection().collapse(element,0);return;}
  const walker=document.createTreeWalker(element,NodeFilter.SHOW_TEXT);
  const range=document.createRange();
  let at=0,found=false;
@@ -939,9 +1082,18 @@ async function saveMemoFormats(item,element,entry){
   do{
    style=entry.style;
    const expected=title?expectedTitle(item):{[key]:item[key],...window.CaptureStore.memoStyle(item)};
-   const patch=title?{title:item.title,titleStyle:style}:{[key]:item[key],...style};
+   const patch=title?{title:entry.text,titleStyle:style}:{[key]:entry.text,...style};
    const updated=await window.CaptureStore.updateItem(item.id,patch,{expected});
+   item[key]=updated[key];
    syncMemoFields(item,updated,title);
+   if(title){
+    element.setAttribute('aria-label',item.title+' 제목 편집');
+    element.closest('.cn-item')?.querySelector('.cn-media-host')?.setAttribute('aria-label',item.title+' 보기');
+   }
+   if(title||isMemo(item)){
+    const label=title?item.title:item.text.slice(0,40);
+    element.closest('.cn-item')?.querySelector('.cn-menu-trigger')?.setAttribute('aria-label',label+' 관리');
+   }
   }while(style!==entry.style);
   return true;
  }catch(err){
@@ -1045,14 +1197,15 @@ function mountMemoToolbar(){
   const editor=sentenceEditors.get(element);
   if(editor)return editor.format(start,end,command);
   const text=element.textContent,style={...styleOf(item,element)};
-  formatMemo(style,text.length,start,end,command);
-  renderMemo(element,text,style);
-  reselectMemo(element,start,end);
+  const next=formatDraft(text,style,start,end,command,element.dataset.action==='edit-title'?200:-1);
+  if(!next)return;
+  renderMemo(element,next.text,style);
+  reselectMemo(element,next.start,next.end);
   const writes=writesFor(element);
   let entry=writes.get(item);
-  if(entry)entry.style=style;
+  if(entry)Object.assign(entry,{style,text:next.text});
   else{
-   entry={style};writes.set(item,entry);
+   entry={style,text:next.text};writes.set(item,entry);
    entry.pending=saveMemoFormats(item,element,entry);
   }
   return entry.pending;
@@ -1097,7 +1250,7 @@ function mountMemoToolbar(){
  window.visualViewport?.addEventListener('scroll',reposition);
  window.addEventListener('keydown',event=>{
   if(!state.visible||event.target.matches?.('textarea,input,select,[contenteditable]:not(.cn-sentence-text)'))return;
-  const command=memoShortcut(event);
+  const command=outlineShortcut(event)||memoShortcut(event);
   if(!command)return;
   const selected=selectedMemo();
   if(!selected)return;

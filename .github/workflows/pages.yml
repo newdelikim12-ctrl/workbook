@@ -29,6 +29,7 @@ jobs:
           node --check workbook-effects.js
           node --check captures-media.js
           node --check captures.js
+          node --check captures-presets.js
           node --check captures-image.js
           node --check captures-editor.js
           node --check word-audit.js
@@ -68,7 +69,7 @@ jobs:
         run: |
           echo "name=github-pages-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
           mkdir -p _site
-          cp index.html sw.js manifest.json icon-192.png icon-512.png captures-store.js captures-media.js captures.js captures.css _site/
+          cp index.html sw.js manifest.json icon-192.png icon-512.png captures-store.js captures-media.js captures.js captures.css captures-presets.js captures-presets.css _site/
           cp captures-image.js captures-editor.js captures-editor.css _site/
           cp word-audit.js word-audit.css word-spelling.js word-examples.js _site/
           cp wrong-archive.js wrong-archive.css _site/

@@ -274,3 +274,19 @@
 #captureView .cn-zoom button{min-width:36px;min-height:36px;padding:0 5px;border:0;border-radius:inherit;line-height:1;font-size:21px;font-weight:500;cursor:pointer;background:transparent;color:var(--text-title);touch-action:manipulation}
 #captureView .cn-zoom button:nth-child(2){width:56px;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;border-inline:1px solid var(--input-border);border-radius:0;color:var(--accent)}
 #captureView .cn-zoom button:is(:hover,:focus-visible):not(:disabled){background:var(--accent-tint)}
+
+#captureView .cn-outline-indent{word-spacing:.75em}
+/* Use the same compact line controls in the dialog and inline editors. */
+#captureView .cn-prefix-tools{display:flex;align-items:center;gap:5px;min-width:0;flex-wrap:wrap;margin:4px 0 10px}
+#captureView .cn-prefix-tools>span{font-size:var(--text-xs,12px);font-weight:650;color:var(--muted);margin-right:4px}
+#captureView .cn-prefix-tools button{display:inline-flex;align-items:center;justify-content:center;min-width:42px;min-height:36px;padding:5px 9px;border-radius:10px;border:1px solid var(--input-border);background:var(--h3-bg);color:var(--text-title);font-weight:650;white-space:nowrap;font-size:var(--text-sm,13px);touch-action:manipulation}
+#captureView .cn-prefix-tools button[data-outline="0"]{border-color:transparent;background:transparent;color:var(--muted);font-size:var(--text-xs,12px)}
+#captureView .cn-prefix-tools button:is(:hover,:active,:focus-visible){background:var(--accent-tint);color:var(--accent);border-color:var(--accent-soft)}
+#captureView .cn-inline-actions .cn-prefix-tools{margin:0 auto 0 0}
+#captureView .cn-inline-actions:has(.cn-prefix-tools) .cn-sentence-clear{margin-inline-end:0}
+@media(max-width:520px){
+ #captureView .cn-inline-actions .cn-prefix-tools{flex:1 0 100%}
+ #captureView .cn-inline-actions:has(.cn-prefix-tools) .cn-sentence-clear{margin-inline-end:auto}
+ #captureView .cn-prefix-tools{gap:4px}
+ #captureView .cn-prefix-tools button{padding-inline:7px}
+}

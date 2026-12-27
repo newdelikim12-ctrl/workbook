@@ -35,7 +35,8 @@
     activeTab:choice('study','list','decks','captures'),
     'wordbook.spelling.accepted.v1':json(stringList),
     'captureNotebook.mode':choice('feed','list'),
-    'captureNotebook.group':()=>true
+    'captureNotebook.group':()=>true,
+    'captureNotebook.presets':json(value=>window.CapturePresets.valid(value))
   };
   const preferenceKeys=Object.keys(preferences);
   const storageKeys=['decks',...preferenceKeys];
@@ -150,8 +151,9 @@
       return;
     }
     const candidate=prepareBackupRestore(data,{replaceAll:true});
+    // Backups made before outline presets were added leave local presets intact.
     const validSettings=preferenceKeys.every(key=>{
-      if(!Object.prototype.hasOwnProperty.call(data.settings,key))return false;
+      if(!Object.hasOwn(data.settings,key))return key==='captureNotebook.presets';
       const value=data.settings[key];
       return value===null||typeof value==='string'&&preferences[key](value);
     });
@@ -167,7 +169,8 @@
       status(error.message||'백업 내용을 확인할 수 없어요.',true);
       return;
     }
-    const values=new Map(preferenceKeys.map(key=>[key,data.settings[key]]));
+    const values=new Map(preferenceKeys.filter(key=>Object.hasOwn(data.settings,key))
+      .map(key=>[key,data.settings[key]]));
     values.set('decks',JSON.stringify(candidate.decks));
     openConfirm('전체 백업을 복원할까요?\n이 기기의 단어장, 오답 보관함, 캡처노트와 설정을 백업 내용으로 교체합니다.',
       ()=>commit(candidate,captures,before,values));

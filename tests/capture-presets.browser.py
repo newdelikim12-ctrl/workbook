@@ -1,0 +1,158 @@
+"""Apply line presets from a hardware keyboard in the capture notebook."""
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import Thread
+
+from playwright.sync_api import expect, sync_playwright
+
+
+class Quiet(SimpleHTTPRequestHandler):
+    def log_message(self, *_args):
+        pass
+
+
+def submit(page):
+    page.locator('#cnEditor button[type=submit]').tap()
+    expect(page.locator('#cnEditor')).to_be_hidden()
+    expect(page.locator('#cnStatus')).not_to_have_text('자료를 불러오는 중…')
+
+
+def check_style(item, text, size, bold, field='text'):
+    # Both the selection API and the archive use UTF-16 offsets.
+    before = item[field][:item[field].index(text)]
+    start = len(before.encode('utf-16-le')) // 2
+    style = item.get('titleStyle', {}) if field == 'title' else item
+    prefix = 'sentence' if field == 'text' and item.get('sentence') else 'memo'
+    base = (style.get(prefix+'Size', 100), style.get(prefix+'Bold', False))
+    for i in range(start, start + len(text.encode('utf-16-le')) // 2):
+        actual = next(((r['size'], r['bold']) for r in style.get(prefix+'Runs', [])
+                       if r['start'] <= i < r['end']), base)
+        assert actual == (size, bold), (text, i, actual, item)
+
+
+def run(page):
+    page.locator('#tabCapture').tap()
+    page.wait_for_selector('#cnGroupChips button')
+    page.set_default_timeout(9000)
+    field = page.locator('#cnField-text')
+    search = page.locator('#cnSearch')
+    search.press('Shift+Digit1')
+    expect(search).to_have_value('!')
+    search.fill('')
+
+    # A partial selection skips blank lines and excludes the next line at offset zero.
+    page.locator('[data-action=new-note]').tap()
+    field.fill('첫째🌿\n\n둘째\n보존')
+    field.evaluate('e=>e.setSelectionRange(e.value.indexOf("보존"),e.value.length)')
+    field.press('Control+b')
+    field.evaluate('e=>e.setSelectionRange(1,e.value.indexOf("보존"))')
+    field.press('Shift+Digit1')
+    assert field.input_value() == '■ 첫째🌿\n\n■ 둘째\n보존'
+    field.press('Control+Home')
+    for n in (2, 3, 3):
+        field.press(f'Shift+{n}')
+    title = '  - 첫째🌿\n\n■ 둘째\n보존'
+    assert field.input_value() == title
+    submit(page)
+    expect(page.locator('.cn-note-text')).to_have_text(title)
+
+    # Applying the preset before typing must also style the new text.
+    page.locator('[data-action=sentence-bottom]').tap()
+    field.focus()
+    field.press('Shift+Digit2')
+    page.keyboard.insert_text('Opening')
+    assert field.input_value() == ' ○ Opening'
+    submit(page)
+    body = page.locator('.cn-sentence-text')
+    expect(body).to_have_text(' ○ Opening')
+    body.press('Control+End')
+    body.press('Enter')
+    body.press('Shift+Digit1')
+    page.keyboard.insert_text('다음 줄')
+    body.press('Control+Enter')
+    sentence = ' ○ Opening\n■ 다음 줄'
+    page.wait_for_function('async s => (await CaptureStore.listItems()).some(i=>i.text===s)', arg=sentence)
+
+    # A photo title is normally trimmed. Its intentional indent must survive.
+    page.evaluate("""async () => {
+        const group=(await CaptureStore.listGroups())[0].id;
+        const blob=await new Promise(done=>document.createElement('canvas').toBlob(done));
+        await CaptureStore.addFiles(group,[new File([blob],'card.png',{type:blob.type})]);
+        await CaptureNotebook.open();
+    }""")
+    photo = page.locator('.cn-item[data-kind=image]')
+    photo.locator('.cn-menu-trigger').tap()
+    photo.locator('[data-action=edit-item]').tap()
+    name = page.locator('#cnField-title')
+    name.fill('표제')
+    name.press('Shift+Digit2')
+    page.locator('#cnField-caption').fill('설명')
+    submit(page)
+    caption = photo.locator('.cn-caption')
+    caption.evaluate('e=>{e.focus();getSelection().selectAllChildren(e)}')
+    page.keyboard.press('Shift+Digit1')
+    page.wait_for_function('''async () => (await CaptureStore.listItems()).some(i=>i.caption==='■ 설명')''')
+
+    page.reload(wait_until='domcontentloaded')
+    page.locator('#tabCapture').tap()
+    expect(body).to_have_text(sentence)
+    restored = page.evaluate("""async () => {
+        const archive=await CaptureStore.exportArchiveData();
+        return CaptureStore.prepareArchiveRestore(archive).items;
+    }""")
+    note, line, image = sorted(restored, key=lambda item: item['order'])
+    assert note['text'] == title and line['text'] == sentence
+    assert image['title'] == ' ○ 표제' and image['caption'] == '■ 설명'
+    check_style(note, '첫째🌿', 100, False)
+    check_style(note, '둘째', 110, True)
+    check_style(note, '보존', 100, True)
+    check_style(line, 'Opening', 45, False)
+    check_style(line, '다음 줄', 50, True)
+    check_style(image, '표제', 105, False, 'title')
+    check_style(image, '설명', 110, True, 'caption')
+
+    # The settings affect subsequent applications without rewriting old notes.
+    page.locator('[data-action=preset-settings]').tap()
+    settings = page.locator('#cnPresetSettings')
+    first = settings.locator('[data-preset="1"]')
+    first.locator('select[name=marker]').select_option('◆')
+    first.locator('select[name=indent]').select_option('1')
+    first.locator('select[name=delta]').select_option('15')
+    first.locator('button[aria-pressed]').tap()
+    settings.locator('button[type=submit]').tap()
+    expect(settings).to_be_hidden()
+    page.reload(wait_until='domcontentloaded')
+    page.locator('#tabCapture').tap()
+    page.locator('[data-action=new-note]').tap()
+    field.fill('새 서식')
+    field.press('Shift+Digit1')
+    assert field.input_value() == ' ◆ 새 서식'
+    page.locator('#cnEditor [data-outline="0"]').tap()
+    assert field.input_value() == '새 서식'
+    page.locator('#cnEditor [data-outline="1"]').tap()
+    assert field.input_value() == ' ◆ 새 서식'
+    submit(page)
+    notes = page.locator('.cn-note-text')
+    expect(notes).to_have_count(2)
+    assert notes.first.text_content() == title
+    check_style(page.evaluate('CaptureStore.listItems()')[-1], '새 서식', 115, False)
+
+
+if __name__ == '__main__':
+    root = Path(__file__).resolve().parents[1]
+    with ThreadingHTTPServer(('127.0.0.1', 0), partial(Quiet, directory=str(root))) as server:
+        Thread(target=server.serve_forever, daemon=True).start()
+        with sync_playwright() as p:
+            browser = p.chromium.launch(executable_path='/usr/bin/chromium', args=['--no-sandbox'])
+            page = browser.new_page(viewport={'width': 360, 'height': 760}, has_touch=True,
+                                    is_mobile=True, service_workers='block')
+            errors = []
+            page.on('pageerror', lambda err: errors.append(str(err)))
+            page.route('https://**/*', lambda route: route.abort())
+            page.goto(f'http://127.0.0.1:{server.server_port}/', wait_until='domcontentloaded')
+            run(page)
+            assert not errors, errors
+            browser.close()
+        server.shutdown()
+    print('Capture presets, Shift+1–3, labels, relative font sizes, selection and reload passed.')
