@@ -32,6 +32,26 @@ def check_style(item, text, size, bold, field='text'):
 
 
 def run(page):
+    # Old defaults change per slot. Preserve a customized slot and the original
+    # storage until the user saves the settings form.
+    defaults = [
+        dict(marker='■', indent=0, delta=5, bold=True),
+        dict(marker='1.', indent=0, delta=0, bold=False),
+        dict(marker='#', indent=1, delta=0, bold=False),
+    ]
+    custom = dict(marker='◆', indent=2, delta=10, bold=True)
+    migrated = page.evaluate("""custom => {
+        const key = 'captureNotebook.presets', previous = localStorage.getItem(key);
+        const legacy = [{marker:'■',indent:0,delta:10,bold:true},custom,{marker:'-',indent:2,delta:0,bold:false}];
+        localStorage.setItem(key, JSON.stringify(legacy));
+        const rows = CapturePresets.read();
+        if (localStorage.getItem(key)!==JSON.stringify(legacy)) throw Error('Unexpected preferences write');
+        if (previous===null) localStorage.removeItem(key);
+        else localStorage.setItem(key,previous);
+        return rows;
+    }""", custom)
+    assert migrated == [defaults[0], custom, defaults[2]]
+    assert page.evaluate('CapturePresets.read()') == defaults
     page.locator('#tabCapture').tap()
     page.wait_for_selector('#cnGroupChips button')
     page.set_default_timeout(9000)
@@ -41,13 +61,34 @@ def run(page):
     expect(search).to_have_value('!')
     search.fill('')
 
-    # A partial selection skips blank lines and excludes the next line at offset zero.
     page.locator('[data-action=new-note]').tap()
     # Shift stays available to type punctuation even inside a formatted field.
     for n in range(1, 4):
         field.press(f'Shift+Digit{n}')
         expect(page.locator(f'#cnEditor [data-outline="{n}"]')).to_have_attribute('aria-keyshortcuts', f'Alt+{n}')
     assert field.input_value() == '!@#'
+
+    # Number nonempty lines once, preserving decimal values and the blank line.
+    lines = ['3.14 원주율', '', '둘째🌿', '셋째', '넷째', '다섯째', '여섯째', '일곱째', '여덟째', '아홉째', '열째']
+    original = '\n'.join(lines)
+    numbered = '1. 3.14 원주율\n\n' + '\n'.join(f'{i}. {line}' for i, line in enumerate(lines[2:], 2))
+    field.fill(original)
+    field.press('Control+a')
+    for _ in range(2):
+        field.press('Alt+Digit2')
+        assert field.input_value() == numbered
+    field.press('Control+z')
+    assert field.input_value() == original
+    field.press('Control+y')
+    assert field.input_value() == numbered
+    field.press('Alt+Digit3')
+    assert field.input_value() == '\n'.join(' # ' + line if line else '' for line in lines)
+    field.press('Alt+Digit2')
+    assert field.input_value() == numbered
+    page.locator('#cnEditor [data-outline="0"]').tap()
+    assert field.input_value() == original
+
+    # A partial selection skips blank lines and excludes the next line at offset zero.
     field.fill('첫째🌿\n\n둘째\n보존')
     field.evaluate('e=>e.setSelectionRange(e.value.indexOf("보존"),e.value.length)')
     field.press('Control+b')
@@ -57,26 +98,67 @@ def run(page):
     field.press('Control+Home')
     for n in (2, 3, 3):
         field.press(f'Alt+{n}')
-    title = '  - 첫째🌿\n\n■ 둘째\n보존'
+    title = ' # 첫째🌿\n\n■ 둘째\n보존'
     assert field.input_value() == title
     submit(page)
     expect(page.locator('.cn-note-text')).to_have_text(title)
 
-    # Applying the preset before typing must also style the new text.
+    # Replace old markers without touching literal hashtags in the content.
     page.locator('[data-action=sentence-bottom]').tap()
-    field.focus()
+    field.fill(' ○ 이전 말머리\n  - #태그')
+    field.press('Control+a')
+    size = page.locator('#cnSentenceSize')
+    bold = page.locator('#cnEditor .cn-memo-bold')
+    field.press('Alt+Digit1')
+    assert field.input_value() == '■ 이전 말머리\n■ #태그'
+    expect(size).to_have_value('45')
+    expect(bold).to_have_attribute('aria-pressed', 'true')
+    field.press('Alt+Digit3')
+    assert field.input_value() == ' # 이전 말머리\n # #태그'
+    expect(size).to_have_value('40')
+    expect(bold).to_have_attribute('aria-pressed', 'false')
+
+    # Applying the preset before typing must also style the new text.
+    field.fill('')
+    field.press('Alt+Digit1')
+    expect(size).to_have_value('45')
+    expect(bold).to_have_attribute('aria-pressed', 'true')
+    page.keyboard.insert_text('제목')
+    field.press('Enter')
+    field.press('Alt+Digit2')
+    expect(size).to_have_value('40')
+    expect(bold).to_have_attribute('aria-pressed', 'false')
+    page.keyboard.insert_text('첫째')
+    field.press('Enter')
+    assert field.input_value() == '■ 제목\n1. 첫째\n2. '
+    field.press('Control+z')
+    assert field.input_value() == '■ 제목\n1. 첫째'
+    field.press('Control+y')
+    field.press('Alt+Digit2')
+    assert field.input_value() == '■ 제목\n1. 첫째\n2. '
+    page.keyboard.insert_text('둘째')
+    field.press('Enter')
+    assert field.input_value().endswith('\n3. ')
+    field.press('Enter')
+    assert field.input_value() == '■ 제목\n1. 첫째\n2. 둘째\n'
+    field.fill('')
     field.press('Alt+Digit2')
     page.keyboard.insert_text('Opening')
-    assert field.input_value() == ' ○ Opening'
+    assert field.input_value() == '1. Opening'
     submit(page)
     body = page.locator('.cn-sentence-text')
-    expect(body).to_have_text(' ○ Opening')
+    expect(body).to_have_text('1. Opening')
     body.press('Control+End')
     body.press('Enter')
+    assert body.text_content() == '1. Opening\n2. '
+    body.press('Control+z')
+    assert body.text_content() == '1. Opening'
+    body.press('Control+y')
+    assert body.text_content() == '1. Opening\n2. '
     body.press('Alt+Digit1')
     page.keyboard.insert_text('다음 줄')
     body.press('Control+Enter')
-    sentence = ' ○ Opening\n■ 다음 줄'
+    sentence = '1. Opening\n■ 다음 줄'
     page.wait_for_function('async s => (await CaptureStore.listItems()).some(i=>i.text===s)', arg=sentence)
 
     # A photo title is normally trimmed. Its intentional indent must survive.
@@ -91,7 +173,7 @@ def run(page):
     photo.locator('[data-action=edit-item]').tap()
     name = page.locator('#cnField-title')
     name.fill('표제')
-    name.press('Alt+Digit2')
+    name.press('Alt+Digit3')
     page.locator('#cnField-caption').fill('설명')
     submit(page)
     caption = photo.locator('.cn-caption')
@@ -108,14 +190,14 @@ def run(page):
     }""")
     note, line, image = sorted(restored, key=lambda item: item['order'])
     assert note['text'] == title and line['text'] == sentence
-    assert image['title'] == ' ○ 표제' and image['caption'] == '■ 설명'
+    assert image['title'] == ' # 표제' and image['caption'] == '■ 설명'
     check_style(note, '첫째🌿', 100, False)
-    check_style(note, '둘째', 110, True)
+    check_style(note, '둘째', 105, True)
     check_style(note, '보존', 100, True)
-    check_style(line, 'Opening', 45, False)
-    check_style(line, '다음 줄', 50, True)
-    check_style(image, '표제', 105, False, 'title')
-    check_style(image, '설명', 110, True, 'caption')
+    check_style(line, '1. Opening', 40, False)
+    check_style(line, '■ 다음 줄', 45, True)
+    check_style(image, ' # 표제', 100, False, 'title')
+    check_style(image, '설명', 105, True, 'caption')
 
     # The settings affect subsequent applications without rewriting old notes.
     page.locator('[data-action=preset-settings]').tap()
@@ -128,6 +210,7 @@ def run(page):
     first.locator('button[aria-pressed]').tap()
     settings.locator('button[type=submit]').tap()
     expect(settings).to_be_hidden()
+    assert page.evaluate("CapturePresets.valid(JSON.parse(localStorage.getItem('captureNotebook.presets')))")
     page.reload(wait_until='domcontentloaded')
     page.locator('#tabCapture').tap()
     page.locator('[data-action=new-note]').tap()
@@ -143,6 +226,11 @@ def run(page):
     expect(notes).to_have_count(2)
     assert notes.first.text_content() == title
     check_style(page.evaluate('CaptureStore.listItems()')[-1], '새 서식', 115, False)
+    page.locator('[data-action=preset-settings]').tap()
+    settings.locator('#cnPresetDefaults').tap()
+    settings.locator('button[type=submit]').tap()
+    expect(settings).to_be_hidden()
+    assert page.evaluate('CapturePresets.read()') == defaults
 
 
 if __name__ == '__main__':

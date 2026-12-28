@@ -48,8 +48,8 @@
   // Titles have their own formatting, independent of the caption on the same card.
   // Keep the indentation of a list item while trimming ordinary title whitespace.
   function cleanTitle(raw){
-    const match=/^ {1,4}(\S)(?: |$)/u.exec(raw);
-    return match&&global.CapturePresets?.markers.includes(match[1])?raw.trimEnd():raw.trim();
+    const marker=global.CapturePresets?.markerInfo(raw);
+    return marker&&/^ {1,4}$/.test(marker.indent)?raw.trimEnd():raw.trim();
   }
   function titleFields(style,rawTitle){
     if(style===undefined)return {};

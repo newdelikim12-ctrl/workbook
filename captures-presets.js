@@ -2,27 +2,49 @@
 (function(){
  'use strict';
  const key='captureNotebook.presets';
- const markers=Object.freeze(['■','□','○','●','-','•','▷','▶','◆','◇','※','✓']);
+ const numbered='1.';
+ const markers=Object.freeze(['■',numbered,'#','□','○','●','-','•','▷','▶','◆','◇','※','✓']);
  const defaults=[
+  {marker:'■',indent:0,delta:5,bold:true},
+  {marker:numbered,indent:0,delta:0,bold:false},
+  {marker:'#',indent:1,delta:0,bold:false}
+ ];
+ const previousDefaults=[
   {marker:'■',indent:0,delta:10,bold:true},
   {marker:'○',indent:1,delta:5,bold:false},
   {marker:'-',indent:2,delta:0,bold:false}
  ];
  const indents=[0,1,2,3,4];
  const sizes=Array.from({length:13},(_,i)=>i*5-20);
- function valid(value){
+ function validRows(value){
   return Array.isArray(value)&&value.length===defaults.length&&defaults.every((_,index)=>{
    const row=value[index];
    return !!row&&typeof row==='object'&&Object.keys(row).length===4&&markers.includes(row.marker)
      &&indents.includes(row.indent)&&sizes.includes(row.delta)&&typeof row.bold==='boolean';
   });
  }
+ function valid(value){
+  return validRows(value)||(value?.version===2&&Object.keys(value).length===2&&validRows(value.rows));
+ }
  function read(){
   try{
    const saved=JSON.parse(localStorage.getItem(key));
-   if(valid(saved))return saved;
+   if(valid(saved)){
+    if(!Array.isArray(saved))return saved.rows;
+    // Upgrade only unchanged slots. After the first new save even a deliberate
+    // choice of the previous default is retained on future loads and restores.
+    return saved.map((row,i)=>Object.keys(row).every(k=>row[k]===previousDefaults[i][k])?{...defaults[i]}:row);
+   }
   }catch(_){}
   return defaults.map(row=>({...row}));
+ }
+ // A number is a marker only at a word boundary. Leave decimals, hashtags
+ // and numbers in ordinary text alone when replacing or clearing a preset.
+ function markerInfo(line){
+  const match=/^([ \t]*)([1-9]\d{0,8}\.|\S)(?:[ \t]+|(?=\n|$))/u.exec(line);
+  if(!match)return;
+  const number=match[2].endsWith('.')?parseInt(match[2],10):0;
+  if(number||markers.includes(match[2]))return {prefix:match[0],indent:match[1],number};
  }
  function open(){
   const root=document.getElementById('captureView');
@@ -44,7 +66,7 @@
       <span>서식</span><span>기호</span><span>들여쓰기</span><span>크기</span><span>굵게</span>
      </div>
     </div>
-    <p class="cn-preset-help">기본 글자 크기가 40%라면 +10은 50%예요.</p>
+    <p class="cn-preset-help">문장 기본 크기 40%에서 +5는 45%예요. 번호는 Enter로 이어 쓰고, 빈 번호에서 Enter를 한 번 더 누르면 끝나요.</p>
     <p class="cn-dialog-error" role="alert"></p>
     <div class="cn-dialog-actions">
      <button type="button" class="cn-button cn-outline">취소</button>
@@ -94,12 +116,14 @@
    function render(){
     const value=draft[i];
     marker.value=value.marker;
+    marker.title=value.marker===numbered?'자동 번호 1. 2. 3.':value.marker;
     indent.value=value.indent;
     delta.value=value.delta;
     bold.setAttribute('aria-pressed',String(value.bold));
     text.textContent=value.marker+' '+['핵심 내용','세부 사항','보충 설명'][i];
     text.style.paddingInlineStart=value.indent+'em';
-    text.style.fontSize=(100+value.delta)+'%';
+    const base=window.CaptureStore.sentenceSizes.initial;
+    text.style.fontSize=Math.max(base,base+value.delta)/base+'em';
     text.style.fontWeight=value.bold?'750':'400';
     error.textContent='';
    }
@@ -114,7 +138,7 @@
   form.onsubmit=event=>{
    event.preventDefault();
    if(!valid(draft)){error.textContent='말머리 서식을 확인해 주세요.';return;}
-   try{localStorage.setItem(key,JSON.stringify(draft));}
+   try{localStorage.setItem(key,JSON.stringify({version:2,rows:draft}));}
    catch(_){error.textContent='서식을 저장하지 못했어요. 저장 공간을 확인해 주세요.';return;}
    dialog.close();
    window.dispatchEvent(new CustomEvent('capture-presets-changed'));
@@ -125,5 +149,5 @@
   root.append(dialog);
   dialog.showModal();
  }
- window.CapturePresets=Object.freeze({read,open,markers,valid});
+ window.CapturePresets=Object.freeze({read,open,markers,numbered,markerInfo,valid});
 })();

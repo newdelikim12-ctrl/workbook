@@ -575,7 +575,7 @@ function editHistory(){
  }
  return {push,step,clear(){past.length=future.length=0;group=null;}};
 }
-function fieldHistory(input,controls,restore){
+function fieldHistory(input,controls,restore,current){
  const history=editHistory();
  let composition=null;
  input.addEventListener('compositionstart',()=>{composition={};});
@@ -592,8 +592,16 @@ function fieldHistory(input,controls,restore){
  input.addEventListener('keydown',keydown);
  controls.addEventListener('keydown',keydown);
  input.addEventListener('beforeinput',e=>{
-  if(e.cancelable&&!composition&&(e.inputType==='historyUndo'||e.inputType==='historyRedo')){
+  if(!e.cancelable||e.defaultPrevented||composition||e.isComposing)return;
+  if(e.inputType==='historyUndo'||e.inputType==='historyRedo'){
    e.preventDefault();move(e.inputType==='historyUndo'?'undo':'redo');
+  }else if(e.inputType==='insertLineBreak'||e.inputType==='insertParagraph'){
+   const before=current();
+   const next=before&&numberedBreak(before);
+   if(!next)return;
+   e.preventDefault();
+   history.push(before,next);
+   restore(next,false);
   }
  });
  function typed(before,after,e){
@@ -645,13 +653,16 @@ function sentenceBody(item){
   if(!draft.pending&&sameSentence(draft,item))sentenceDrafts.delete(item.id);
   sync();
  }
- const history=fieldHistory(input,actions,entry=>{
-  const saved=!sentenceDrafts.has(item.id);
+ const history=fieldHistory(input,actions,(entry,autoSave=true)=>{
+  const saved=autoSave&&!sentenceDrafts.has(item.id);
   beforeEdit=null;
   text=entry.text;style={...entry.style};
   input.focus({preventScroll:true});
   paint();reselectMemo(input,entry.start,entry.end);change();
   if(saved)return commit();
+ },()=>{
+  const range=sentenceRange(input,text.length);
+  if(range)return snapshot(text,style,range.start,range.end);
  });
  sentenceEditors.set(input,{
   move:history.move,
@@ -832,14 +843,16 @@ function compactRuns(style,segments){
  }
  style.memoRuns=runs;
 }
-function selectionStyle(style,length,start,end){
- if(start===end)return {size:style.memoSize,bold:style.memoBold};
- const selected=memoSegments(style,length).filter(run=>run.start<end&&run.end>start);
+function selectionStyle(style,text,start,end){
+ // Line breaks between equally formatted items have no visible weight.
+ const selected=start===end?[]:memoSegments(style,text.length).filter(run=>
+  run.start<end&&run.end>start&&/[^\n]/.test(text.slice(Math.max(run.start,start),Math.min(run.end,end))));
+ if(!selected.length)return {size:style.memoSize,bold:style.memoBold};
  return {size:selected[0].size,bold:selected.every(run=>run.bold)};
 }
-function formatMemo(style,length,start,end,command){
+function formatMemo(style,text,start,end,command){
  const {min,max,step}=window.CaptureStore.memoSizes;
- const bold=command==='bold'&&!selectionStyle(style,length,start,end).bold;
+ const bold=command==='bold'&&!selectionStyle(style,text,start,end).bold;
  function adjusted(size){
   if(typeof command==='number')return command;
   return Math.min(max,Math.max(min,size+(command==='larger'?step:-step)));
@@ -852,7 +865,7 @@ function formatMemo(style,length,start,end,command){
   return;
  }
  const result=[];
- for(const run of memoSegments(style,length)){
+ for(const run of memoSegments(style,text.length)){
   if(run.end<=start||run.start>=end){result.push(run);continue;}
   if(run.start<start)result.push({...run,end:start});
   result.push(change({...run,start:Math.max(start,run.start),end:Math.min(end,run.end)}));
@@ -897,9 +910,9 @@ function renderMemo(element,text,style){
  function appendText(parent,start,end){
   const part=text.slice(start,end);
   let at=0;
-  for(const m of part.matchAll(/^ {1,4}(?=\S(?: |$))/gm)){
+  for(const m of part.matchAll(/^ {1,4}(?=\S)/gm)){
    const pos=start+m.index;
-   if(pos&&text[pos-1]!=='\n'||!window.CapturePresets.markers.includes(text[pos+m[0].length]))continue;
+   if(pos&&text[pos-1]!=='\n'||!lineMarker(text.slice(pos)))continue;
    if(at<m.index)parent.append(part.slice(at,m.index));
    parent.append(node('span','cn-outline-indent',m[0]));
    at=m.index+m[0].length;
@@ -927,15 +940,49 @@ function outlineShortcut(e){
  if(slot)return {slot};
 }
 function lineMarker(line){
- const match=/^[ \t]*(\S)(?:[ \t]+|$)/u.exec(line);
- return match&&window.CapturePresets.markers.includes(match[1])?match[0]:'';
+ return window.CapturePresets.markerInfo(line)?.prefix||'';
+}
+// Enter at the end of a numbered item continues the list. Enter on an
+// empty item removes its prefix. Keep both edits atomic for Ctrl+Z.
+function numberedBreak({text,style,start,end}){
+ if(start!==end||!start||end<text.length&&text[end]!=='\n')return;
+ const first=text.lastIndexOf('\n',start-1)+1;
+ const line=text.slice(first,start);
+ const marker=window.CapturePresets.markerInfo(line);
+ if(!marker?.number)return;
+ const empty=line.length===marker.prefix.length;
+ const from=empty?first:start;
+ const addition=empty?'':'\n'+marker.indent+(marker.number+1)+'. ';
+ const caret=from+addition.length;
+ const runs=[];
+ for(const run of style.memoRuns){
+  if(run.start<from)runs.push({...run,end:Math.min(run.end,from)});
+ }
+ if(!empty){
+  const format=selectionStyle(style,text,first,first+1);
+  runs.push({start:from+1,end:caret,...format});
+ }
+ const shift=caret-end;
+ for(const run of style.memoRuns){
+  if(run.end>end)runs.push({...run,start:Math.max(run.start,end)+shift,end:run.end+shift});
+ }
+ const next=snapshot(text.slice(0,from)+addition+text.slice(end),style,caret);
+ compactRuns(next.style,runs);
+ return next;
 }
 function outlineLines(text,style,start,end,slot,maxLength=-1){
  const preset=slot&&window.CapturePresets.read()[slot-1];
  const {min,max}=window.CaptureStore.memoSizes;
  const size=preset?Math.min(max,Math.max(min,style.memoSize+preset.delta)):style.memoSize;
- const prefix=preset?' '.repeat(preset.indent)+preset.marker+' ':'';
  const first=start?text.lastIndexOf('\n',start-1)+1:0;
+ const numbered=preset?.marker===window.CapturePresets.numbered;
+ const indent=preset?' '.repeat(preset.indent):'';
+ let number=1;
+ if(numbered&&first){
+  const previous=text.slice(text.lastIndexOf('\n',first-2)+1,first-1);
+  const marker=window.CapturePresets.markerInfo(previous);
+  if(marker?.number&&marker.indent===indent)number=marker.number+1;
+ }
  // A selection ending exactly at the next line's start excludes that line.
  const stop=end>start&&text[end-1]==='\n'?end-1:end;
  let at=first,offset=0,runIndex=0,from=0;
@@ -956,6 +1003,8 @@ function outlineLines(text,style,start,end,slot,maxLength=-1){
   const newline=text.indexOf('\n',at),to=newline<0?text.length:newline;
   const line=text.slice(at,to),old=lineMarker(line);
   if((preset&&(start===end||line.trim()))||old){
+   const prefix=preset?indent+(numbered?number+'.':preset.marker)+' ':'';
+   if(numbered)number++;
    const cut=old.length||line.length-line.trimStart().length;
    const next=prefix+line.slice(cut),delta=next.length-line.length;
    copy(at);
@@ -981,7 +1030,7 @@ function outlineLines(text,style,start,end,slot,maxLength=-1){
 }
 function formatDraft(text,style,start,end,command,maxLength){
  if(command?.slot!==undefined)return outlineLines(text,style,start,end,command.slot,maxLength);
- formatMemo(style,text.length,start,end,command);
+ formatMemo(style,text,start,end,command);
  return {text,start,end};
 }
 function updateOutlineButtons(group){
@@ -990,8 +1039,9 @@ function updateOutlineButtons(group){
   const slot=Number(b.dataset.outline);
   if(!slot)continue;
   const {marker,indent,delta,bold}=presets[slot-1];
-  b.textContent=marker+' '+slot;
-  b.title=slot+'번 서식 · '+marker+' · '+indent+'칸 · '+(delta>0?'+':'')+delta+'%p'+(bold?' · 굵게':'')+' (Alt+'+slot+')';
+  const numbered=marker===window.CapturePresets.numbered;
+  b.textContent=numbered?'1. 2. 3.':marker+' '+slot;
+  b.title=slot+'번 서식 · '+(numbered?'자동 번호':marker)+' · '+indent+'칸 · '+(delta?(delta>0?'+':'')+delta+'%p':'기본 크기')+(bold?' · 굵게':'')+' (Alt+'+slot+')';
   b.setAttribute('aria-label',b.title);
  }
 }
@@ -1039,10 +1089,22 @@ function memoControls(input,style,error,kind='text'){
  slider.classList.add(title?'cn-title-size':'cn-memo-size');
  let previous=input.value,beforeEdit=null;
  const label=header.querySelector('label');
- function refreshStyle(){
+ // When a preset was applied before typing, show and edit its actual line
+ // style without selecting the text or changing the base of the whole note.
+ function styleRange(){
   const {selectionStart:start,selectionEnd:end}=input;
-  const current=selectionStyle(style,input.value.length,start,end);
-  label.textContent=start!==end?'선택 크기':title?'제목 크기':kind==='caption'?'메모 크기':'글자 크기';
+  if(start===end){
+   const text=input.value;
+   const first=start?text.lastIndexOf('\n',start-1)+1:0;
+   const last=text.indexOf('\n',start);
+   if(lineMarker(text.slice(first)))return {start:first,end:last<0?text.length:last,line:true};
+  }
+  return {start,end};
+ }
+ function refreshStyle(){
+  const {start,end,line}=styleRange();
+  const current=selectionStyle(style,input.value,start,end);
+  label.textContent=line?'현재 줄 크기':start!==end?'선택 크기':title?'제목 크기':kind==='caption'?'메모 크기':'글자 크기';
   slider.value=current.size;sync();
   bold.setAttribute('aria-pressed',String(current.bold));
  }
@@ -1055,9 +1117,10 @@ function memoControls(input,style,error,kind='text'){
  }
  function apply(command){
   const before=current();
-  const next=formatDraft(input.value,style,before.start,before.end,command,input.maxLength);
+  const range=command?.slot!==undefined?before:styleRange();
+  const next=formatDraft(input.value,style,range.start,range.end,command,input.maxLength);
   if(!next)return;
-  const after=snapshot(next.text,style,next.start,next.end);
+  const after=range.line?current():snapshot(next.text,style,next.start,next.end);
   history.push(before,after,drag);
   if(command?.slot!==undefined){restore(after);return;}
   error.textContent='';paint();
@@ -1071,7 +1134,7 @@ function memoControls(input,style,error,kind='text'){
   input.setSelectionRange(entry.start,entry.end);
   input.dispatchEvent(new Event('input',{bubbles:true}));
  }
- const history=fieldHistory(input,group,restore);
+ const history=fieldHistory(input,group,restore,current);
  let drag=null;
  slider.addEventListener('pointerdown',()=>{drag={};});
  for(const type of ['pointerup','pointercancel','change','blur'])slider.addEventListener(type,()=>{drag=null;});
@@ -1275,7 +1338,7 @@ function mountMemoToolbar(){
   const minY=view?.offsetTop||0;
   const bottom=Math.min(minY+(view?.height||innerHeight),document.getElementById('tabBar')?.getBoundingClientRect().top||innerHeight);
   if(rect.bottom<minY||rect.top>bottom){hide();return;}
-  const current=selectionStyle(sentenceEditors.get(element)?.style||styleOf(item,element),element.textContent.length,start,end);
+  const current=selectionStyle(sentenceEditors.get(element)?.style||styleOf(item,element),element.textContent,start,end);
   bold.setAttribute('aria-pressed',String(current.bold));amount.value=current.size+'%';
   if(bar.hidden)layoutObserver?.observe(root);
   bar.hidden=false;
