@@ -83,6 +83,13 @@ def check_control_feedback(page):
     page.locator('#rangeWrap').get_by_role('button', name='전체', exact=True).tap()
     assert page.evaluate('rangeFrom === null && rangeTo === null')
     expect_audio(page, 'off')
+    # Manual range entry must put the caret in the endpoint that was tapped.
+    page.locator('#rangeTo').tap()
+    expect_audio(page, 'toggle')
+    page.locator('#rangePicker [onclick="rangePickerType()"]').tap()
+    expect(page.locator('#rangeTo')).to_be_focused()
+    expect_audio(page, 'select')
+    page.locator('#rangeTo').blur()
     # Showing the word after a note save must not play an extra flip.
     page.evaluate('cardReveal(true); cardReveal(false)')
     expect_audio(page)
@@ -122,6 +129,39 @@ def check_opening_and_navigation(page):
     expect_audio(page, 'boundary')
     assert page.evaluate('words.every(word => !word.mastered)')
     check_control_feedback(page)
+    # Dialog creation, typing and automatic row setup should produce no extra cues.
+    for opener, add, remove, cancel in [
+        ('#cardEditBtn', '#wordEditAddEx', '#wordEditExRows [aria-label="예문 줄 삭제"]', '#wordEditBack .cf-cancel'),
+        ('#cardNoteAdd', '#noteAddRow', '#noteRows .nr-del', '#noteBack .cf-cancel'),
+    ]:
+        page.locator(opener).tap()
+        expect_audio(page, 'memo')
+        page.locator(add).tap()
+        expect_audio(page, 'add')
+        page.locator(remove).last.tap()
+        expect_audio(page, 'delete')
+        page.locator(cancel).tap()
+        expect_audio(page, 'esc')
+    heading = page.locator('h3[onclick*="allWords"]')
+    heading.tap()
+    expect_audio(page, 'expand')
+    page.locator('#allWordsTools summary').tap()
+    expect_audio(page, 'expand')
+    page.locator('#wlWrongTools button[onclick="wlToggleSelMode()"]').tap()
+    expect_audio(page, 'toggle')
+    first = page.locator('#allWordsList [role=checkbox]').first
+    first.tap()
+    expect_audio(page, 'select')
+    first.tap()
+    expect_audio(page, 'clear')
+    for cue, checked in [('select', 'true'), ('clear', 'false')]:
+        page.locator('button[onclick="wlSelectAll()"]').tap()
+        expect_audio(page, cue)
+        expect(page.locator('#allWordsList [aria-checked="'+checked+'"]')).to_have_count(2)
+    page.locator('#wlSelBar button[onclick="wlToggleSelMode()"]').tap()
+    expect_audio(page, 'off')
+    heading.tap()
+    expect_audio(page, 'collapse')
 
     press_in_quick_succession(page, ['ArrowRight', 'ArrowRight'])
     expect(front).to_contain_text('모두 학습했어요')
@@ -296,7 +336,7 @@ def run(browser, base):
             expect_audio(page, 'add')
         expect(volume).to_have_value('30')
         page.locator('#volBtn').tap()
-        expect_audio(page)
+        expect_audio(page, 'collapse')
         press_in_quick_succession(page, ['ArrowRight', 'ArrowUp', 'ArrowUp'])
         expect(front).to_have_text('ant')
         expect(page.locator('#back')).to_be_hidden()

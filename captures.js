@@ -3,7 +3,7 @@
 'use strict';
 const root=document.getElementById('captureView');
 if(!root) return;
-const state={mounted:false,visible:false,groups:[],items:[],groupId:null,mode:'feed',query:'',loadSeq:0,renderSeq:0,handles:new Set(),mediaHandles:new Map(),revealed:new Set(),revealTokens:new Map(),observer:null,busy:0,uploadTarget:null,replaceTarget:null,viewerHandle:null,viewerZoom:null,viewerSeq:0,viewerItem:null,viewerHost:null,viewerScroll:null,viewerAngle:0,editorBusy:false,imageEditorOpening:false,imageEditorSeq:0};
+const state={mounted:false,visible:false,loadFailed:false,groups:[],items:[],groupId:null,mode:'feed',query:'',loadSeq:0,renderSeq:0,handles:new Set(),mediaHandles:new Map(),revealed:new Set(),revealTokens:new Map(),observer:null,busy:0,uploadTarget:null,replaceTarget:null,viewerHandle:null,viewerZoom:null,viewerSeq:0,viewerItem:null,viewerHost:null,viewerScroll:null,viewerAngle:0,editorBusy:false,imageEditorOpening:false,imageEditorSeq:0};
 const ui={};
 // Keep unsaved text across filtering, layout changes and temporary storage errors.
 const sentenceDrafts=new Map();
@@ -32,16 +32,19 @@ const pref={get(key,fallback){try{return localStorage.getItem('captureNotebook.'
 state.mode=pref.get('mode','feed')==='list'?'list':'feed';state.groupId=pref.get('group','');
 function errorText(err){if(err&&(/quota/i.test(err.name||'')||/quota/i.test(err.message||'')))return '저장 공간이 부족해요. 캡처를 백업한 뒤 필요 없는 자료를 정리해 주세요.';return err&&/[가-힣]/.test(err.message||'')?err.message:'처리하지 못했어요. 잠시 후 다시 시도해 주세요.';}
 function status(text,isError=false){ui.status.textContent=text||'';ui.status.classList.toggle('cn-status-error',isError);}
+function cue(name,level=1){
+ if(state.visible&&name)window.playSound?.(name,level);
+}
 function saved(text,sound='memoSave',anchor=ui.status){
  status(text);
  if(!state.visible)return;
- window.playSound?.(sound);
+ cue(sound);
  window.WorkbookEffects?.play('save',anchor);
 }
 function hasOpenDialog(){return !!(document.getElementById('cnPresetSettings')?.open||ui.editor?.open||ui.viewer?.open||state.imageEditorOpening||window.CaptureEditor?.hasOpenDialog?.());}
 function disposeMedia(){state.renderSeq++;state.observer?.disconnect();state.observer=null;for(const h of state.handles){try{h.destroy();}catch(e){}}state.handles.clear();state.mediaHandles.clear();}
 function lock(){root.classList.toggle('cn-busy',state.busy>0);root.setAttribute('aria-busy',String(state.busy>0));root.querySelectorAll('[data-cn-lock]').forEach(b=>{b.disabled=state.busy>0||!state.groups.length;});if(ui.deleteGroup)ui.reorderGroups.disabled=ui.deleteGroup.disabled=state.busy>0||state.groups.length<=1;}
-async function busy(fn,success,sound){state.busy++;lock();try{const out=await fn();if(success)saved(success,sound);return out;}catch(err){status(errorText(err),true);throw err;}finally{state.busy--;lock();}}
+async function busy(fn,success,sound){state.busy++;lock();try{const out=await fn();if(success&&out!==false)saved(success,sound);return out;}catch(err){status(errorText(err),true);cue('error');throw err;}finally{state.busy--;lock();}}
 function emptyMessage(title,detail){const box=node('div','cn-empty');box.append(node('div','cn-empty-symbol','▧'),node('strong','',title),node('p','',detail));return box;}
 function mount(){
  if(state.mounted)return;state.mounted=true;
@@ -65,18 +68,22 @@ function mount(){
  ui.file=node('input');ui.file.id='cnFileInput';ui.file.type='file';ui.file.multiple=true;ui.file.accept='image/*,application/pdf,.pdf';ui.file.hidden=true;
  ui.replaceFile=node('input');ui.replaceFile.id='cnReplaceFileInput';ui.replaceFile.type='file';ui.replaceFile.accept='image/*';ui.replaceFile.hidden=true;
  ui.restore=node('input');ui.restore.id='cnRestoreInput';ui.restore.type='file';ui.restore.accept='application/json,.json';ui.restore.hidden=true;
- ui.editor=node('dialog','cn-dialog');ui.editor.id='cnEditor';ui.editor.setAttribute('aria-labelledby','cnEditorTitle');ui.editor.addEventListener('cancel',e=>{if(state.editorBusy)e.preventDefault();});ui.editor.addEventListener('close',()=>{if(!ui.editor.open&&!state.editorBusy)ui.editor.replaceChildren();});
+ ui.editor=node('dialog','cn-dialog');ui.editor.id='cnEditor';ui.editor.setAttribute('aria-labelledby','cnEditorTitle');ui.editor.addEventListener('cancel',e=>{if(state.editorBusy)e.preventDefault();else cue('esc');});ui.editor.addEventListener('close',()=>{if(!ui.editor.open&&!state.editorBusy)ui.editor.replaceChildren();});
  ui.viewer=node('dialog','cn-viewer');ui.viewer.id='cnViewer';ui.viewer.setAttribute('aria-labelledby','cnViewerTitle');
  ui.viewer.addEventListener('cancel',()=>window.playSound?.('esc'));
  ui.viewer.addEventListener('close',()=>{if(!ui.viewer.open)disposeViewer();});
  root.append(head,groups,tools,ui.status,ui.items,ui.bottomActions,local,ui.file,ui.replaceFile,ui.restore,ui.editor,ui.viewer);
  ui.hideMemoBar=mountMemoToolbar();
  root.addEventListener('click',onClick);
- root.addEventListener('keydown',e=>{const typing=e.target.matches?.('input,textarea,select')||e.target.isContentEditable;if(e.shiftKey&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&(e.key==='ArrowLeft'||e.key==='ArrowRight')&&!typing&&!hasOpenDialog())return;if(e.key==='Escape'){const menu=e.target.closest('.cn-item-menu[open]');if(menu){e.preventDefault();closeItemMenu(menu);}}e.stopPropagation();});
+ root.addEventListener('keydown',e=>{const typing=e.target.matches?.('input,textarea,select')||e.target.isContentEditable;if(e.shiftKey&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&(e.key==='ArrowLeft'||e.key==='ArrowRight')&&!typing&&!hasOpenDialog())return;if(e.key==='Escape'){const menu=e.target.closest('.cn-item-menu[open]');if(menu){e.preventDefault();closeItemMenu(menu);cue('collapse');}}e.stopPropagation();});
  document.addEventListener('visibilitychange',()=>{
   if(document.hidden)ui.items.querySelector('.cn-sentence-text:focus')?.blur();
  });
- ui.search.addEventListener('input',()=>{state.query=ui.search.value.trim().toLowerCase();renderItems();});
+ ui.search.addEventListener('input',()=>{
+  const query=ui.search.value.trim().toLowerCase();
+  if(query===state.query)return;
+  state.query=query;renderItems();
+ });
  ui.file.addEventListener('change',()=>{
   const files=[...ui.file.files],target=state.uploadTarget||{groupId:state.groupId,afterId:null};
   ui.file.value='';state.uploadTarget=null;
@@ -115,8 +122,8 @@ async function refresh(){
   await window.CaptureStore.ready();const groups=await window.CaptureStore.listGroups();if(seq!==state.loadSeq)return;
   state.groups=groups;if(!groups.some(g=>g.id===state.groupId))state.groupId=groups[0]?.id||null;
   const items=state.groupId?await window.CaptureStore.listItems(state.groupId):[];if(seq!==state.loadSeq)return;
-  state.items=items;pref.set('group',state.groupId||'');renderGroups();renderItems();status('');return true;
- }catch(err){if(seq!==state.loadSeq)return;status(errorText(err),true);disposeMedia();ui.items.replaceChildren(emptyMessage('자료를 열지 못했어요','저장 공간 사용이 가능한 브라우저에서 다시 시도해 주세요.'));}
+  state.loadFailed=false;state.items=items;pref.set('group',state.groupId||'');renderGroups();renderItems();status('');return true;
+ }catch(err){if(seq!==state.loadSeq)return;state.loadFailed=true;state.items=[];status(errorText(err),true);cue('error');disposeMedia();ui.items.replaceChildren(emptyMessage('자료를 열지 못했어요','저장 공간 사용이 가능한 브라우저에서 다시 시도해 주세요.'));}
 }
 function renderGroups(){
  ui.groups.replaceChildren();for(const group of state.groups){const b=action(group.name,'group','cn-group-chip',group.id);b.setAttribute('aria-pressed',String(group.id===state.groupId));ui.groups.append(b);}
@@ -166,6 +173,7 @@ function renderItem(item){
    event.preventDefault();
    menu.open=!menu.open;
    if(menu.open)fitItemMenu(menu,menuPanel);
+   cue(menu.open?'expand':'collapse');
   });
   if(item.sentence)menuPanel.append(action(sentence?'문장·글자 크기 수정':'텍스트로 복사','edit-sentence','cn-menu-button',item.id));
   menuPanel.append(action(note?'제목 편집':'제목·메모','edit-item','cn-menu-button',item.id));
@@ -188,14 +196,25 @@ function renderItems(){
  ui.hideMemoBar();
  disposeMedia();const seq=state.renderSeq;ui.items.replaceChildren();ui.items.dataset.mode=state.mode;ui.feed.setAttribute('aria-pressed',String(state.mode==='feed'));ui.list.setAttribute('aria-pressed',String(state.mode==='list'));pref.set('mode',state.mode);
  const items=state.items.filter(itemMatches);if(!items.length){ui.items.append(emptyMessage(state.query?'검색 결과가 없어요':'첫 캡처를 모아 보세요',state.query?'제목, 문장 또는 메모의 다른 단어로 검색해 보세요.':'아래 ＋로 사진이나 PDF를 추가하거나 문장과 제목을 입력해 보세요.'));return;}
- const pending=[];
+ const cards=document.createDocumentFragment(),pending=new Map();
  for(const item of items){
   const {card,media}=renderItem(item);
-  ui.items.append(card);if(media)pending.push([media,item]);
+  cards.append(card);if(media)pending.set(media,item);
  }
- lock();
- if('IntersectionObserver' in window){state.observer=new IntersectionObserver(entries=>{for(const entry of entries){if(!entry.isIntersecting)continue;state.observer?.unobserve(entry.target);const item=state.items.find(i=>i.id===entry.target.dataset.mediaId);if(item)mountMedia(entry.target,item,seq);}}, {rootMargin:'700px 0px'});pending.forEach(([host])=>state.observer.observe(host));}
- else pending.forEach(([host,item])=>mountMedia(host,item,seq));
+ ui.items.append(cards);lock();
+ if(!pending.size)return;
+ if('IntersectionObserver' in window){
+  state.observer=new IntersectionObserver((entries,observer)=>{
+   if(seq!==state.renderSeq)return;
+   for(const entry of entries){
+    if(!entry.isIntersecting)continue;
+    observer.unobserve(entry.target);
+    const item=pending.get(entry.target);
+    if(item){pending.delete(entry.target);mountMedia(entry.target,item,seq);}
+   }
+  }, {rootMargin:'700px 0px'});
+  for(const host of pending.keys())state.observer.observe(host);
+ }else pending.forEach((item,host)=>mountMedia(host,item,seq));
 }
 function editItemInline(item,trigger,key){
  const isTitle=key==='title';
@@ -234,10 +253,11 @@ function editItemInline(item,trigger,key){
   }
   if(restoreFocus)(remove?card.querySelector('summary'):trigger).focus({preventScroll:true});
  };
- cancel.addEventListener('click',()=>finish());
+ function cancelEdit(){finish();cue('esc');}
+ cancel.addEventListener('click',cancelEdit);
  form.addEventListener('keydown',e=>{
   if(e.isComposing||e.keyCode===229||controls.disabled)return;
-  if(e.key==='Escape'){e.preventDefault();finish();}
+  if(e.key==='Escape'){e.preventDefault();cancelEdit();}
   if(!isTitle&&e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();form.requestSubmit();}
  });
  input.addEventListener('input',()=>{error.textContent='';});
@@ -270,7 +290,7 @@ function editItemInline(item,trigger,key){
     renderItems();ui.search.focus({preventScroll:true});
    }
    saved(key==='caption'?'메모를 저장했어요.':'제목을 저장했어요.','memoSave',trigger);
-  }catch(err){error.textContent=errorText(err);}
+  }catch(err){error.textContent=errorText(err);cue('error');}
   finally{controls.disabled=false;form.removeAttribute('aria-busy');}
  });
  input.focus();
@@ -322,7 +342,7 @@ async function toggleReveal(item){
   if(before)state.revealed.add(item.id);else state.revealed.delete(item.id);updateRevealButtons(item);
   if(host?.isConnected)mountMedia(host,item,state.renderSeq);
   if(ui.viewer.open&&state.viewerItem?.id===item.id)mountViewerMedia(item);
-  status('사진을 전환하지 못했어요. 저장한 사진은 그대로 유지돼요.',true);
+  status('사진을 전환하지 못했어요. 저장한 사진은 그대로 유지돼요.',true);cue('error');
  }else if(results.includes(true))window.playSound?.(shown?'flip':'fold');
 }
 
@@ -338,13 +358,13 @@ function fitItemMenu(menu,panel){
  panel.style.setProperty('--cn-menu-room',Math.max(120,opensAbove?above:below)+'px');
 }
 function closeItemMenu(menu){menu.open=false;menu.querySelector('summary').focus({preventScroll:true});}
-function selectFiles(afterId=null){state.uploadTarget={groupId:state.groupId,afterId};ui.file.click();}
+function selectFiles(afterId=null){state.uploadTarget={groupId:state.groupId,afterId};cue('expand');ui.file.click();}
 async function uploadFiles(files,target){
  if(state.busy)return;
  await busy(async()=>{
   status(files.length+'개 파일을 저장하는 중…');
   await window.CaptureStore.addFiles(target.groupId,files,target.afterId);
-  await refresh();
+  return !!await refresh();
  },files.length+'개 자료를 추가했어요.','add');
 }
 async function refreshReplacedImage(updated){
@@ -392,16 +412,16 @@ async function onClick(e){
   const pending=[sentenceDrafts.get(id)?.pending,memoWrites.get(item)?.pending,titleWrites.get(item)?.pending].filter(Boolean);
   if(pending.length)await Promise.all(pending);
   if(name==='group'){
-   if(state.groupId!==id){
+   if(state.groupId!==id||state.loadFailed){
     state.groupId=id;
     if(await refresh()&&state.visible&&state.groupId===id)window.playSound?.('tap');
    }
    return;
   }
   if(name==='mode-feed'||name==='mode-list'){
-   const previous=state.mode;
-   state.mode=name==='mode-feed'?'feed':'list';renderItems();
-   if(previous!==state.mode)window.playSound?.('toggle');
+   const mode=name==='mode-feed'?'feed':'list';
+   if(mode===state.mode)return;
+   state.mode=mode;renderItems();cue('toggle');
    return;
   }
   if(name==='preset-settings'){window.CapturePresets.open();return;}
@@ -422,7 +442,7 @@ async function onClick(e){
   if(name==='edit-image'&&item){await editImage(item);return;}
   if(name==='replace-image'&&item?.kind==='image'&&!item.sentence&&!state.busy){
    state.replaceTarget={itemId:item.id,expectedFileId:item.editedFileId||item.fileId};
-   ui.replaceFile.click();return;
+   cue('expand');ui.replaceFile.click();return;
   }
   if(name==='view'&&item){openViewer(item);return;}
   if((name==='up'||name==='down')&&item){
@@ -436,23 +456,24 @@ async function onClick(e){
   }
   if(name==='move'&&item){moveDialog(item);return;}if(name==='delete-item'&&item){deleteItemDialog(item);return;}if(name==='download'&&item){await downloadItem(item);return;}
   if(name==='export'){await busy(async()=>{status('캡처 백업을 만드는 중…');const blob=await window.CaptureStore.exportArchive();downloadBlob(blob,'캡처노트-백업-'+new Date().toISOString().slice(0,10)+'.json');},'캡처 백업 파일을 저장했어요.');return;}
-  if(name==='restore'){ui.restore.click();return;}
+  if(name==='restore'){cue('expand');ui.restore.click();return;}
  }catch(err){/* busy() has already shown the recoverable failure. */}
 }
 function makeField(spec){const wrap=node('div','cn-field');const label=node('label','cn-field-label',spec.label);const input=node(spec.type==='textarea'?'textarea':spec.type==='select'?'select':'input');input.name=spec.name;input.id='cnField-'+spec.name;label.htmlFor=input.id;if(spec.type==='textarea'){input.rows=spec.rows||5;input.enterKeyHint='enter';}else if(spec.type!=='select')input.type='text';if(spec.required)input.required=true;if(spec.maxLength)input.maxLength=spec.maxLength;if(spec.options)for(const option of spec.options){const o=node('option','',option.label);o.value=option.value;input.append(o);}input.value=spec.value||'';if(spec.placeholder)input.placeholder=spec.placeholder;wrap.append(label,input);return wrap;}
 function showDialog(config){
  if(ui.editor.open)return;ui.editor.replaceChildren();const form=node('form','cn-editor-form');form.method='dialog';const title=node('h3','cn-dialog-title',config.title);title.id='cnEditorTitle';form.append(title);if(config.description)form.append(node('p','cn-dialog-description',config.description));for(const field of config.fields||[])form.append(makeField(field));const error=node('p','cn-dialog-error');error.setAttribute('role','alert');const actions=node('div','cn-dialog-actions');const cancel=node('button','cn-button cn-outline','취소');cancel.type='button';const submit=node('button','cn-button '+(config.danger?'cn-danger-solid':'cn-primary'),config.submitLabel||'저장');submit.type='submit';actions.append(cancel,submit);form.append(error,actions);ui.editor.append(form);
  config.controls?.(form,error);
- cancel.addEventListener('click',()=>ui.editor.close());form.addEventListener('submit',async e=>{e.preventDefault();if(state.editorBusy||!form.reportValidity())return;const values=Object.fromEntries(new FormData(form)),controls=[...form.querySelectorAll('input:enabled,textarea:enabled,select:enabled,button:enabled')];error.textContent='';state.editorBusy=true;form.setAttribute('aria-busy','true');controls.forEach(control=>control.disabled=true);try{
+ cancel.addEventListener('click',()=>{ui.editor.close();cue('esc');});form.addEventListener('submit',async e=>{e.preventDefault();if(state.editorBusy||!form.reportValidity())return;const values=Object.fromEntries(new FormData(form)),controls=[...form.querySelectorAll('input:enabled,textarea:enabled,select:enabled,button:enabled')];error.textContent='';state.editorBusy=true;form.setAttribute('aria-busy','true');controls.forEach(control=>control.disabled=true);try{
   const result=await config.onSubmit(values);ui.editor.close();
-  if(await refresh()&&state.visible)config.afterRefresh?.(result);
+  if(!await refresh())return;
+  if(state.visible)config.afterRefresh?.(result);
   if(config.success&&config.danger){status(config.success);if(state.visible)window.playSound?.('delete');}
   else if(config.success)saved(config.success,config.sound);
- }catch(err){if(err?.name==='CaptureDeleteConflict'||err?.name==='CaptureImageConflict')await refresh();error.textContent=errorText(err);}finally{state.editorBusy=false;form.setAttribute('aria-busy','false');controls.forEach(control=>control.disabled=false);if(!ui.editor.open)ui.editor.replaceChildren();}});
+ }catch(err){if(err?.name==='CaptureDeleteConflict'||err?.name==='CaptureImageConflict')await refresh();error.textContent=errorText(err);cue('error');}finally{state.editorBusy=false;form.setAttribute('aria-busy','false');controls.forEach(control=>control.disabled=false);if(!ui.editor.open)ui.editor.replaceChildren();}});
  form.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.isComposing&&e.keyCode!==229){e.preventDefault();form.requestSubmit();}});
  // showModal focuses the first field synchronously. Never refocus over a later selection.
  ui.editor.showModal();
- if(config.fields?.some(field=>field.type==='textarea'))window.playSound?.('memo');
+ cue(config.fields?.some(field=>field.type!=='select')?'memo':'expand');
 }
 function groupOrderDialog(){
  const original=state.groups.map(g=>g.id);
@@ -486,6 +507,7 @@ function groupOrderDialog(){
       const focus=button.disabled?row.querySelector('button:enabled'):button;
       focus.focus({preventScroll:true});
       row.scrollIntoView({block:'nearest',behavior:'instant'});
+      cue(step<0?'navUp':'navDown',.75);
      });
      row.append(button);
     }
@@ -564,12 +586,13 @@ function editHistory(){
    past.push({before,after});
    if(past.length>80)past.shift();
   }
-  future.length=0;group=kind;time=now;
+  future.length=0;group=kind;time=now;return true;
  }
  function step(direction){
   const undo=direction==='undo',entry=(undo?past:future).pop();
   group=null;
   if(!entry)return;
+  cue(direction,.8);
   (undo?future:past).push(entry);
   return undo?entry.before:entry.after;
  }
@@ -659,7 +682,7 @@ function sentenceBody(item){
   text=entry.text;style={...entry.style};
   input.focus({preventScroll:true});
   paint();reselectMemo(input,entry.start,entry.end);change();
-  if(saved)return commit();
+  if(saved)return commit(false);
  },()=>{
   const range=sentenceRange(input,text.length);
   if(range)return snapshot(text,style,range.start,range.end);
@@ -673,9 +696,9 @@ function sentenceBody(item){
    const before=snapshot(text,style,start,end);
    const next=formatDraft(text,style,start,end,command);
    text=next.text;
-   history.push(before,snapshot(text,style,next.start,next.end));
+   if(history.push(before,snapshot(text,style,next.start,next.end)))cue('format');
    paint();reselectMemo(input,next.start,next.end);change();
-   return onlyFormatting?commit():null;
+   return onlyFormatting?commit(false):null;
   }
  });
  function applyLine(command){
@@ -719,13 +742,15 @@ function sentenceBody(item){
   dismissFormatSelection(input);
   const draft=sentenceDrafts.get(item.id);
   if(draft?.pending)return;
+  cue('esc');
   sentenceDrafts.delete(item.id);
   history.clear();beforeEdit=null;
   text=item.text;style=sentenceStyle(item);paint();sync();
   if(body.contains(document.activeElement))document.activeElement.blur();
   if(draft?.conflict)refresh();
  }
- function commit(){
+ // Format and history commands have already played their own feedback.
+ function commit(sound='memoSave'){
   const draft=sentenceDrafts.get(item.id);
   if(!draft)return true;
   if(draft.pending)return draft.pending;
@@ -744,11 +769,11 @@ function sentenceBody(item){
    sentenceDrafts.delete(item.id);
    if(state.visible&&state.groupId===item.groupId){
     if(state.query&&!itemMatches(draft.expected)&&body.isConnected)renderItems();
-    saved('문장을 저장했어요.','memoSave',input);
+    saved('문장을 저장했어요.',sound,input);
    }
    return true;
   })().catch(err=>{
-   draft.error=errorText(err);draft.conflict=err?.name==='CaptureSentenceConflict';
+   cue('error');draft.error=errorText(err);draft.conflict=err?.name==='CaptureSentenceConflict';
    if(!body.isConnected)status(draft.error,true);
    return false;
   }).finally(()=>{
@@ -771,7 +796,7 @@ function sentenceBody(item){
   const range=sentenceRange(input,text.length);
   const prior=snapshot(text,style,range?.start??text.length,range?.end);
   text='';style.memoRuns=[];paint();change();
-  history.push(prior,snapshot(text,style,0));
+  if(history.push(prior,snapshot(text,style,0)))cue('delete',.7);
  });
  cancel.addEventListener('click',revert);
  async function finishEditing(){
@@ -818,7 +843,7 @@ function sizeControls({limits,initial,name,id,onChange}){
   amount.value=value+'%';slider.setAttribute('aria-valuetext',amount.value);
   smaller.disabled=value===min;larger.disabled=value===max;
  }
- function update(){sync();onChange(slider.valueAsNumber);}
+ function update(event){sync();onChange(slider.valueAsNumber,event);}
  slider.addEventListener('input',update);
  return {header,row,slider,update,sync};
 }
@@ -1118,13 +1143,13 @@ function memoControls(input,style,error,kind='text'){
   render(preview,empty?'이 크기와 굵기로 표시돼요.':input.value,empty?{...style,memoRuns:[]}:style);
   refreshStyle();
  }
- function apply(command){
+ function apply(command,sliderEvent){
   const before=current();
   const range=command?.slot!==undefined?before:styleRange();
   const next=formatDraft(input.value,style,range.start,range.end,command,input.maxLength);
   if(!next)return;
   const after=range.line?current():snapshot(next.text,style,next.start,next.end);
-  history.push(before,after,drag);
+  if(history.push(before,after,drag)&&!sliderEvent)cue('format');
   if(command?.slot!==undefined){restore(after);return;}
   error.textContent='';paint();
  }
@@ -1139,6 +1164,8 @@ function memoControls(input,style,error,kind='text'){
  }
  const history=fieldHistory(input,group,restore,current);
  let drag=null;
+ // One tick on release, never one per input during a drag.
+ slider.addEventListener('change',()=>cue('format'));
  slider.addEventListener('pointerdown',()=>{drag={};});
  for(const type of ['pointerup','pointercancel','change','blur'])slider.addEventListener(type,()=>{drag=null;});
  input.addEventListener('beforeinput',e=>{
@@ -1258,7 +1285,7 @@ async function saveMemoFormats(item,element,entry){
   }while(style!==entry.style);
   return true;
  }catch(err){
-  directHistories.delete(element);
+  cue('error');directHistories.delete(element);
   if(element.isConnected)renderMemo(element,item[key],window.CaptureStore.memoStyle(title?item.titleStyle:item));
   status(errorText(err),true);window.showToast?.(errorText(err));
   return false;
@@ -1372,7 +1399,8 @@ function mountMemoToolbar(){
    const change=formatDraft(text,style,start,end,command,element.dataset.action==='edit-title'?200:-1);
    if(!change)return;
    next=snapshot(change.text,style,change.start,change.end);
-   history.push(before,next);
+   if(!history.push(before,next))return;
+   cue('format');
   }
   const style={...next.style};
   renderMemo(element,next.text,style);
@@ -1505,7 +1533,7 @@ function deleteGroupDialog(){
 function moveDialog(item){showDialog({title:'다른 목록으로 이동',fields:[{name:'groupId',label:'이동할 목록',type:'select',required:true,options:state.groups.filter(g=>g.id!==item.groupId).map(g=>({value:g.id,label:g.name}))}],submitLabel:'이동',success:'다른 목록으로 옮겼어요.',onSubmit:v=>window.CaptureStore.moveItem(item.id,v.groupId)});}
 function restoreArchive(file){const known=new Set(state.groups.map(g=>g.id));showDialog({title:'캡처 백업을 복원할까요?',description:'현재 자료는 그대로 유지하고 백업의 목록과 자료를 추가합니다.',submitLabel:'추가해서 복원',success:'백업의 자료를 추가했어요.',sound:'restore',onSubmit:async()=>{const result=await window.CaptureStore.importArchive(file);const restored=result.groups.find(g=>!known.has(g.id));if(restored)state.groupId=restored.id;}});}
 function downloadBlob(blob,name){const url=URL.createObjectURL(blob),a=node('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
-async function downloadItem(item){try{downloadBlob(await window.CaptureStore.getFile(item.fileId),item.fileName||item.title||'학습자료');}catch(err){status(errorText(err),true);}}
+async function downloadItem(item){try{downloadBlob(await window.CaptureStore.getFile(item.fileId),item.fileName||item.title||'학습자료');cue('memoSave');}catch(err){status(errorText(err),true);cue('error');}}
 async function editImage(item){
  if(item.kind!=='image'||item.sentence||hasOpenDialog())return;
  state.imageEditorOpening=true;const seq=++state.imageEditorSeq,loadSeq=state.loadSeq;
@@ -1519,8 +1547,8 @@ async function editImage(item){
   if(seq!==state.imageEditorSeq||loadSeq!==state.loadSeq||!state.visible)return;
   const canSaveClean=!item.editedFileId||!!item.cleanFileId;
   const result=await window.CaptureEditor.open({item,blob,originalBlob,cleanBlob,project,onSave:(value,cleanValue,projectValue)=>window.CaptureStore.saveImage(item.id,value,{expectedFileId:fileId,...(value!==null&&canSaveClean&&cleanValue instanceof Blob?{cleanBlob:cleanValue}:{}),...(value!==null&&projectValue?{project:{document:projectValue.document,baseBlob:projectValue.baseBlob,assets:projectValue.assets}}:{})})});
-  if(result?.saved&&seq===state.imageEditorSeq&&state.visible){state.revealed.delete(item.id);await refresh();saved('사진 편집을 저장했어요. 원본은 그대로 보관돼요.');}
- }catch(err){status(errorText(err),true);}
+  if(result?.saved&&seq===state.imageEditorSeq&&state.visible){state.revealed.delete(item.id);if(await refresh())saved('사진 편집을 저장했어요. 원본은 그대로 보관돼요.');}
+ }catch(err){status(errorText(err),true);cue('error');}
  finally{if(seq===state.imageEditorSeq)state.imageEditorOpening=false;}
 }
 function disposeViewer(){state.viewerSeq++;state.viewerZoom?.destroy();state.viewerZoom=null;try{state.viewerHandle?.destroy();}catch(e){}state.viewerHandle=null;state.viewerItem=null;state.viewerHost=null;state.viewerScroll=null;}
@@ -1565,7 +1593,8 @@ async function openViewer(item){
  });
  closeButton.addEventListener('click',()=>{ui.viewer.close();window.playSound?.('esc');});
  ui.viewer.showModal();closeButton.focus();
- if(await mountViewerMedia(item))window.playSound?.('tap');
+ const loaded=await mountViewerMedia(item);
+ if(loaded!==undefined)cue(loaded?'expand':'error');
 }
 
 window.CaptureNotebook={open,close,hasOpenDialog};

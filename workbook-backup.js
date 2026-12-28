@@ -51,6 +51,7 @@
     const line=get('fullBackupStatus');
     line.textContent=message;
     line.toggleAttribute('data-error',isError);
+    if(isError)window.playSound?.('error');
   }
   function setBusy(value){
     busy=value;
@@ -128,7 +129,7 @@
         return;
       }
     }catch(_error){}
-    status('선택된 텍스트를 직접 복사해 주세요. 백업 파일로도 옮길 수 있어요.');
+    status('선택된 텍스트를 직접 복사해 주세요. 백업 파일로도 옮길 수 있어요.',true);
   }
   async function restoreFile(){
     if(busy||!importFile)return;
@@ -232,6 +233,7 @@
     showTab('study');
     const heading=get('fullBackupHeading');
     if(!get('backup').classList.contains('open'))toggle('backup',heading);
+    else window.playSound?.('expand');
     heading.querySelector('button').focus({preventScroll:true});
     heading.scrollIntoView({block:'start'});
   }
@@ -240,6 +242,8 @@
   get('fullBackupText').addEventListener('click',()=>exportBackup(false));
   get('fullBackupCopy').addEventListener('click',copyBackup);
   get('fullBackupDownload').addEventListener('click',()=>exportBackup(true));
+  // Automatic download already gets the export-success cue.
+  downloadLink.addEventListener('click',event=>{if(event.isTrusted)window.playSound?.('link');});
   get('fullBackupChoose').addEventListener('click',()=>fileInput.click());
   progress.addEventListener('cancel',event=>event.preventDefault());
   fileInput.addEventListener('change',()=>{
@@ -249,6 +253,7 @@
     importFile=file;
     box.value='';
     status(file.name+' 파일을 열었어요. 복원을 눌러 진행해 주세요.');
+    window.playSound?.('select');
   });
   box.addEventListener('input',()=>{
     importFile=null;

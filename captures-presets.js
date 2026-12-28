@@ -115,7 +115,7 @@
     for(const value of options)field.add(new Option(display(value),String(value)));
     field.addEventListener('change',()=>{
      draft[i][name]=name==='marker'?field.value:Number(field.value);
-     render();
+     render();window.playSound?.('format');
     });
     row.append(field);
     return field;
@@ -127,7 +127,7 @@
    bold.type='button';
    bold.setAttribute('aria-label',number+'번 서식 굵게');
    bold.textContent='B';
-   bold.addEventListener('click',()=>{draft[i].bold=!draft[i].bold;render();});
+   bold.addEventListener('click',()=>{draft[i].bold=!draft[i].bold;render();window.playSound?.('format');});
    row.append(bold);
    grid.append(row);
    function render(){
@@ -152,16 +152,19 @@
    return render;
   });
   form.querySelector('#cnPresetDefaults').onclick=()=>{
+   if(draft.every((row,i)=>Object.keys(row).every(key=>row[key]===defaults[i][key])))return;
    draft=defaults.map(value=>({...value}));
+   window.playSound?.('restore');
    renderers.forEach(render=>render());
   };
-  form.querySelector('.cn-outline').onclick=()=>dialog.close();
+  dialog.addEventListener('cancel',()=>window.playSound?.('esc'));
+  form.querySelector('.cn-outline').onclick=()=>{dialog.close();window.playSound?.('esc');};
   form.onsubmit=event=>{
    event.preventDefault();
    const settings={version:4,rows:draft};
    if(!valid(settings)){error.textContent='말머리 서식을 확인해 주세요.';return;}
    try{localStorage.setItem(key,JSON.stringify(settings));}
-   catch(_){error.textContent='서식을 저장하지 못했어요. 저장 공간을 확인해 주세요.';return;}
+   catch(_){window.playSound?.('error');error.textContent='서식을 저장하지 못했어요. 저장 공간을 확인해 주세요.';return;}
    dialog.close();
    window.dispatchEvent(new CustomEvent('capture-presets-changed'));
    window.playSound?.('memoSave');
@@ -170,6 +173,7 @@
   dialog.addEventListener('close',()=>dialog.remove(),{once:true});
   root.append(dialog);
   dialog.showModal();
+  window.playSound?.('expand');
  }
  window.CapturePresets=Object.freeze({read,open,markers,numbered,markerInfo,valid,keys});
 })();

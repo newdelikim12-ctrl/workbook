@@ -190,7 +190,7 @@ def dialog_regressions(browser,base,image_path):
         page.evaluate("()=>rejectDialogSave(new DOMException('full','QuotaExceededError'))")
         page.wait_for_selector('#cnEditor .cn-dialog-error:not(:empty)')
         assert page.locator('#cnField-text').is_enabled() and page.locator('#cnField-text').input_value()=='Pending save draft\nKeep every line'
-        assert page.evaluate('captureCues.splice(0)')==['memo']  # No save cue on failure.
+        assert page.evaluate('captureCues.splice(0)')==['memo','error']  # No success cue on failure.
         page.evaluate('()=>{window.CaptureStore=dialogRealStore}')
         page.locator('#cnEditor button[type=submit]').click();page.wait_for_function("()=>CaptureStore.listItems().then(items=>items.some(i=>i.text==='Pending save draft\\nKeep every line'))")
         page.wait_for_function('!document.querySelector("#cnEditor").open')

@@ -7,7 +7,11 @@ const node=(tag,cls,text)=>{const el=document.createElement(tag);if(cls)el.class
 function button(text,action,cls='cne-button'){const b=node('button',cls,text);b.type='button';b.dataset.cneAction=action;return b;}
 function hasOpenDialog(){return !!dialog?.open;}
 function friendly(err){if(/quota/i.test(err?.name||'')||/quota/i.test(err?.message||''))return '저장 공간이 부족해요. 편집 내용은 그대로 있으니 자료를 백업·정리한 뒤 다시 저장해 주세요.';return /[가-힣]/.test(err?.message||'')?err.message:'처리하지 못했어요. 편집 내용은 유지되니 다시 시도해 주세요.';}
-function error(s,text){if(current!==s)return;s.ui.error.textContent=text||'';s.ui.error.hidden=!text;}
+function error(s,text){
+ if(current!==s)return;
+ if(text&&s.ui.error.textContent!==text)window.playSound?.('error');
+ s.ui.error.textContent=text||'';s.ui.error.hidden=!text;
+}
 function ready(s){return current===s&&!s.closed&&!!s.engine&&!s.loading&&!s.importing&&!s.saving;}
 function changed(s){return !!s.engine?.canUndo;}
 function mount(){
@@ -269,7 +273,7 @@ function transformBounds(s,g,p){const b=g.bounds,dx=p.x-g.start.x,dy=p.y-g.start
 async function importImage(s,file){if(!ready(s)||!file)return;s.importing=true;const seq=++s.importSeq;clearGesture(s);hideAim(s,true);error(s,'');update(s);try{const id=await s.engine.addImage(file);if(current!==s||s.closed||seq!==s.importSeq)return;s.importing=false;s.selectedId=id;tool(s,'select');draw(s);error(s,'');window.playSound?.('add');}catch(err){if(current===s&&!s.closed&&seq===s.importSeq){s.importing=false;error(s,friendly(err));update(s);}}}
 // One cue per successful command, whether issued by touch or keyboard.
 // Drawing, masking and dragging stay silent even when repeated.
-const editSounds={undo:'undo',redo:'restore',reset:'restore',deleteObject:'delete',rotate:'tap',crop:'tap',text:'tap'};
+const editSounds={undo:'undo',redo:'redo',reset:'restore',deleteObject:'delete',rotate:'tap',crop:'format',text:'add'};
 function mutate(s,method,arg){
  if(!ready(s))return false;
  try{
@@ -391,6 +395,7 @@ function finish(s,result,restoreFocus){
  if(current!==s||s.closed)return false;if(s.saving&&!result.saved)return false;s.closed=true;current=null;s.importSeq++;if(s.previewFrame)cancelAnimationFrame(s.previewFrame);s.previewFrame=0;hideAim(s,true);clearGesture(s);s.abort.abort();s.zoom.destroy();s.resize?.disconnect();try{s.engine?.destroy();}catch(e){}s.engine=null;
  document.documentElement.style.overflow=s.previousOverflow;try{if(dialog.open)dialog.close();}catch(e){}dialog.replaceChildren();
  if(restoreFocus&&s.previousFocus?.isConnected){try{s.previousFocus.focus({preventScroll:true});}catch(e){}}
+ if(restoreFocus&&!result.saved)window.playSound?.('esc');
  s.resolve(result);return true;
 }
 function close(){return current?finish(current,{saved:false},false):true;}
@@ -400,20 +405,20 @@ function attach(s){
  listen(s,dialog,'click',e=>{const t=e.target.closest('[data-cne-tool]');if(t){
   const previous=s.tool;
   tool(s,t.dataset.cneTool);
-  if(previous!==s.tool)window.playSound?.('tap');
+  if(previous!==s.tool)window.playSound?.('select');
   return;
  }
  const b=e.target.closest('[data-cne-action]');if(!b||b.disabled)return;const a=b.dataset.cneAction;
  if(a==='cancel'){finish(s,{saved:false},true);return;}if(a==='save'){save(s);return;}if(!ready(s))return;
  if(a==='position-confirm'&&s.inkStart&&!s.gesture){
-  s.inkStart.confirmed=!s.inkStart.confirmed;update(s);window.playSound?.('tap');return;
+  s.inkStart.confirmed=!s.inkStart.confirmed;update(s);window.playSound?.(s.inkStart.confirmed?'toggle':'off');return;
  }
- if(a==='position-cancel'){clearDraft(s);preview(s);update(s);return;}
- if(a==='swatch'){ui.color.value=b.dataset.color;update(s);return;}
- if(a==='add-image'){ui.imageInput.click();return;}if(a==='delete-object'&&s.selectedId){clearDraft(s);mutate(s,'deleteObject',s.selectedId);return;}
+ if(a==='position-cancel'){clearDraft(s);preview(s);update(s);window.playSound?.('esc');return;}
+ if(a==='swatch'){if(ui.color.value!==b.dataset.color)window.playSound?.('select');ui.color.value=b.dataset.color;update(s);return;}
+ if(a==='add-image'){window.playSound?.('expand');ui.imageInput.click();return;}if(a==='delete-object'&&s.selectedId){clearDraft(s);mutate(s,'deleteObject',s.selectedId);return;}
  if(a==='rotate'){mutate(s,'rotate');return;}if(a==='undo'||a==='redo'){applyHistory(s,a);return;}if(a==='reset'){if(mutate(s,'reset')){ui.text.value='';configureSizes(s);update(s);}return;}
- if(a==='crop-apply'&&s.crop){mutate(s,'crop',s.crop);return;}if(a==='crop-cancel'){s.crop=null;preview(s);update(s);return;}
- if(a==='text-cancel'){s.textAnchor=null;ui.text.value='';preview(s);update(s);return;}
+ if(a==='crop-apply'&&s.crop){mutate(s,'crop',s.crop);return;}if(a==='crop-cancel'){s.crop=null;preview(s);update(s);window.playSound?.('esc');return;}
+ if(a==='text-cancel'){s.textAnchor=null;ui.text.value='';preview(s);update(s);window.playSound?.('esc');return;}
  if(a==='text-apply'&&s.textAnchor&&ui.text.value.trim()){const draft=textDraft(s);if(draft.width>s.engine.width||draft.height>s.engine.height){error(s,'글자 크기를 줄이거나 줄바꿈해 이미지 안에 맞춰 주세요.');return;}if(mutate(s,'text',{x:draft.x,y:draft.y,text:draft.text,color:ui.color.value,size:draft.size})){ui.text.value='';s.textAnchor=null;preview(s);update(s);}return;}
  });
  function editorKey(e){
@@ -421,7 +426,7 @@ function attach(s){
   if(s.saving){if(e.key==='Escape')e.preventDefault();return;}
   if(e.isComposing||e.keyCode===229)return;
   if(e.key==='Escape'&&(s.gesture||s.inkStart)){
-   e.preventDefault();clearDraft(s);hideAim(s,true);preview(s);update(s);return;
+   e.preventDefault();clearDraft(s);hideAim(s,true);preview(s);update(s);window.playSound?.('esc');return;
   }
   const typing=e.target.matches?.('textarea,input:not([type=color],[type=checkbox])')||e.target.isContentEditable;
   if(!typing&&!e.target.matches?.('select,input')&&s.tool==='select'&&s.selectedId&&ready(s)&&(e.key==='Delete'||e.key==='Backspace')){
@@ -447,11 +452,13 @@ function attach(s){
   if(dialog.open&&e.target===document.body)editorKey(e);
  },{capture:true});
  listen(s,ui.selection,'pointerdown',e=>{const handle=e.target.closest('[data-cne-handle]'),body=e.target.closest('[data-cne-action="move-object"]');if(handle||body)objectPointerDown(s,e,handle?.dataset.cneHandle||null,!!body);});
- listen(s,ui.objectSelect,'change',()=>{if(!ready(s))return;clearDraft(s);s.selectedId=ui.objectSelect.value||null;error(s,'');preview(s);update(s);});listen(s,ui.imageInput,'change',()=>{const file=ui.imageInput.files?.[0];ui.imageInput.value='';importImage(s,file);});
+ listen(s,ui.objectSelect,'change',()=>{if(!ready(s))return;clearDraft(s);s.selectedId=ui.objectSelect.value||null;window.playSound?.('select');error(s,'');preview(s);update(s);});listen(s,ui.imageInput,'change',()=>{const file=ui.imageInput.files?.[0];ui.imageInput.value='';importImage(s,file);});
  listen(s,ui.overlay,'pointerdown',e=>pointerDown(s,e));listen(s,ui.overlay,'pointerenter',e=>pointerMove(s,e));listen(s,ui.overlay,'pointermove',e=>pointerMove(s,e));listen(s,ui.overlay,'pointerup',e=>pointerUp(s,e));listen(s,ui.overlay,'pointerleave',()=>{if(!s.inkStart)hideAim(s,true);});
  listen(s,ui.overlay,'pointercancel',()=>cancelGesture(s));
  listen(s,ui.overlay,'lostpointercapture',e=>{if(s.gesture?.id===e.pointerId)cancelGesture(s);});
  for(const input of[ui.color,ui.width,ui.lineLock,ui.markerLock,ui.textSize,ui.text])listen(s,input,'input',()=>{preview(s);update(s);});
+ for(const input of[ui.color,ui.width,ui.textSize])listen(s,input,'change',()=>window.playSound?.('format'));
+ for(const input of[ui.lineLock,ui.markerLock])listen(s,input,'change',()=>window.playSound?.(input.checked?'toggle':'off'));
  listen(s,ui.viewport,'scroll',()=>scheduleAim(s),{passive:true});listen(s,window,'blur',()=>cancelGesture(s));
  listen(s,window,'resize',()=>layout(s));if(typeof ResizeObserver!=='undefined'){s.resize=new ResizeObserver(()=>layout(s));s.resize.observe(ui.viewport);}
 }
@@ -461,7 +468,7 @@ function open(options={}){
  return new Promise(resolve=>{
   const s=current={id:++serial,item:options.item||{},onSave:options.onSave,engine:null,loading:true,importing:false,importSeq:0,saving:false,closed:false,tool:'pan',scale:1,inkStart:null,crop:null,textAnchor:null,gesture:null,selectedId:null,objectOptions:null,previewFrame:0,aimFrame:0,pointer:null,inkColor:'#e53935',maskColor:'#111111',markerColor:highlighterColors[0][1],inkSize:0,markerSize:0,abort:new AbortController(),resize:null,resolve,previousFocus:document.activeElement,previousOverflow:document.documentElement.style.overflow};
   createUI(s);attach(s);update(s);document.documentElement.style.overflow='hidden';dialog.showModal();s.ui.cancel.focus();
-  (async()=>{try{if(!(options.blob instanceof Blob)||!options.blob.size)throw Error('편집할 이미지를 읽지 못했어요.');if(typeof s.onSave!=='function')throw Error('저장 기능을 연결하지 못했어요. 새로고침한 뒤 다시 시도해 주세요.');if(!window.CaptureImage?.create)throw Error('사진 편집 도구를 불러오지 못했어요. 새로고침한 뒤 다시 시도해 주세요.');const config={rotation:s.item.rotation||0};if(s.item.editedFileId&&options.originalBlob instanceof Blob)config.originalBlob=options.originalBlob;if(options.cleanBlob instanceof Blob)config.cleanBlob=options.cleanBlob;if(options.project){config.project=options.project.document;config.baseBlob=options.project.baseBlob;config.assets=options.project.assets;}const engine=await window.CaptureImage.create(options.blob,config);if(current!==s||s.closed){engine.destroy();return;}s.engine=engine;s.ui.overlay.lang=engine.language||document.documentElement.lang||'ko';s.loading=false;configureSizes(s);draw(s);update(s);s.ui.viewport.focus({preventScroll:true});}catch(err){if(current!==s||s.closed)return;s.loading=false;error(s,friendly(err));update(s);}})();
+  (async()=>{try{if(!(options.blob instanceof Blob)||!options.blob.size)throw Error('편집할 이미지를 읽지 못했어요.');if(typeof s.onSave!=='function')throw Error('저장 기능을 연결하지 못했어요. 새로고침한 뒤 다시 시도해 주세요.');if(!window.CaptureImage?.create)throw Error('사진 편집 도구를 불러오지 못했어요. 새로고침한 뒤 다시 시도해 주세요.');const config={rotation:s.item.rotation||0};if(s.item.editedFileId&&options.originalBlob instanceof Blob)config.originalBlob=options.originalBlob;if(options.cleanBlob instanceof Blob)config.cleanBlob=options.cleanBlob;if(options.project){config.project=options.project.document;config.baseBlob=options.project.baseBlob;config.assets=options.project.assets;}const engine=await window.CaptureImage.create(options.blob,config);if(current!==s||s.closed){engine.destroy();return;}s.engine=engine;s.ui.overlay.lang=engine.language||document.documentElement.lang||'ko';s.loading=false;configureSizes(s);draw(s);update(s);s.ui.viewport.focus({preventScroll:true});window.playSound?.('memo');}catch(err){if(current!==s||s.closed)return;s.loading=false;error(s,friendly(err));update(s);}})();
  });
 }
 window.CaptureEditor={open,close,hasOpenDialog};

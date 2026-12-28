@@ -253,7 +253,7 @@
     let value=1,pinch=null,pan=null;
     function button(text,label,change){
       const b=node('button','',text);b.type='button';b.title=label;b.setAttribute('aria-label',label);
-      listen(b,'click',()=>{if(ready()){step(change);window.playSound?.('tap');}});
+      listen(b,'click',()=>{if(ready())step(change);});
       controls.append(b);return b;
     }
     const minus=button('−','축소',-1),fit=button('100%','화면에 맞추기',0),plus=button('+','확대',1);
@@ -277,11 +277,18 @@
       viewport.scrollBy(r.left+focus.u*r.width-x,r.top+focus.v*r.height-y);
     }
     function step(direction){
-      if(!direction){apply(1);return;}
+      if(!direction){
+        const moved=value!==1||viewport.scrollLeft||viewport.scrollTop;
+        apply(1);
+        if(moved)window.playSound?.('zoom');
+        return;
+      }
       const r=viewport.getBoundingClientRect(),target=focusPoint?.();
       const x=target?.x??r.left+r.width/2,y=target?.y??r.top+r.height/2;
       const next=direction>0?steps.find(n=>n>value+.005):steps.findLast(n=>n<value-.005);
+      const previous=value;
       apply(next??(direction>0?steps.at(-1):steps[0]),x,y,anchor(x,y));
+      if(value!==previous)window.playSound?.('zoom');
     }
     listen(dialog,'keydown',e=>{
       if(!ready()||e.altKey||!(e.ctrlKey||e.metaKey)||!['+','=','-','0'].includes(e.key))return;

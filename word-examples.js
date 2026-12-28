@@ -5,6 +5,7 @@ window.WorkbookExamples=(()=>{
   const field=name=>document.getElementById('exampleLookup'+name);
   const term=field('Term'), status=field('Status'), text=field('Text'), credit=field('Credit');
   const search=field('Search'), next=field('Next'), save=field('Save'), cancel=field('Cancel');
+  const cue=name=>globalThis.playSound?.(name);
 
   function candidates(data,query,saved){
     const lines=[],sources=new Map();
@@ -29,11 +30,11 @@ window.WorkbookExamples=(()=>{
   function choose(word,previous,editing=false,local=[],meaning=''){
     const query=word.trim().normalize('NFKC').replace(/[’‘]/g,"'").replace(/[‐‑]/g,'-').replace(/ +/g,' ');
     if(!/^[a-zA-Z]+(?:[' -][a-zA-Z]+)*$/.test(query)||query.length>72||query.split(' ').length>8){
-      showToast('영어 단어나 짧은 표현으로 검색해 주세요.');
+      showToast('영어 단어나 짧은 표현으로 검색해 주세요.','boundary');
       return null;
     }
     if(!local.length&&!navigator.onLine){
-      showToast('내장 예문이 없어요. 연결 후 다시 시도해 주세요.');
+      showToast('내장 예문이 없어요. 연결 후 다시 시도해 주세요.','error');
       return null;
     }
     if(dialog.open)return null;
@@ -58,13 +59,15 @@ window.WorkbookExamples=(()=>{
         next.hidden=results.length<2;
         drawExampleCredit(credit,item);
       }
-      next.onclick=()=>{index=(index+1)%results.length;preview();};
+      next.onclick=()=>{index=(index+1)%results.length;preview();cue('next');};
       save.onclick=()=>{selected=results[index];dialog.close();};
-      cancel.onclick=()=>dialog.close();
+      // A card change may close this dialog programmatically. Only user cancellations sound.
+      cancel.onclick=()=>{dialog.close();cue('esc');};
+      dialog.oncancel=()=>cue('esc');
       dialog.onclose=()=>{
         closed=true;
         controller?.abort();
-        dialog.onclose=search.onclick=next.onclick=save.onclick=cancel.onclick=null;
+        dialog.onclose=dialog.oncancel=search.onclick=next.onclick=save.onclick=cancel.onclick=null;
         text.textContent=term.textContent=status.textContent='';
         credit.replaceChildren();
         resolve(selected);
@@ -72,6 +75,7 @@ window.WorkbookExamples=(()=>{
       search.onclick=async()=>{
         if(search.disabled||!dialog.open)return;
         search.disabled=true;
+        cue('search');
         status.textContent='Tatoeba에서 예문을 찾는 중이에요…';
         const params=new URLSearchParams({
           lang:'eng',q:query.includes(' ')?'"'+query+'"':query,sort:'relevance',
@@ -96,16 +100,19 @@ window.WorkbookExamples=(()=>{
             search.hidden=true;
             cancel.textContent='닫기';
             cancel.focus();
+            cue('boundary');
           }
         }catch(_error){
           if(closed||!dialog.open)return;
           status.textContent='온라인 예문을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.';
           search.textContent='다시 시도';
           search.disabled=false;
+          cue('error');
         }finally{ clearTimeout(timer); }
       };
       if(local.length)preview();
       dialog.showModal();
+      cue('expand');
     });
   }
   // Original examples. Keep the user's saved example as plain English,

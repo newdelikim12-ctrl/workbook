@@ -11,6 +11,10 @@
   const normalize=value=>String(value||'').normalize('NFKC').replace(/[‘’ʻʼ＇]/g,"'").replace(/[‐‑﹣－]/g,'-').toLocaleLowerCase('en-US');
   const review=issue=>issue.confidence==='review'||(!issue.confidence&&issue.kind==='name');
   function isOpen(){return !!ui?.dialog.open;}
+  function reportError(field,text){
+    field.textContent=text;
+    window.playSound?.('error');
+  }
   function create(){
     if(ui)return;
     const dialog=document.createElement('dialog');dialog.id='wordAuditDialog';dialog.className='wa-dialog';
@@ -36,30 +40,36 @@
     dialog.addEventListener('cancel',event=>{event.preventDefault();close();});
     dialog.addEventListener('close',()=>{if(!dialog.open){++sequence;editing=null;deleting=null;busy=false;}});
     dialog.addEventListener('click',event=>{
+      const summary=event.target.closest('summary');
+      if(summary){window.playSound?.(summary.parentElement.open?'collapse':'expand');return;}
+      if(event.target.closest('a[href]')){window.playSound?.('link');return;}
       const button=event.target.closest('button');if(!button)return;
       if(button.dataset.mode){setMode(button.dataset.mode);return;}
       switch(button.dataset.action){
         case 'close':close();break;
         case 'scan':if(!editing&&!busy)mode==='duplicates'?refresh():scan();break;
-        case 'cancel-scan':++sequence;scanState='stopped';render();break;
+        case 'cancel-scan':++sequence;scanState='stopped';render();window.playSound?.('stop');break;
         case 'edit':startEdit(Number(button.dataset.entry));break;
-        case 'cancel-edit':cancelEdit(true);break;
+        case 'cancel-edit':cancelEdit(true);window.playSound?.('esc');break;
         case 'delete':askDelete(Number(button.dataset.entry));break;
-        case 'cancel-delete':deleting=null;deleteError='';renderKeepingPosition();break;
+        case 'cancel-delete':deleting=null;deleteError='';renderKeepingPosition();window.playSound?.('esc');break;
         case 'confirm-delete':deleteEntry();break;
         case 'accept':acceptIssue(Number(button.dataset.entry),Number(button.dataset.issue));break;
         case 'unaccept':unaccept(button.dataset.term);break;
-        case 'more':limit+=80;renderResults();break;
+        case 'more':limit+=80;renderResults();window.playSound?.('expand');break;
       }
     });
     ui.editor.addEventListener('submit',event=>{event.preventDefault();saveEdit();});
-    ui.showReview.addEventListener('change',()=>{showReview=ui.showReview.checked;limit=80;renderKeepingPosition();});
+    ui.showReview.addEventListener('change',()=>{
+      showReview=ui.showReview.checked;limit=80;renderKeepingPosition();
+      window.playSound?.(showReview?'toggle':'off');
+    });
   }
   function dirty(){return editing&&(ui.eng.value!==editing.eng||ui.kor.value!==editing.kor);}
   function discard(){return !dirty()||window.confirm('수정 중인 내용을 저장하지 않고 닫을까요?');}
   function open(){
     if(isOpen())return;
-    if((typeof anyDialogOpen==='function'&&anyDialogOpen())||editIndex>=0||lsEditIndex>=0){showToast('수정 중인 내용을 저장하거나 취소한 뒤 검사해 주세요.');return;}
+    if((typeof anyDialogOpen==='function'&&anyDialogOpen())||editIndex>=0||lsEditIndex>=0){showToast('수정 중인 내용을 저장하거나 취소한 뒤 검사해 주세요.');window.playSound?.('error');return;}
     create();opener=document.activeElement;++_sheetImportSeq;clearTimeout(autoPlayTimer);
     try{const saved=JSON.parse(safeStorage.getItem(ACCEPTED_KEY)||'[]');accepted=new Set(Array.isArray(saved)?saved.filter(x=>typeof x==='string').map(normalize):[]);}catch(_error){accepted=new Set();}
     mode='duplicates';scanState='idle';findings=[];checked.clear();editing=null;deleting=null;busy=false;ui.editor.hidden=true;ui.message.textContent='';
@@ -69,6 +79,7 @@
   function close(){
     if(!isOpen()||!discard())return;
     ++sequence;ui.dialog.close();editing=null;deleting=null;busy=false;
+    window.playSound?.('esc');
     if(opener?.isConnected)opener.focus({preventScroll:true});
     if(autoPlay&&currentIndex>=0)scheduleAutoPlay();
   }
@@ -103,7 +114,7 @@
     window.playSound?.('toggle');
   }
   function position(excludeWord=null){
-    const top=ui.dialog.getBoundingClientRect().top,bottom=ui.dialog.getBoundingClientRect().bottom;
+    const {top,bottom}=ui.dialog.getBoundingClientRect();
     const anchors=[...ui.results.querySelectorAll('.wa-entry')].flatMap(element=>{
       const rect=element.getBoundingClientRect(),word=rowWords.get(element);
       return word&&word!==excludeWord&&rect.bottom>top&&rect.top<bottom?[{word,offset:rect.top-top}]:[];
@@ -199,10 +210,14 @@
     if(editing||busy)return;
     snapshot();const token=++sequence;findings=[];checked.clear();progress=0;limit=80;scanError='';scanState='running';deleting=null;ui.message.textContent='';render();
     const current=()=>token===sequence&&isOpen()&&mode==='spelling';
-    if(!window.WordSpelling){scanState='error';scanError='검사 모듈을 불러오지 못했습니다. 연결 후 앱을 새로고침해 주세요.';render();return;}
+    if(!window.WordSpelling){scanState='error';scanError='검사 모듈을 불러오지 못했습니다. 연결 후 앱을 새로고침해 주세요.';render();window.playSound?.('error');return;}
+    // A fast check needs only the result cue. Ignore late callbacks from
+    // cancelled checks, including after closing and reopening this dialog.
+    setTimeout(()=>{if(current()&&scanState==='running'&&progress*2<entries.length)window.playSound?.('search');},250);
     let english=true,errorMessage='';
     try{await WordSpelling.ready();}catch(_error){english=false;errorMessage='영어 사전을 불러오지 못했습니다. 연결 후 다시 시도해 주세요. 한글 표현 결과만 확인할 수 있습니다.';}
     if(!current())return;
+    let lastYield=performance.now(),lastPaint=lastYield;
     for(const entry of entries){
       if(!current())return;
       const issues=WordSpelling.checkKorean(entry.kor).map(issue=>({...issue,field:'kor'}));
@@ -213,10 +228,17 @@
       if(!current())return;
       if(entry.word.eng===entry.eng&&entry.word.kor===entry.kor){if(issues.length)findings.push({entry,issues});checked.set(entry.word,{eng:entry.eng,kor:entry.kor});}
       progress=checked.size;
-      if(progress%8===0){renderKeepingPosition();await new Promise(resolve=>setTimeout(resolve,0));}
+      // Yield regularly for cancellation, but don't rebuild the results and
+      // measure every visible row for every eight words in a large dictionary.
+      const now=performance.now();
+      if(now-lastYield>=10){
+        if(now-lastPaint>=80){renderKeepingPosition();lastPaint=performance.now();}
+        await new Promise(resolve=>setTimeout(resolve,0));
+        lastYield=performance.now();
+      }
     }
     if(!current())return;scanError=errorMessage;scanState=english?'done':'error';snapshot();renderKeepingPosition();
-    if(scanState==='done')window.playSound?.('done');
+    window.playSound?.(scanState==='done'?'done':'error');
   }
   function startEdit(index){
     if(scanState==='running'||busy||!discard())return;
@@ -230,16 +252,16 @@
   async function saveEdit(){
     if(!editing||busy)return;
     const entry=editing,eng=ui.eng.value.trim(),kor=ui.kor.value.trim();
-    if(!eng||!kor){ui.editError.textContent='영어와 뜻을 모두 입력해 주세요.';return;}
-    if(!currentEntry(entry)){ui.editError.textContent='단어가 변경되었습니다. 입력을 복사해 두고 다시 확인해 주세요.';return;}
+    if(!eng||!kor){reportError(ui.editError,'영어와 뜻을 모두 입력해 주세요.');return;}
+    if(!currentEntry(entry)){reportError(ui.editError,'단어가 변경되었습니다. 입력을 복사해 두고 다시 확인해 주세요.');return;}
     const collisions=normalizeHeadword(eng)!==normalizeHeadword(entry.eng)?findWordDuplicates(eng,entry.word):[];
-    if(collisions.length){ui.editError.textContent='이미 등록된 단어입니다: '+collisions.map(e=>e.deckName+' '+e.number+'번').join(', ');return;}
+    if(collisions.length){reportError(ui.editError,'이미 등록된 단어입니다: '+collisions.map(e=>e.deckName+' '+e.number+'번').join(', '));return;}
     entry.word.eng=eng;entry.word.kor=kor;
     const active=decks.find(deck=>deck.id===activeDeckId),previousWords=active?.words;
     if(active)active.words=words;
     if(!saveDecks()){
       entry.word.eng=entry.eng;entry.word.kor=entry.kor;if(active)active.words=previousWords;
-      ui.editError.textContent='저장하지 못했습니다. 입력은 유지되어 있으니 다시 시도해 주세요.';return;
+      reportError(ui.editError,'저장하지 못했습니다. 입력은 유지되어 있으니 다시 시도해 주세요.');return;
     }
     ++_sheetImportSeq;const token=++sequence,savedPosition=editPosition,previousState=scanState;
     busy=true;cancelEdit(false);snapshot();ui.message.textContent=previousState==='idle'?'단어를 수정했습니다.':'수정한 항목만 다시 확인하는 중…';render();
@@ -262,13 +284,14 @@
     if(busy||scanState==='running'||!discard())return;
     const entry=entries[index];if(!entry)return;
     cancelEdit(false);deleting=entry;deleteError='';renderKeepingPosition();
+    window.playSound?.('expand');
     ui.results.querySelector('.wa-delete-confirm')?.scrollIntoView({block:'nearest',behavior:'smooth'});
   }
   function deleteEntry(){
     if(!deleting||busy||scanState==='running')return;
     const entry=deleting,saved=position(entry.word),viewed=words[currentIndex]||null;
     const result=removeAuditedWord(entry);
-    if(!result.ok){deleteError=result.error;renderKeepingPosition(saved);return;}
+    if(!result.ok){deleteError=result.error;renderKeepingPosition(saved);window.playSound?.('error');return;}
     ++sequence;++_sheetImportSeq;deleting=null;deleteError='';
     if(result.isActive){currentIndex=viewed&&viewed!==entry.word?words.indexOf(viewed):-1;afterWordsRemoved();if(currentIndex<0)resetCardView();saveRangeMemo();}
     snapshot();ui.message.textContent=entry.deckName+'의 항목을 삭제했습니다. 다른 위치의 단어는 유지됩니다.';
@@ -283,7 +306,7 @@
     }
   }
   function saveAccepted(next){
-    if(!safeStorage.setItem(ACCEPTED_KEY,JSON.stringify([...next].sort()))){ui.message.textContent='유지할 표기를 저장하지 못했습니다. 다시 시도해 주세요.';return false;}
+    if(!safeStorage.setItem(ACCEPTED_KEY,JSON.stringify([...next].sort()))){reportError(ui.message,'유지할 표기를 저장하지 못했습니다. 다시 시도해 주세요.');return false;}
     accepted=next;return true;
   }
   function acceptIssue(index,issueIndex){

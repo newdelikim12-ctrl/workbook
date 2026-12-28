@@ -2,15 +2,20 @@
 (function(){
 'use strict';
 const PAGE_SIZE=80;
+const dateFormat=new Intl.DateTimeFormat('ko-KR',{year:'numeric',month:'2-digit',day:'2-digit'});
 let root=null,ui=null,shown=PAGE_SIZE,busy=false,lastEntries=[],detailOpen=new Set();
 const make=(tag,cls,text)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=text;return el;};
 function button(label,action,id,cls='war-button'){const b=make('button',cls,label);b.type='button';b.dataset.warAction=action;if(id)b.dataset.warId=id;return b;}
 function archiveIcon(){const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');for(const [name,value]of Object.entries({class:'ic war-heading-icon',viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'2','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true',focusable:'false'}))svg.setAttribute(name,value);for(const d of['M3 3h18v4H3z','M5 7v14h14V7','M10 11h4']){const path=document.createElementNS(ns,'path');path.setAttribute('d',d);svg.append(path);}return svg;}
-function message(text,error=false){if(!ui)return;ui.status.textContent=text||'';ui.status.classList.toggle('war-error',error);}
+function message(text,error=false,silent=false){
+ if(!ui)return;
+ ui.status.textContent=text||'';ui.status.classList.toggle('war-error',error);
+ if(error&&!silent)window.playSound?.('error');
+}
 function plain(value){return typeof value==='string'?value:'';}
 function examples(word){const a=Array.isArray(word.example)?word.example:word.example?[word.example]:[];return a.filter(v=>typeof v==='string'&&v.trim());}
 function notes(word){const a=Array.isArray(word.note)?word.note:word.note?[word.note]:[];return a.map(v=>typeof v==='string'?{eng:'',kor:v}:v&&typeof v==='object'?{eng:plain(v.eng),kor:plain(v.kor)}:{eng:'',kor:''}).filter(v=>v.eng||v.kor);}
-function dateLabel(value){const d=new Date(value);return Number.isNaN(d.getTime())?'날짜 정보 없음':d.toLocaleDateString('ko-KR',{year:'numeric',month:'2-digit',day:'2-digit'});}
+function dateLabel(value){const d=new Date(value);return Number.isNaN(d.getTime())?'날짜 정보 없음':dateFormat.format(d);}
 function canChange(){
  if(busy)return false;
  if((typeof anyDialogOpen==='function'&&anyDialogOpen())||(typeof editIndex!=='undefined'&&editIndex>=0)||(typeof lsEditIndex!=='undefined'&&lsEditIndex>=0)){
@@ -34,17 +39,19 @@ function rememberDetails(){if(!ui)return;for(const d of ui.list.querySelectorAll
 function readEntries(){if(typeof getWrongArchiveEntries!=='function')throw Error('보관함이 아직 준비되지 않았어요. 새로고침한 뒤 다시 열어 주세요.');const entries=getWrongArchiveEntries();if(!Array.isArray(entries))throw Error('보관함 자료를 읽지 못했어요.');return entries;}
 function render(){
  if(!mount())return;
- rememberDetails();ui.toggleButton.setAttribute('aria-expanded',String(ui.content.classList.contains('open')));
+ ui.toggleButton.setAttribute('aria-expanded',String(ui.content.classList.contains('open')));
  try{
   lastEntries=readEntries();const valid=new Set(lastEntries.map(e=>e.id));detailOpen=new Set([...detailOpen].filter(id=>valid.has(id)));
   ui.count.textContent='('+lastEntries.length+')';ui.restoreAll.textContent='전체 복구 ('+lastEntries.length+')';ui.deleteAll.textContent='전체 완전 삭제 ('+lastEntries.length+')';ui.restoreAll.disabled=busy||!lastEntries.length;ui.deleteAll.disabled=busy||!lastEntries.length;
   if(ui.content.classList.contains('open'))renderEntries();
+  return true;
  }catch(err){
-  lastEntries=[];ui.count.textContent='(읽기 오류)';ui.restoreAll.disabled=true;ui.deleteAll.disabled=true;ui.summary.textContent='';ui.list.replaceChildren(make('p','war-empty','보관함을 불러오지 못했어요. 기존 자료는 변경하지 않았습니다.'));ui.list.append(button('다시 불러오기','retry',null,'war-button'));ui.more.hidden=true;message(err?.message||'자료를 읽지 못했어요. 다시 시도해 주세요.',true);
+  lastEntries=[];ui.count.textContent='(읽기 오류)';ui.restoreAll.disabled=true;ui.deleteAll.disabled=true;ui.summary.textContent='';ui.list.replaceChildren(make('p','war-empty','보관함을 불러오지 못했어요. 기존 자료는 변경하지 않았습니다.'));ui.list.append(button('다시 불러오기','retry',null,'war-button'));ui.more.hidden=true;message(err?.message||'자료를 읽지 못했어요. 다시 시도해 주세요.',true,true);
+  return false;
  }
 }
 function renderEntries(){
- if(!ui)return;rememberDetails();const active=document.activeElement,hadFocus=ui.list.contains(active),focusAction=active?.dataset?.warAction,focusId=active?.dataset?.warId;const q=ui.search.value.trim().toLocaleLowerCase();const filtered=lastEntries.filter(e=>!q||[e.word?.eng,e.word?.kor,e.deckName].some(v=>String(v||'').toLocaleLowerCase().includes(q)));
+ if(!ui)return;rememberDetails();const active=document.activeElement,hadFocus=ui.list.contains(active),focusAction=active?.dataset?.warAction,focusId=active?.dataset?.warId;const q=ui.search.value.trim().toLocaleLowerCase();const filtered=q?lastEntries.filter(e=>[e.word?.eng,e.word?.kor,e.deckName].some(v=>String(v||'').toLocaleLowerCase().includes(q))):lastEntries;
  ui.summary.textContent='전체 '+lastEntries.length+'개'+(q?' · 검색 결과 '+filtered.length+'개':'')+' · 전체 버튼은 검색과 관계없이 모든 보관 단어에 적용됩니다.';ui.list.replaceChildren();
  if(!filtered.length)ui.list.append(make('p','war-empty',lastEntries.length?'검색 결과가 없어요. 다른 단어나 오답노트 이름으로 찾아보세요.':'보관 중인 단어가 없어요. 오답노트에서 지운 단어가 여기에 모입니다.'));
  for(const entry of filtered.slice(0,shown)){
@@ -57,13 +64,18 @@ function renderEntries(){
  if(hadFocus){const next=[...ui.list.querySelectorAll('button')].find(b=>b.dataset.warAction===focusAction&&b.dataset.warId===focusId);(next&&!next.disabled?next:ui.toggleButton).focus({preventScroll:true});}
 }
 function mutation(kind,ids){
- if(busy)return;busy=true;render();let result;
+ // The storage transaction is synchronous. No need to rebuild every archive
+ // card with disabled controls only to replace them in the same event.
+ if(busy)return;busy=true;let result;
  try{result=kind==='restore'?restoreWrongArchive(ids.slice()):purgeWrongArchive(ids.slice());}catch(err){busy=false;render();message(err?.message||'저장하지 못했어요. 다시 시도해 주세요.',true);return;}
  busy=false;
  if(!result||!result.ok){render();message(result?.error||result?.message||'자료가 변경되었거나 저장하지 못했어요. 다시 확인해 주세요.',true);return;}
  const count=Number(kind==='restore'?result.restoredCount:result.purgedCount)||0;
- let refreshFailed=false;try{window.afterWrongArchiveChange?.(result);}catch(err){refreshFailed=true;}
- render();
+ let refreshFailed=false;
+ try{
+  if(window.afterWrongArchiveChange)window.afterWrongArchiveChange(result); // also renders the archive
+  else render();
+ }catch(err){refreshFailed=true;render();}
  if(count>0){
   message((kind==='restore'?count+'개 단어를 원래 오답노트로 복구했어요.':count+'개 단어를 보관함에서 완전히 삭제했어요.')+(refreshFailed?' 화면을 다시 열어 변경 내용을 확인해 주세요.':''));
   window.playSound?.(kind==='restore'?'restore':'delete');
@@ -77,7 +89,12 @@ function onClick(e){
   if(typeof toggle==='function')toggle('wrongArchiveBox',ui.heading);else{ui.content.classList.toggle('open');ui.heading.classList.toggle('open-arrow',ui.content.classList.contains('open'));}
   ui.toggleButton.setAttribute('aria-expanded',String(ui.content.classList.contains('open')));return;
  }
- if(action==='more'){shown+=PAGE_SIZE;renderEntries();return;}if(action==='retry'){render();return;}if(!canChange())return;
+ if(action==='more'){shown+=PAGE_SIZE;renderEntries();window.playSound?.('expand');return;}
+ if(action==='retry'){
+  if(render()){message('');window.playSound?.('restore');}else window.playSound?.('error');
+  return;
+ }
+ if(!canChange())return;
  let entries;try{entries=readEntries();}catch(err){message(err?.message||'자료를 읽지 못했어요.',true);return;}
  const all=action==='restore-all'||action==='purge-all',selected=all?entries:entries.filter(x=>x.id===b.dataset.warId),ids=selected.map(x=>x.id);
  if(!ids.length){render();message('대상 단어가 이미 변경되었어요. 다시 확인해 주세요.',true);return;}

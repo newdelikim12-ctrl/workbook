@@ -206,6 +206,7 @@ function tabsSetup(){
     importGoogleSheet:options=>{imports.push(plain(options));return {saved:true};}
   });
   vm.runInContext(sourceBetween('function parseSheetId(','function parseSheetGid('),context);
+  vm.runInContext(sourceBetween('function feedbackAlert(','// ===== 앱 자체 확인창'),context);
   vm.runInContext(sourceBetween('let detectedTabs=','// HTML에서 시트 탭'),context);
   vm.runInContext('function renderSheetTabs(tabs){detectedTabs=tabs||[];captureRender(detectedTabs);}',context);
   vm.runInContext(sourceBetween('function importSheetTab(','function importManualSheet('),context);

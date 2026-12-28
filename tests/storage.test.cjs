@@ -146,7 +146,7 @@ function cardDisplaySetup(wordRecords=[],initial){
   const unexpectedFetch=url=>{requests.push(url);throw Error('Card display must not request generated information');};
   Object.assign(s.context,{currentIndex:-1,cardHistory:[],recentSeen:[],cardDir:'e2k',bothMode:false,lastMode:'all',
     autoPlay:false,autoSpeak:false,flipSpeak:false,autoPlaySpeed:3,fetch:unexpectedFetch,fetchT:unexpectedFetch,
-    fitCardExample(){},updateSearchNotes(){},playSound(){},icon:()=>'',startCardTimer(){},updateBothModeBtn(){},updateCardDirBtn(){},
+    stopPronunciation(){},fitCardExample(){},updateSearchNotes(){},playSound(){},icon:()=>'',startCardTimer(){},updateBothModeBtn(){},updateCardDirBtn(){},
     updateAutoSpeakBtn(){},updateAutoPlayBtn(){},updateSpeakBtns(){},updateCardUndoBtn(){}});
   s.context.document.getElementById=element;
   for(const [start,end] of [
@@ -311,6 +311,26 @@ test('effects wait for mobile audio resume before scheduling sound',async()=>{
   const s=audioSetup();const pending=s.run('playSound("tap")');
   assert.equal(s.played.length,0);s.instances[0].finish();await pending;
   assert.deepEqual(s.played,['running']);
+});
+test('delayed audio unlock drops stale cues and immediately accepts a fresh gesture',async()=>{
+  const s=audioSetup();
+  s.run('let now=0; Date.now=()=>now');
+  const pending=s.run('playSound("next")');
+  s.run('now=401');s.instances[0].finish();await pending;
+  assert.equal(s.played.length,0);
+  await s.run('playSound("next")');assert.ok(s.played.length>0);
+});
+test('tiny repeated controls are debounced without swallowing a different gesture or a later press',async()=>{
+  const s=audioSetup('running');
+  for(const name of ['format','select','clear','zoom']){
+    const before=s.played.length;
+    await s.run(`playSound("${name}")`);
+    const expected=s.played.length;assert.ok(expected>before);
+    await s.run(`playSound("${name}")`);assert.equal(s.played.length,expected);
+    s.instances[0].currentTime+=0.05;
+    await s.run(`playSound("${name}")`);assert.ok(s.played.length>expected);
+    assert.ok(s.run('activeEffects.size')<=4);
+  }
 });
 test('interrupted audio resumes and concurrent effects share the request',async()=>{
   const s=audioSetup('interrupted');const first=s.run('playSound("tap")'),second=s.run('playSound("tap")');
@@ -514,7 +534,7 @@ test('switching decks keeps restored study ranges visible and filters the same n
   };
   Object.assign(s.context,{rangeMemo:{b:[11,20]},rangeFrom:null,rangeTo:null,RANGE_STEPS:[10],rangeStepIdx:0,
     lsPeeked:new Set(),lsSelected:new Set(),wlSelected:new Set(),
-    render(){},renderDeckPanel(){},renderRecentDecks(){},showCardActions(){},showTab(){},scrollStudySession(){}});
+    stopPlayback(){},render(){},renderDeckPanel(){},renderRecentDecks(){},showCardActions(){},showTab(){},scrollStudySession(){}});
   s.context.document.getElementById=element;
   for(const [start,end] of [
     ['function clampRange(','function bulkDelete('],
@@ -534,6 +554,7 @@ test('opening an editor during an autoplay countdown pauses completion until the
   const timers=new Map();let nextTimer=0,open=false,advances=0;
   const word={mastered:false};
   const context=vm.createContext({autoPlay:true,currentIndex:0,autoPlaySpeed:3,autoPlayTimer:null,
+    document:{hidden:false},editIndex:-1,lsEditIndex:-1,
     clearTimeout:id=>timers.delete(id),setTimeout:(fn,ms)=>{const id=++nextTimer;timers.set(id,{fn,ms});return id;},
     anyDialogOpen:()=>open,nextCard:()=>{word.mastered=true;advances++;}});
   vm.runInContext(app.slice(app.indexOf('function scheduleAutoPlay('),app.indexOf('function toggleAutoPlay(')),context);
@@ -1128,7 +1149,7 @@ function wordEditorSetup(){
     example:['First.','Second.'],note:[{eng:'kitten',kor:'새끼'}]}],stats:{},dupes:[]}]),activeDeckId:'a'});
   const examples=[],classes=new Set(),modal={classList:{contains:name=>classes.has(name),
     add:name=>classes.add(name),remove:name=>classes.delete(name)}};
-  Object.assign(s.elements,{wordEditBack:modal,wordEditEng:{value:''},wordEditKor:{value:''},
+  Object.assign(s.elements,{wordEditBack:modal,wordEditEng:{value:'',focus(){},select(){}},wordEditKor:{value:''},
     wordEditExRows:{set innerHTML(value){examples.length=0;},querySelectorAll:()=>examples},
     front:{innerText:''},back:{innerText:''},card:{classList:{contains:()=>false}}});
   s.context.document.querySelectorAll=selector=>selector==='#wordEditExRows textarea'?examples:s.rows;
@@ -1395,7 +1416,7 @@ test('manual registration blocks ordinary-deck English but allows words found on
   assert.equal(s.data.get('decks'),disk);assert.equal(s.writes.length,writes);
   assert.ok([...s.alerts,...s.toasts].some(message=>message.includes('다른 단어장 1번')));
   assert.equal(s.elements.eng.value,' ＤＯＧ ');assert.equal(s.elements.exampleInput.value,'Keep draft.');
-  assert.deepEqual(s.sounds,[]);assert.equal(s.renders,0);
+  assert.deepEqual(s.sounds,['error']);assert.equal(s.renders,0);
   const wrong=s.run('JSON.stringify(decks[2])');
   register('LOOK\n  AFTER','새로 등록한 뜻');
   assert.equal(s.run('words.length'),2);assert.equal(s.run('normalizeHeadword(words[1].eng)'),'look after');
@@ -1483,7 +1504,7 @@ test('Google Sheet duplicate reporting names the skipped foreign deck and word n
   assert.equal(result.skipped[0].locations[0].deckName,'B');assert.equal(result.skipped[0].locations[0].number,1);
   assert.equal(s.run('JSON.stringify(decks[1])'),foreign);assert.equal(s.run('words.length'),1);
   assert.ok(s.alerts.some(message=>message.includes('중복 입력 1행 제외')&&message.includes('등록 위치: B 1번')));
-  assert.deepEqual(s.sounds,[]);
+  assert.deepEqual(s.sounds,['boundary']);
 });
 test('intentional wrong-notebook copies remain separate from proactive registration screening',()=>{
   const initial={decks:JSON.stringify([

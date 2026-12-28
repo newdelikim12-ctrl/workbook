@@ -82,13 +82,19 @@ def run(context, base):
     next_item = dialog.locator('#exampleLookupNext')
     text = dialog.locator('#exampleLookupText')
 
+    def cues(*expected):
+        actual = page.evaluate('cues.splice(0)')
+        assert actual == list(expected), (actual, expected)
+
     def offer(index):
         before = len(requests)
+        page.evaluate('()=>{window.cues??=[];window.playSound=name=>cues.push(name)}')
         page.evaluate('i => showWord(words[i],i,true,true)', index)
         add.tap()
         expect(dialog).to_be_visible()
         expect(search).to_be_enabled()
         expect(dialog).to_contain_text('Tatoeba')
+        cues('expand')
         assert len(requests) == before
 
     def snapshot():
@@ -99,6 +105,7 @@ def run(context, base):
     offer(0)
     page.keyboard.press('Escape')
     expect(dialog).to_be_hidden()
+    cues('esc')
     assert not requests and snapshot() == original
 
     # A failed request and a cancelled in-flight lookup cannot mutate the deck.
@@ -110,6 +117,7 @@ def run(context, base):
     expect(save).not_to_be_visible()
     cancel.tap()
     expect(dialog).to_be_hidden()
+    cues('search', 'error', 'esc')
     offer(2)
     # A worker-controlled page sees the request only after its worker replies.
     with context.expect_event('request', lambda r: r.url.startswith(API)):
@@ -121,6 +129,7 @@ def run(context, base):
     pending.pop().fulfill(json={'data': [late]}, headers=HEADERS)
     page.evaluate('() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
     expect(dialog).to_be_hidden()
+    cues('search', 'esc')
     assert snapshot() == original
 
     # Preview is independent of saving. Cycling wraps and skips duplicate results.
@@ -134,12 +143,15 @@ def run(context, base):
     assert text.inner_text() in (BY['text'], CC0['text']) and text.inner_text() != first
     next_item.tap()
     expect(text).to_have_text(first)
+    cues('search', 'next', 'next')
     if first != BY['text']:
         next_item.tap()
+        cues('next')
     assert snapshot() == original
     save.tap()
     expect(dialog).to_be_hidden()
     page.wait_for_function('exList(words[0]).length===2')
+    cues('memoSave')
     assert page.evaluate('exList(words[0])') == [ORIGINAL, BY['text']]
     expect(page.locator('#cardExample')).to_be_hidden()
 
@@ -150,6 +162,7 @@ def run(context, base):
     expect(text).to_have_text(CC0['text'])
     save.tap()
     page.wait_for_function('exList(words[0]).length===3')
+    cues('search', 'memoSave')
     assert [term for term, _ in requests] == ['thermodynamics', 'water bottle', 'serendipity', 'serendipity']
     for _, req in requests:
         params = parse_qs(urlsplit(req.url).query)
@@ -158,6 +171,14 @@ def run(context, base):
         assert params['lang'] == ['eng'] and params['showtrans'] == ['none']
         assert set(params) <= {'q', 'lang', 'limit', 'sort', 'word_count', 'is_orphan',
                                'is_unapproved', 'showtrans', 'license'}, params
+
+    # No new results after both examples were saved. Closing on a card switch is silent.
+    offer(0)
+    search.tap()
+    expect(cancel).to_have_text('닫기')
+    page.evaluate('showWord(words[1],1,true,true)')
+    expect(dialog).to_be_hidden()
+    cues('search', 'boundary')
     assert page.evaluate("""async () => {
         for (const name of await caches.keys()) {
             if ((await (await caches.open(name)).keys()).some(req =>
