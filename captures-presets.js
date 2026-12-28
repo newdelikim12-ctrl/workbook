@@ -4,12 +4,13 @@
  const key='captureNotebook.presets';
  const numbered='1.';
  const markers=Object.freeze(['■','*','#','',numbered,'□','○','●','-','•','▷','▶','◆','◇','※','✓']);
- const keys=Object.freeze(['1','2','3','R']);
+ const keys=Object.freeze(['1','2','3','4','5']);
  const defaults=[
   {marker:'■',indent:0,delta:5,bold:true},
   {marker:'*',indent:4,delta:0,bold:false},
   {marker:'#',indent:1,delta:0,bold:false},
-  {marker:'',indent:4,delta:0,bold:false}
+  {marker:'',indent:4,delta:0,bold:false},
+  {marker:'',indent:0,delta:0,bold:false}
  ];
  const previousDefaults=[
   {marker:'■',indent:0,delta:10,bold:true},
@@ -27,7 +28,9 @@
  function valid(value){
   if(Array.isArray(value))return validRows(value,previousDefaults.length);
   if(!value||Object.keys(value).length!==2)return false;
-  return value.version===2?validRows(value.rows,3):[3,4].includes(value.version)&&validRows(value.rows,defaults.length);
+  if(value.version===2)return validRows(value.rows,3);
+  if(value.version===3||value.version===4)return validRows(value.rows,4);
+  return value.version===5&&validRows(value.rows,defaults.length);
  }
  function read(){
   try{
@@ -75,7 +78,7 @@
      <h3 id="cnPresetTitle" class="cn-dialog-title">말머리 서식</h3>
      <button type="button" id="cnPresetDefaults" class="cn-text-button">기본값 복원</button>
     </div>
-    <p class="cn-preset-help">커서를 둔 줄이나 선택한 여러 줄에 단축키로 적용하세요.</p>
+    <p class="cn-preset-help">커서를 둔 줄이나 선택한 여러 줄에 적용하세요. 4번은 Alt + R로도 쓸 수 있어요.</p>
     <div class="cn-preset-preview"></div>
     <div class="cn-preset-grid">
      <div class="cn-preset-labels" aria-hidden="true">
@@ -138,7 +141,7 @@
     indent.value=value.indent;
     delta.value=value.delta;
     bold.setAttribute('aria-pressed',String(value.bold));
-    const label=['핵심 내용','세부 사항','보충 설명','세부 내용'][i];
+    const label=['핵심 내용','세부 사항','보충 설명','세부 내용','일반 본문'][i];
     const plain=plainIndent(value.marker);
     text.textContent=(plain?' '.repeat(value.indent):'')+(value.marker?value.marker+' ':'')+label;
     text.style.whiteSpace='pre-wrap';
@@ -161,7 +164,7 @@
   form.querySelector('.cn-outline').onclick=()=>{dialog.close();window.playSound?.('esc');};
   form.onsubmit=event=>{
    event.preventDefault();
-   const settings={version:4,rows:draft};
+   const settings={version:5,rows:draft};
    if(!valid(settings)){error.textContent='말머리 서식을 확인해 주세요.';return;}
    try{localStorage.setItem(key,JSON.stringify(settings));}
    catch(_){window.playSound?.('error');error.textContent='서식을 저장하지 못했어요. 저장 공간을 확인해 주세요.';return;}

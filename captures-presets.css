@@ -15,6 +15,11 @@
 #cnPresetSettings .cn-preset-grid button{font-size:16px;font-weight:800;color:var(--muted);background:var(--h3-bg)}
 #cnPresetSettings .cn-preset-grid button[aria-pressed=true]{color:var(--accent);background:var(--accent-tint);border-color:var(--accent)}
 #cnPresetSettings .cn-dialog-error:empty{display:none}
+@media(max-height:740px){
+ #cnPresetSettings .cn-preset-preview{margin-block:8px;padding-block:6px}
+ #cnPresetSettings .cn-preset-preview>div{min-height:26px}
+ #cnPresetSettings .cn-preset-grid{gap:5px}
+}
 @media(max-width:360px){
  #cnPresetSettings .cn-preset-grid>div{grid-template-columns:25px 1fr 1.35fr 1.35fr 40px;gap:4px}
  #cnPresetSettings .cn-preset-grid select{padding-inline:1px}

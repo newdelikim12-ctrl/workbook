@@ -694,7 +694,7 @@ function sentenceBody(item){
   format(start,end,command){
    const onlyFormatting=text===item.text&&start!==end;
    const before=snapshot(text,style,start,end);
-   const next=formatDraft(text,style,start,end,command);
+   const next=formatDraft(text,style,start,end,command,-1,window.CaptureStore.sentenceSizes.initial);
    text=next.text;
    if(history.push(before,snapshot(text,style,next.start,next.end)))cue('format');
    paint();reselectMemo(input,next.start,next.end);change();
@@ -962,8 +962,8 @@ function renderMemo(element,text,style){
 function outlineShortcut(e){
  if(!e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||e.isComposing||e.keyCode===229)return;
  if(e.code==='KeyR'||e.key==='ㄱ'||e.key.toLowerCase()==='r')return {slot:4};
- const digit=/^(?:Digit|Numpad)([123])$/.exec(e.code)?.[1];
- const slot=Number(digit||(/^[123]$/.test(e.key)?e.key:0));
+ const digit=/^(?:Digit|Numpad)(\d)$/.exec(e.code)?.[1]||e.key;
+ const slot=window.CapturePresets.keys.indexOf(digit)+1;
  if(slot)return {slot};
 }
 function lineMarker(line){
@@ -997,10 +997,14 @@ function numberedBreak({text,style,start,end}){
  compactRuns(next.style,runs);
  return next;
 }
-function outlineLines(text,style,start,end,slot,maxLength=-1){
+function plainPreset(preset){
+ return preset&&!preset.marker&&!preset.indent&&!preset.delta&&!preset.bold;
+}
+function outlineLines(text,style,start,end,slot,maxLength,initialSize){
  const preset=slot&&window.CapturePresets.read()[slot-1];
+ const reset=plainPreset(preset);
  const {min,max}=window.CaptureStore.memoSizes;
- const size=preset?Math.min(max,Math.max(min,style.memoSize+preset.delta)):style.memoSize;
+ const size=reset?initialSize:Math.min(max,Math.max(min,style.memoSize+(preset?.delta||0)));
  const first=start?text.lastIndexOf('\n',start-1)+1:0;
  const numbered=preset?.marker===window.CapturePresets.numbered;
  const indent=preset?' '.repeat(preset.indent):'';
@@ -1029,7 +1033,7 @@ function outlineLines(text,style,start,end,slot,maxLength=-1){
  while(at<=stop){
   const newline=text.indexOf('\n',at),to=newline<0?text.length:newline;
   const line=text.slice(at,to),old=lineMarker(line);
-  if(preset?(start===end||line.trim()):old){
+  if(preset?(reset||start===end||line.trim()):old){
    const marker=numbered?number+'.':preset?.marker;
    const prefix=indent+(marker?marker+' ':'');
    if(numbered)number++;
@@ -1053,11 +1057,16 @@ function outlineLines(text,style,start,end,slot,maxLength=-1){
   window.showToast?.('말머리를 포함해 '+maxLength+'자까지 입력할 수 있어요.');
   return null;
  }
+ // Reset the base for a whole field (including an empty one) so subsequent
+ // typing stays plain. A partial reset must leave the other lines intact.
+ if(reset&&first===0&&from===text.length){
+  style.memoSize=initialSize;style.memoBold=false;
+ }
  compactRuns(style,runs);
  return {text:value,start:positions[0],end:positions[1]};
 }
-function formatDraft(text,style,start,end,command,maxLength){
- if(command?.slot!==undefined)return outlineLines(text,style,start,end,command.slot,maxLength);
+function formatDraft(text,style,start,end,command,maxLength,initialSize=window.CaptureStore.memoSizes.initial){
+ if(command?.slot!==undefined)return outlineLines(text,style,start,end,command.slot,maxLength,initialSize);
  formatMemo(style,text,start,end,command);
  return {text,start,end};
 }
@@ -1066,10 +1075,12 @@ function updateOutlineButtons(group){
  for(const b of group.querySelectorAll('button[data-outline]')){
   const slot=Number(b.dataset.outline);
   if(!slot)continue;
-  const {marker,indent,delta,bold}=presets[slot-1];
+  const preset=presets[slot-1];
+  const {marker,indent,delta,bold}=preset;
   const numbered=marker===window.CapturePresets.numbered;
-  b.textContent=numbered?'1. 2. 3.':(marker||'→')+' '+slot;
-  b.title=slot+'번 서식 · '+(numbered?'자동 번호':marker||'기호 없음')+' · '+indent+'칸 · '+(delta?(delta>0?'+':'')+delta+'%p':'기본 크기')+(bold?' · 굵게':'')+' (Alt+'+window.CapturePresets.keys[slot-1]+')';
+  b.textContent=numbered?'1. 2. 3.':(plainPreset(preset)?'기본':marker||'→')+' '+slot;
+  const shortcut=b.getAttribute('aria-keyshortcuts').replace(' ',' / ');
+  b.title=slot+'번 서식 · '+(numbered?'자동 번호':marker||'기호 없음')+' · '+indent+'칸 · '+(delta?(delta>0?'+':'')+delta+'%p':'기본 크기')+(bold?' · 굵게':'')+' ('+shortcut+')';
   b.setAttribute('aria-label',b.title);
  }
 }
@@ -1077,10 +1088,11 @@ function outlineButtons(apply){
  const group=node('div','cn-prefix-tools');
  group.setAttribute('role','group');group.setAttribute('aria-label','말머리 서식');
  group.append(node('span','','말머리'));
- for(const slot of [1,2,3,4,0]){
+ const keys=window.CapturePresets.keys;
+ for(const slot of [...keys.map((_,i)=>i+1),0]){
   const b=node('button','',slot?'':'해제');
   b.type='button';b.dataset.outline=slot;
-  if(slot)b.setAttribute('aria-keyshortcuts','Alt+'+window.CapturePresets.keys[slot-1]);
+  if(slot)b.setAttribute('aria-keyshortcuts','Alt+'+keys[slot-1]+(slot===4?' Alt+R':''));
   else b.setAttribute('aria-label','말머리 서식 해제');
   b.addEventListener('mousedown',e=>e.preventDefault());
   b.addEventListener('click',()=>apply({slot}));
@@ -1109,8 +1121,9 @@ function memoControls(input,style,error,kind='text'){
  }
  const bold=node('button',title?'cn-title-bold':'cn-memo-bold','굵게');
  bold.type='button';bold.title='굵게 (Ctrl+B)';
+ const limits=sentence?window.CaptureStore.sentenceSizes:window.CaptureStore.memoSizes;
  const {header,row,slider,sync}=sizeControls({
-  limits:sentence?window.CaptureStore.sentenceSizes:window.CaptureStore.memoSizes,
+  limits,
   initial:style.memoSize,name:title?'titleSize':sentence?'sentenceSize':'memoSize',id:sentence?'cnSentenceSize':input.id+'-size',
   onChange:apply
  });
@@ -1124,8 +1137,10 @@ function memoControls(input,style,error,kind='text'){
   if(start===end){
    const text=input.value;
    const first=start?text.lastIndexOf('\n',start-1)+1:0;
-   const last=text.indexOf('\n',start);
-   if(lineMarker(text.slice(first)))return {start:first,end:last<0?text.length:last,line:true};
+   const newline=text.indexOf('\n',start),last=newline<0?text.length:newline;
+   if(lineMarker(text.slice(first))||last>first&&style.memoRuns.some(run=>run.start<=first&&run.end>=last)){
+    return {start:first,end:last,line:true};
+   }
   }
   return {start,end};
  }
@@ -1146,7 +1161,7 @@ function memoControls(input,style,error,kind='text'){
  function apply(command,sliderEvent){
   const before=current();
   const range=command?.slot!==undefined?before:styleRange();
-  const next=formatDraft(input.value,style,range.start,range.end,command,input.maxLength);
+  const next=formatDraft(input.value,style,range.start,range.end,command,input.maxLength,limits.initial);
   if(!next)return;
   const after=range.line?current():snapshot(next.text,style,next.start,next.end);
   if(history.push(before,after,drag)&&!sliderEvent)cue('format');
