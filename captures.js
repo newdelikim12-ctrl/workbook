@@ -905,14 +905,16 @@ function renderMemo(element,text,style){
  const weight=bold=>title?(bold?'900':'600'):(bold?'750':'400');
  element.style.setProperty('--cn-memo-weight',weight(style.memoBold));
  const fragment=document.createDocumentFragment();
- // The saved text uses one ordinary space per indent. Widen just these
- // spaces in the rendered note, keeping DOM range and clipboard offsets.
+ // Widen indents before symbols only. Plain indents should look exactly
+ // like the same number of typed spaces, including in the editing preview.
  function appendText(parent,start,end){
   const part=text.slice(start,end);
   let at=0;
   for(const m of part.matchAll(/^ {1,4}(?=\S)/gm)){
    const pos=start+m.index;
-   if(pos&&text[pos-1]!=='\n'||!lineMarker(text.slice(pos)))continue;
+   if(pos&&text[pos-1]!=='\n')continue;
+   const marker=window.CapturePresets.markerInfo(text.slice(pos));
+   if(!marker||marker.plain)continue;
    if(at<m.index)parent.append(part.slice(at,m.index));
    parent.append(node('span','cn-outline-indent',m[0]));
    at=m.index+m[0].length;
@@ -935,6 +937,7 @@ function renderMemo(element,text,style){
 // and weight are normal saved runs, independent of future preset changes.
 function outlineShortcut(e){
  if(!e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||e.isComposing||e.keyCode===229)return;
+ if(e.code==='KeyR'||e.key==='ㄱ'||e.key.toLowerCase()==='r')return {slot:4};
  const digit=/^(?:Digit|Numpad)([123])$/.exec(e.code)?.[1];
  const slot=Number(digit||(/^[123]$/.test(e.key)?e.key:0));
  if(slot)return {slot};
@@ -1002,8 +1005,9 @@ function outlineLines(text,style,start,end,slot,maxLength=-1){
  while(at<=stop){
   const newline=text.indexOf('\n',at),to=newline<0?text.length:newline;
   const line=text.slice(at,to),old=lineMarker(line);
-  if((preset&&(start===end||line.trim()))||old){
-   const prefix=preset?indent+(numbered?number+'.':preset.marker)+' ':'';
+  if(preset?(start===end||line.trim()):old){
+   const marker=numbered?number+'.':preset?.marker;
+   const prefix=indent+(marker?marker+' ':'');
    if(numbered)number++;
    const cut=old.length||line.length-line.trimStart().length;
    const next=prefix+line.slice(cut),delta=next.length-line.length;
@@ -1040,8 +1044,8 @@ function updateOutlineButtons(group){
   if(!slot)continue;
   const {marker,indent,delta,bold}=presets[slot-1];
   const numbered=marker===window.CapturePresets.numbered;
-  b.textContent=numbered?'1. 2. 3.':marker+' '+slot;
-  b.title=slot+'번 서식 · '+(numbered?'자동 번호':marker)+' · '+indent+'칸 · '+(delta?(delta>0?'+':'')+delta+'%p':'기본 크기')+(bold?' · 굵게':'')+' (Alt+'+slot+')';
+  b.textContent=numbered?'1. 2. 3.':(marker||'→')+' '+slot;
+  b.title=slot+'번 서식 · '+(numbered?'자동 번호':marker||'기호 없음')+' · '+indent+'칸 · '+(delta?(delta>0?'+':'')+delta+'%p':'기본 크기')+(bold?' · 굵게':'')+' (Alt+'+window.CapturePresets.keys[slot-1]+')';
   b.setAttribute('aria-label',b.title);
  }
 }
@@ -1049,10 +1053,10 @@ function outlineButtons(apply){
  const group=node('div','cn-prefix-tools');
  group.setAttribute('role','group');group.setAttribute('aria-label','말머리 서식');
  group.append(node('span','','말머리'));
- for(const slot of [1,2,3,0]){
+ for(const slot of [1,2,3,4,0]){
   const b=node('button','',slot?'':'해제');
   b.type='button';b.dataset.outline=slot;
-  if(slot)b.setAttribute('aria-keyshortcuts','Alt+'+slot);
+  if(slot)b.setAttribute('aria-keyshortcuts','Alt+'+window.CapturePresets.keys[slot-1]);
   else b.setAttribute('aria-label','말머리 서식 해제');
   b.addEventListener('mousedown',e=>e.preventDefault());
   b.addEventListener('click',()=>apply({slot}));

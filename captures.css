@@ -290,3 +290,7 @@
  #captureView .cn-prefix-tools{gap:4px}
  #captureView .cn-prefix-tools button{padding-inline:7px}
 }
+@media(max-width:390px){
+ #captureView .cn-prefix-tools>span{display:none}
+ #captureView .cn-prefix-tools button{min-width:38px;padding-inline:6px}
+}

@@ -38,19 +38,27 @@ def run(page):
         dict(marker='■', indent=0, delta=5, bold=True),
         dict(marker='1.', indent=0, delta=0, bold=False),
         dict(marker='#', indent=1, delta=0, bold=False),
+        dict(marker='', indent=4, delta=0, bold=False),
     ]
     custom = dict(marker='◆', indent=2, delta=10, bold=True)
     migrated = page.evaluate("""custom => {
         const key = 'captureNotebook.presets', previous = localStorage.getItem(key);
         const legacy = [{marker:'■',indent:0,delta:10,bold:true},custom,{marker:'-',indent:2,delta:0,bold:false}];
-        localStorage.setItem(key, JSON.stringify(legacy));
-        const rows = CapturePresets.read();
-        if (localStorage.getItem(key)!==JSON.stringify(legacy)) throw Error('Unexpected preferences write');
+        const rows = [legacy, {version:2,rows:legacy}].map(settings=>{
+            if(!CapturePresets.valid(settings))throw Error('Invalid legacy backup');
+            localStorage.setItem(key, JSON.stringify(settings));
+            const result = CapturePresets.read();
+            if(localStorage.getItem(key)!==JSON.stringify(settings))throw Error('Unexpected preferences write');
+            return result;
+        });
         if (previous===null) localStorage.removeItem(key);
         else localStorage.setItem(key,previous);
         return rows;
     }""", custom)
-    assert migrated == [defaults[0], custom, defaults[2]]
+    assert migrated[0] == [defaults[0], custom, defaults[2], defaults[3]]
+    # Saved v2 choices matching even older defaults were deliberate.
+    assert migrated[1] == [dict(marker='■', indent=0, delta=10, bold=True), custom,
+                           dict(marker='-', indent=2, delta=0, bold=False), defaults[3]]
     assert page.evaluate('CapturePresets.read()') == defaults
     page.locator('#tabCapture').tap()
     page.wait_for_selector('#cnGroupChips button')
@@ -67,6 +75,8 @@ def run(page):
         field.press(f'Shift+Digit{n}')
         expect(page.locator(f'#cnEditor [data-outline="{n}"]')).to_have_attribute('aria-keyshortcuts', f'Alt+{n}')
     assert field.input_value() == '!@#'
+    fourth = page.locator('#cnEditor [data-outline="4"]')
+    expect(fourth).to_have_attribute('aria-keyshortcuts', 'Alt+R')
 
     # Number nonempty lines once, preserving decimal values and the blank line.
     lines = ['3.14 원주율', '', '둘째🌿', '셋째', '넷째', '다섯째', '여섯째', '일곱째', '여덟째', '아홉째', '열째']
@@ -83,6 +93,18 @@ def run(page):
     assert field.input_value() == numbered
     field.press('Alt+Digit3')
     assert field.input_value() == '\n'.join(' # ' + line if line else '' for line in lines)
+    indented = '\n'.join('    ' + line if line else '' for line in lines)
+    fourth.tap()
+    assert field.input_value() == indented
+    field.press('Alt+r')
+    assert field.input_value() == indented
+    page.locator('#cnEditor [data-outline="0"]').tap()
+    assert field.input_value() == original
+    # Korean keyboard without a physical KeyR code.
+    assert field.evaluate("""e => !e.dispatchEvent(new KeyboardEvent('keydown', {
+        key:'ㄱ', altKey:true, bubbles:true, cancelable:true
+    }))""")
+    assert field.input_value() == indented
     field.press('Alt+Digit2')
     assert field.input_value() == numbered
     page.locator('#cnEditor [data-outline="0"]').tap()
@@ -113,12 +135,27 @@ def run(page):
     assert field.input_value() == '■ 이전 말머리\n■ #태그'
     expect(size).to_have_value('45')
     expect(bold).to_have_attribute('aria-pressed', 'true')
+    field.press('Alt+r')
+    assert field.input_value() == '    이전 말머리\n    #태그'
+    expect(size).to_have_value('40')
+    expect(bold).to_have_attribute('aria-pressed', 'false')
+    field.press('Control+z')
+    assert field.input_value() == '■ 이전 말머리\n■ #태그'
+    expect(size).to_have_value('45')
+    expect(bold).to_have_attribute('aria-pressed', 'true')
+    field.press('Control+y')
+    assert field.input_value() == '    이전 말머리\n    #태그'
     field.press('Alt+Digit3')
     assert field.input_value() == ' # 이전 말머리\n # #태그'
     expect(size).to_have_value('40')
     expect(bold).to_have_attribute('aria-pressed', 'false')
 
     # Applying the preset before typing must also style the new text.
+    field.fill('')
+    field.press('Alt+r')
+    assert field.input_value() == '    '
+    page.keyboard.insert_text('들여쓰기')
+    assert field.input_value() == '    들여쓰기'
     field.fill('')
     field.press('Alt+Digit1')
     expect(size).to_have_value('45')
@@ -157,8 +194,11 @@ def run(page):
     assert body.text_content() == '1. Opening\n2. '
     body.press('Alt+Digit1')
     page.keyboard.insert_text('다음 줄')
+    body.press('Enter')
+    body.press('Alt+r')
+    page.keyboard.insert_text('부연 설명')
     body.press('Control+Enter')
-    sentence = '1. Opening\n■ 다음 줄'
+    sentence = '1. Opening\n■ 다음 줄\n    부연 설명'
     page.wait_for_function('async s => (await CaptureStore.listItems()).some(i=>i.text===s)', arg=sentence)
 
     # A photo title is normally trimmed. Its intentional indent must survive.
@@ -196,13 +236,27 @@ def run(page):
     check_style(note, '보존', 100, True)
     check_style(line, '1. Opening', 40, False)
     check_style(line, '■ 다음 줄', 45, True)
+    check_style(line, '    부연 설명', 40, False)
     check_style(image, ' # 표제', 100, False, 'title')
     check_style(image, '설명', 105, True, 'caption')
+
+    # A markerless photo title must also survive trimming and reload.
+    photo.locator('.cn-title-button').tap()
+    inline_title = photo.locator('.cn-title-field input')
+    inline_title.press('Alt+r')
+    assert inline_title.input_value() == '    표제'
+    inline_title.press('Enter')
+    page.wait_for_function("async () => (await CaptureStore.listItems()).some(i=>i.title==='    표제')")
 
     # The settings affect subsequent applications without rewriting old notes.
     page.locator('[data-action=preset-settings]').tap()
     settings = page.locator('#cnPresetSettings')
-    expect(settings.locator('kbd')).to_have_text(['Alt + 1', 'Alt + 2', 'Alt + 3'])
+    expect(settings.locator('kbd')).to_have_text(['Alt + 1', 'Alt + 2', 'Alt + 3', 'Alt + R'])
+    fourth_row = settings.locator('[data-preset="4"]')
+    expect(fourth_row.locator('select[name=marker]')).to_have_value('')
+    expect(fourth_row.locator('select[name=indent]')).to_have_value('4')
+    expect(fourth_row.locator('select[name=delta]')).to_have_value('0')
+    expect(fourth_row.locator('button[aria-pressed]')).to_have_attribute('aria-pressed', 'false')
     first = settings.locator('[data-preset="1"]')
     first.locator('select[name=marker]').select_option('◆')
     first.locator('select[name=indent]').select_option('1')
@@ -213,6 +267,7 @@ def run(page):
     assert page.evaluate("CapturePresets.valid(JSON.parse(localStorage.getItem('captureNotebook.presets')))")
     page.reload(wait_until='domcontentloaded')
     page.locator('#tabCapture').tap()
+    assert photo.locator('.cn-title-button').text_content() == '    표제'
     page.locator('[data-action=new-note]').tap()
     field.fill('새 서식')
     field.press('Alt+Digit1')
@@ -249,4 +304,4 @@ if __name__ == '__main__':
             assert not errors, errors
             browser.close()
         server.shutdown()
-    print('Capture presets, Alt+1–3, labels, relative font sizes, selection and reload passed.')
+    print('Capture presets, Alt+1–3, Alt+R, labels, relative font sizes, selection and reload passed.')

@@ -3,11 +3,13 @@
  'use strict';
  const key='captureNotebook.presets';
  const numbered='1.';
- const markers=Object.freeze(['■',numbered,'#','□','○','●','-','•','▷','▶','◆','◇','※','✓']);
+ const markers=Object.freeze(['■',numbered,'#','','□','○','●','-','•','▷','▶','◆','◇','※','✓']);
+ const keys=Object.freeze(['1','2','3','R']);
  const defaults=[
   {marker:'■',indent:0,delta:5,bold:true},
   {marker:numbered,indent:0,delta:0,bold:false},
-  {marker:'#',indent:1,delta:0,bold:false}
+  {marker:'#',indent:1,delta:0,bold:false},
+  {marker:'',indent:4,delta:0,bold:false}
  ];
  const previousDefaults=[
   {marker:'■',indent:0,delta:10,bold:true},
@@ -16,24 +18,29 @@
  ];
  const indents=[0,1,2,3,4];
  const sizes=Array.from({length:13},(_,i)=>i*5-20);
- function validRows(value){
-  return Array.isArray(value)&&value.length===defaults.length&&defaults.every((_,index)=>{
-   const row=value[index];
+ function validRows(value,count){
+  return Array.isArray(value)&&value.length===count&&value.every(row=>{
    return !!row&&typeof row==='object'&&Object.keys(row).length===4&&markers.includes(row.marker)
      &&indents.includes(row.indent)&&sizes.includes(row.delta)&&typeof row.bold==='boolean';
   });
  }
  function valid(value){
-  return validRows(value)||(value?.version===2&&Object.keys(value).length===2&&validRows(value.rows));
+  if(Array.isArray(value))return validRows(value,previousDefaults.length);
+  if(!value||Object.keys(value).length!==2)return false;
+  return value.version===2?validRows(value.rows,3):value.version===3&&validRows(value.rows,defaults.length);
  }
  function read(){
   try{
    const saved=JSON.parse(localStorage.getItem(key));
    if(valid(saved)){
-    if(!Array.isArray(saved))return saved.rows;
-    // Upgrade only unchanged slots. After the first new save even a deliberate
-    // choice of the previous default is retained on future loads and restores.
-    return saved.map((row,i)=>Object.keys(row).every(k=>row[k]===previousDefaults[i][k])?{...defaults[i]}:row);
+    // Keep customized slots from either three-preset format. Only the
+    // original unversioned defaults need to be upgraded in place.
+    const legacy=Array.isArray(saved),rows=legacy?saved:saved.rows;
+    return defaults.map((fallback,i)=>{
+     const row=rows[i];
+     if(!row||legacy&&Object.keys(row).every(k=>row[k]===previousDefaults[i][k]))return {...fallback};
+     return row;
+    });
    }
   }catch(_){}
   return defaults.map(row=>({...row}));
@@ -42,9 +49,16 @@
  // and numbers in ordinary text alone when replacing or clearing a preset.
  function markerInfo(line){
   const match=/^([ \t]*)([1-9]\d{0,8}\.|\S)(?:[ \t]+|(?=\n|$))/u.exec(line);
-  if(!match)return;
-  const number=match[2].endsWith('.')?parseInt(match[2],10):0;
-  if(number||markers.includes(match[2]))return {prefix:match[0],indent:match[1],number};
+  if(match){
+   const number=match[2].endsWith('.')?parseInt(match[2],10):0;
+   if(number||markers.includes(match[2]))return {prefix:match[0],indent:match[1],number};
+  }
+  // Preserve four spaces (or a custom indent) even before typing. Other
+  // padding in pasted titles must still be trimmed with its style offsets.
+  const indent=/^ {1,4}(?![ \t])/.exec(line)?.[0];
+  if(indent&&(indent.length===4||read().some(row=>!row.marker&&row.indent===indent.length))){
+   return {prefix:indent,indent,number:0,plain:true};
+  }
  }
  function open(){
   const root=document.getElementById('captureView');
@@ -83,7 +97,7 @@
    const sample=document.createElement('div');
    const text=document.createElement('span');
    const shortcut=document.createElement('kbd');
-   shortcut.textContent='Alt + '+number;
+   shortcut.textContent='Alt + '+keys[i];
    sample.append(text,shortcut);
    preview.append(sample);
    const row=document.createElement('div');
@@ -103,7 +117,7 @@
     row.append(field);
     return field;
    }
-   const marker=select('marker','기호',markers);
+   const marker=select('marker','기호',markers,m=>m||'없음');
    const indent=select('indent','들여쓰기',indents,n=>n+'칸');
    const delta=select('delta','글자 크기 조절',sizes,n=>n===0?'기본':n>0?'+'+n:String(n));
    const bold=document.createElement('button');
@@ -116,12 +130,14 @@
    function render(){
     const value=draft[i];
     marker.value=value.marker;
-    marker.title=value.marker===numbered?'자동 번호 1. 2. 3.':value.marker;
+    marker.title=value.marker===numbered?'자동 번호 1. 2. 3.':value.marker||'기호 없음';
     indent.value=value.indent;
     delta.value=value.delta;
     bold.setAttribute('aria-pressed',String(value.bold));
-    text.textContent=value.marker+' '+['핵심 내용','세부 사항','보충 설명'][i];
-    text.style.paddingInlineStart=value.indent+'em';
+    const label=['핵심 내용','세부 사항','보충 설명','세부 내용'][i];
+    text.textContent=(value.marker?value.marker+' ':' '.repeat(value.indent))+label;
+    text.style.whiteSpace='pre-wrap';
+    text.style.paddingInlineStart=(value.marker?value.indent:0)+'em';
     const base=window.CaptureStore.sentenceSizes.initial;
     text.style.fontSize=Math.max(base,base+value.delta)/base+'em';
     text.style.fontWeight=value.bold?'750':'400';
@@ -137,8 +153,9 @@
   form.querySelector('.cn-outline').onclick=()=>dialog.close();
   form.onsubmit=event=>{
    event.preventDefault();
-   if(!valid(draft)){error.textContent='말머리 서식을 확인해 주세요.';return;}
-   try{localStorage.setItem(key,JSON.stringify({version:2,rows:draft}));}
+   const settings={version:3,rows:draft};
+   if(!valid(settings)){error.textContent='말머리 서식을 확인해 주세요.';return;}
+   try{localStorage.setItem(key,JSON.stringify(settings));}
    catch(_){error.textContent='서식을 저장하지 못했어요. 저장 공간을 확인해 주세요.';return;}
    dialog.close();
    window.dispatchEvent(new CustomEvent('capture-presets-changed'));
@@ -149,5 +166,5 @@
   root.append(dialog);
   dialog.showModal();
  }
- window.CapturePresets=Object.freeze({read,open,markers,numbered,markerInfo,valid});
+ window.CapturePresets=Object.freeze({read,open,markers,numbered,markerInfo,valid,keys});
 })();
