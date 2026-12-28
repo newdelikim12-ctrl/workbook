@@ -98,18 +98,18 @@ def run(page):
     # Direct formatting uses asynchronous writes. Check both DOM and storage.
     note.evaluate('e => { e.focus(); getSelection().selectAllChildren(e); }')
     press('Alt+Digit2')
-    assert note.text_content() == '1. 단어 목록!'
+    assert note.text_content() == '    * 단어 목록!'
     # History remains usable once the floating selection controls dismiss themselves.
     expect(page.locator('.cn-format-bar')).to_be_hidden()
     assert page.evaluate('getSelection().isCollapsed')
     press('Control+z')
     assert note.text_content() == '■ 단어 목록!'
     press('Control+y')
-    assert note.text_content() == '1. 단어 목록!'
+    assert note.text_content() == '    * 단어 목록!'
     page.wait_for_function("""async () => {
         const note = (await CaptureStore.listItems())[0];
         const style = CaptureStore.memoStyle(note);
-        return note.text === '1. 단어 목록!' && style.memoSize === 100 && !style.memoBold && !style.memoRuns.length;
+        return note.text === '    * 단어 목록!' && style.memoSize === 100 && !style.memoBold && !style.memoRuns.length;
     }""")
 
     # Sentence text is contenteditable. Exercise both text changes and presets.
@@ -148,13 +148,14 @@ def run(page):
     assert title.input_value() == '제목' and caption.input_value() == ' # 메모'
     caption.press('Control+z')
     title.press('Control+y')
-    assert title.input_value() == '1. 제목' and caption.input_value() == '메모'
+    assert title.input_value() == '    * 제목' and caption.input_value() == '메모'
     title.press('Control+Enter')
-    expect(card.locator('.cn-title-button')).to_have_text('1. 제목')
+    expect(card.locator('.cn-title-button')).to_have_text('    * 제목')
     page.reload(wait_until='domcontentloaded')
     page.locator('#tabCapture').tap()
     expect(sentence).to_have_text('■ 문장 수정!')
-    assert note.text_content() == '1. 단어 목록!'
+    assert card.locator('.cn-title-button').text_content() == '    * 제목'
+    assert note.text_content() == '    * 단어 목록!'
 
 
 if __name__ == '__main__':

@@ -3,11 +3,11 @@
  'use strict';
  const key='captureNotebook.presets';
  const numbered='1.';
- const markers=Object.freeze(['■',numbered,'#','','□','○','●','-','•','▷','▶','◆','◇','※','✓']);
+ const markers=Object.freeze(['■','*','#','',numbered,'□','○','●','-','•','▷','▶','◆','◇','※','✓']);
  const keys=Object.freeze(['1','2','3','R']);
  const defaults=[
   {marker:'■',indent:0,delta:5,bold:true},
-  {marker:numbered,indent:0,delta:0,bold:false},
+  {marker:'*',indent:4,delta:0,bold:false},
   {marker:'#',indent:1,delta:0,bold:false},
   {marker:'',indent:4,delta:0,bold:false}
  ];
@@ -27,37 +27,39 @@
  function valid(value){
   if(Array.isArray(value))return validRows(value,previousDefaults.length);
   if(!value||Object.keys(value).length!==2)return false;
-  return value.version===2?validRows(value.rows,3):value.version===3&&validRows(value.rows,defaults.length);
+  return value.version===2?validRows(value.rows,3):[3,4].includes(value.version)&&validRows(value.rows,defaults.length);
  }
  function read(){
   try{
    const saved=JSON.parse(localStorage.getItem(key));
    if(valid(saved)){
-    // Keep customized slots from either three-preset format. Only the
-    // original unversioned defaults need to be upgraded in place.
+    // Upgrade only the previous defaults. Numbering saved in v4 or later
+    // is an explicit choice. Never rewrite notes or the stored settings here.
     const legacy=Array.isArray(saved),rows=legacy?saved:saved.rows;
     return defaults.map((fallback,i)=>{
      const row=rows[i];
      if(!row||legacy&&Object.keys(row).every(k=>row[k]===previousDefaults[i][k]))return {...fallback};
+     if(i===1&&saved.version<4&&row.marker===numbered&&row.indent===0&&row.delta===0&&!row.bold)return {...fallback};
      return row;
     });
    }
   }catch(_){}
   return defaults.map(row=>({...row}));
  }
+ function plainIndent(marker){return !marker||marker==='*';}
  // A number is a marker only at a word boundary. Leave decimals, hashtags
  // and numbers in ordinary text alone when replacing or clearing a preset.
  function markerInfo(line){
   const match=/^([ \t]*)([1-9]\d{0,8}\.|\S)(?:[ \t]+|(?=\n|$))/u.exec(line);
   if(match){
    const number=match[2].endsWith('.')?parseInt(match[2],10):0;
-   if(number||markers.includes(match[2]))return {prefix:match[0],indent:match[1],number};
+   if(number||markers.includes(match[2]))return {prefix:match[0],indent:match[1],number,plainIndent:plainIndent(match[2])};
   }
   // Preserve four spaces (or a custom indent) even before typing. Other
   // padding in pasted titles must still be trimmed with its style offsets.
   const indent=/^ {1,4}(?![ \t])/.exec(line)?.[0];
   if(indent&&(indent.length===4||read().some(row=>!row.marker&&row.indent===indent.length))){
-   return {prefix:indent,indent,number:0,plain:true};
+   return {prefix:indent,indent,number:0,plainIndent:true};
   }
  }
  function open(){
@@ -80,7 +82,7 @@
       <span>서식</span><span>기호</span><span>들여쓰기</span><span>크기</span><span>굵게</span>
      </div>
     </div>
-    <p class="cn-preset-help">문장 기본 크기 40%에서 +5는 45%예요. 번호는 Enter로 이어 쓰고, 빈 번호에서 Enter를 한 번 더 누르면 끝나요.</p>
+    <p class="cn-preset-help">문장 기본 크기 40%에서 +5는 45%예요.<span hidden> 번호는 Enter로 이어 쓰고, 빈 번호에서 Enter를 한 번 더 누르면 끝나요.</span></p>
     <p class="cn-dialog-error" role="alert"></p>
     <div class="cn-dialog-actions">
      <button type="button" class="cn-button cn-outline">취소</button>
@@ -91,6 +93,7 @@
   const error=form.querySelector('[role=alert]');
   const preview=form.querySelector('.cn-preset-preview');
   const grid=form.querySelector('.cn-preset-grid');
+  const numberHelp=form.querySelector('.cn-preset-help span');
   let draft=read();
   const renderers=draft.map((_,i)=>{
    const number=i+1;
@@ -129,15 +132,17 @@
    grid.append(row);
    function render(){
     const value=draft[i];
+    numberHelp.hidden=!draft.some(row=>row.marker===numbered);
     marker.value=value.marker;
     marker.title=value.marker===numbered?'자동 번호 1. 2. 3.':value.marker||'기호 없음';
     indent.value=value.indent;
     delta.value=value.delta;
     bold.setAttribute('aria-pressed',String(value.bold));
     const label=['핵심 내용','세부 사항','보충 설명','세부 내용'][i];
-    text.textContent=(value.marker?value.marker+' ':' '.repeat(value.indent))+label;
+    const plain=plainIndent(value.marker);
+    text.textContent=(plain?' '.repeat(value.indent):'')+(value.marker?value.marker+' ':'')+label;
     text.style.whiteSpace='pre-wrap';
-    text.style.paddingInlineStart=(value.marker?value.indent:0)+'em';
+    text.style.paddingInlineStart=(plain?0:value.indent)+'em';
     const base=window.CaptureStore.sentenceSizes.initial;
     text.style.fontSize=Math.max(base,base+value.delta)/base+'em';
     text.style.fontWeight=value.bold?'750':'400';
@@ -153,7 +158,7 @@
   form.querySelector('.cn-outline').onclick=()=>dialog.close();
   form.onsubmit=event=>{
    event.preventDefault();
-   const settings={version:3,rows:draft};
+   const settings={version:4,rows:draft};
    if(!valid(settings)){error.textContent='말머리 서식을 확인해 주세요.';return;}
    try{localStorage.setItem(key,JSON.stringify(settings));}
    catch(_){error.textContent='서식을 저장하지 못했어요. 저장 공간을 확인해 주세요.';return;}

@@ -905,8 +905,7 @@ function renderMemo(element,text,style){
  const weight=bold=>title?(bold?'900':'600'):(bold?'750':'400');
  element.style.setProperty('--cn-memo-weight',weight(style.memoBold));
  const fragment=document.createDocumentFragment();
- // Widen indents before symbols only. Plain indents should look exactly
- // like the same number of typed spaces, including in the editing preview.
+ // Keep the literal space width for asterisks and unmarked indents.
  function appendText(parent,start,end){
   const part=text.slice(start,end);
   let at=0;
@@ -914,7 +913,7 @@ function renderMemo(element,text,style){
    const pos=start+m.index;
    if(pos&&text[pos-1]!=='\n')continue;
    const marker=window.CapturePresets.markerInfo(text.slice(pos));
-   if(!marker||marker.plain)continue;
+   if(!marker||marker.plainIndent)continue;
    if(at<m.index)parent.append(part.slice(at,m.index));
    parent.append(node('span','cn-outline-indent',m[0]));
    at=m.index+m[0].length;

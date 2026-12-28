@@ -36,15 +36,19 @@ def run(page):
     # storage until the user saves the settings form.
     defaults = [
         dict(marker='■', indent=0, delta=5, bold=True),
-        dict(marker='1.', indent=0, delta=0, bold=False),
+        dict(marker='*', indent=4, delta=0, bold=False),
         dict(marker='#', indent=1, delta=0, bold=False),
         dict(marker='', indent=4, delta=0, bold=False),
     ]
     custom = dict(marker='◆', indent=2, delta=10, bold=True)
-    migrated = page.evaluate("""custom => {
+    migrated = page.evaluate("""([custom,defaults]) => {
         const key = 'captureNotebook.presets', previous = localStorage.getItem(key);
         const legacy = [{marker:'■',indent:0,delta:10,bold:true},custom,{marker:'-',indent:2,delta:0,bold:false}];
-        const rows = [legacy, {version:2,rows:legacy}].map(settings=>{
+        const numbered = {marker:'1.',indent:0,delta:0,bold:false};
+        const old = [custom,numbered,defaults[2],defaults[3]];
+        const rows = [legacy, {version:2,rows:legacy}, {version:2,rows:old.slice(0,3)},
+                      {version:3,rows:old}, {version:3,rows:[custom,{...numbered,indent:1},...old.slice(2)]},
+                      {version:4,rows:old}].map(settings=>{
             if(!CapturePresets.valid(settings))throw Error('Invalid legacy backup');
             localStorage.setItem(key, JSON.stringify(settings));
             const result = CapturePresets.read();
@@ -54,11 +58,14 @@ def run(page):
         if (previous===null) localStorage.removeItem(key);
         else localStorage.setItem(key,previous);
         return rows;
-    }""", custom)
+    }""", [custom, defaults])
     assert migrated[0] == [defaults[0], custom, defaults[2], defaults[3]]
     # Saved v2 choices matching even older defaults were deliberate.
     assert migrated[1] == [dict(marker='■', indent=0, delta=10, bold=True), custom,
                            dict(marker='-', indent=2, delta=0, bold=False), defaults[3]]
+    assert migrated[2] == migrated[3] == [custom, *defaults[1:]]
+    assert migrated[4][1] == dict(marker='1.', indent=1, delta=0, bold=False)
+    assert migrated[5][1] == dict(marker='1.', indent=0, delta=0, bold=False)
     assert page.evaluate('CapturePresets.read()') == defaults
     page.locator('#tabCapture').tap()
     page.wait_for_selector('#cnGroupChips button')
@@ -68,6 +75,49 @@ def run(page):
     search.press('Shift+Digit1')
     expect(search).to_have_value('!')
     search.fill('')
+
+    # Apply before typing, switch from a bold heading, and keep plain
+    # indentation distinct from the star. Compare exact ASCII spaces.
+    page.locator('[data-action=sentence-bottom]').tap()
+    field.press('Alt+Digit2')
+    assert field.input_value() == '    * '
+    page.keyboard.insert_text('첫째')
+    assert field.input_value() == '    * 첫째'
+    field.fill('첫째\n\n둘째🌿\n*본문')
+    field.press('Control+a')
+    field.press('Alt+Digit1')
+    starred = '    * 첫째\n\n    * 둘째🌿\n    * *본문'
+    field.press('Alt+Digit2')
+    assert field.input_value() == starred
+    expect(page.locator('#cnSentenceSize')).to_have_value('40')
+    expect(page.locator('#cnEditor .cn-memo-bold')).to_have_attribute('aria-pressed', 'false')
+    field.press('Control+z')
+    assert field.input_value() == '■ 첫째\n\n■ 둘째🌿\n■ *본문'
+    field.press('Control+y')
+    assert field.input_value() == starred
+    field.press('Alt+r')
+    assert field.input_value() == '    첫째\n\n    둘째🌿\n    *본문'
+    page.locator('#cnEditor [data-outline="2"]').tap()
+    field.press('Alt+Digit2')
+    assert field.input_value() == starred
+    page.locator('#cnEditor [data-outline="0"]').tap()
+    assert field.input_value() == '첫째\n\n둘째🌿\n*본문'
+    page.locator('#cnEditor .cn-dialog-actions .cn-outline').tap()
+
+    # Numbering remains available when deliberately selected and saved.
+    page.locator('[data-action=preset-settings]').tap()
+    settings = page.locator('#cnPresetSettings')
+    second = settings.locator('[data-preset="2"]')
+    expect(second.locator('select[name=marker]')).to_have_value('*')
+    expect(second.locator('select[name=indent]')).to_have_value('4')
+    expect(second.locator('select[name=delta]')).to_have_value('0')
+    expect(second.locator('button[aria-pressed]')).to_have_attribute('aria-pressed', 'false')
+    second.locator('select[name=marker]').select_option('1.')
+    second.locator('select[name=indent]').select_option('0')
+    settings.locator('button[type=submit]').tap()
+    expect(settings).to_be_hidden()
+    assert page.evaluate("JSON.parse(localStorage.getItem('captureNotebook.presets')).version") == 4
+    assert page.evaluate('CapturePresets.read()[1]') == dict(marker='1.', indent=0, delta=0, bold=False)
 
     page.locator('[data-action=new-note]').tap()
     # Shift stays available to type punctuation even inside a formatted field.
@@ -250,7 +300,6 @@ def run(page):
 
     # The settings affect subsequent applications without rewriting old notes.
     page.locator('[data-action=preset-settings]').tap()
-    settings = page.locator('#cnPresetSettings')
     expect(settings.locator('kbd')).to_have_text(['Alt + 1', 'Alt + 2', 'Alt + 3', 'Alt + R'])
     fourth_row = settings.locator('[data-preset="4"]')
     expect(fourth_row.locator('select[name=marker]')).to_have_value('')
@@ -286,6 +335,16 @@ def run(page):
     settings.locator('button[type=submit]').tap()
     expect(settings).to_be_hidden()
     assert page.evaluate('CapturePresets.read()') == defaults
+    # Previously saved numbers stay intact when restoring defaults. Change
+    # just the middle line to a star using the editable sentence surface.
+    assert body.text_content() == sentence
+    body.evaluate("e => { e.focus(); getSelection().collapse(e.querySelector('.cn-memo-run').firstChild, 2); }")
+    body.press('Alt+Digit2')
+    body.press('Control+Enter')
+    updated = sentence.replace('■ 다음 줄', '    * 다음 줄')
+    page.wait_for_function('async s => (await CaptureStore.listItems()).some(i=>i.text===s)', arg=updated)
+    saved = page.evaluate("async () => (await CaptureStore.listItems()).find(i=>i.sentence)")
+    check_style(saved, '    * 다음 줄', 40, False)
 
 
 if __name__ == '__main__':
