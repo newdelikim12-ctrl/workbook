@@ -13,8 +13,15 @@ class Quiet(SimpleHTTPRequestHandler):
 
 
 def drag(page, target, dy=0, dx=0):
-    target.evaluate("el => el.scrollIntoView({block:'center', behavior:'instant'})")
-    page.wait_for_timeout(100)
+    # Filling an auto-growing memo schedules a caret adjustment for the next
+    # frame. Position the drag target after that layout, before touching it.
+    target.evaluate("""async el => {
+        const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+        await frame();
+        await frame();
+        el.scrollIntoView({block:'center', behavior:'instant'});
+        await frame();
+    }""")
     x, y, before = target.evaluate("""el => {
         const r = el.getBoundingClientRect();
         const fraction = el.type === 'range' ? (el.value - el.min)/(el.max - el.min) : 0.5;
