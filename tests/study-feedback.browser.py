@@ -297,6 +297,8 @@ def run(browser, base):
         expect(front).to_have_text('bear')
         assert calls(page) == [] and page.evaluate('!words[0].mastered')
 
+        # Let the unrelated deck-switch toast finish before testing the warning.
+        expect(page.locator('#toast.show')).to_have_count(0)
         disk = page.evaluate("localStorage.getItem('decks')")
         page.evaluate('''() => {
             window.writeBeforeFeedbackTest = Storage.prototype.setItem;
@@ -307,11 +309,12 @@ def run(browser, base):
         }''')
         page.locator('#cardNextBtn').tap()
         expect(front).to_have_text('bear')
-        expect(page.locator('#toast')).to_contain_text('저장하지 못해')
         assert calls(page) == [] and page.evaluate('!words[1].mastered')
         assert page.evaluate("localStorage.getItem('decks')") == disk
         expect(page.locator('#storageNotice')).to_be_visible()
+        assert not page.locator('#toast.show').count()
         page.locator('#storageNoticeClose').tap()
+        expect(page.locator('#storageNotice')).to_be_hidden()
         page.evaluate('() => { Storage.prototype.setItem = writeBeforeFeedbackTest; }')
 
         for next_word in ('cat', 'dog', 'eel', 'fox'):

@@ -2096,6 +2096,81 @@ function learningMutationSetup(){
   }
   return {...s,toasts,calls,confirm(){assert.ok(pending);const cb=pending;pending=null;armed=true;try{return cb();}finally{armed=false;}}};
 }
+test('a missing default in another deck never requires space for a second copy of all words',()=>{
+  const words=Array.from({length:420},(_,i)=>({eng:'habitat '+i,kor:'서식지 '+i,example:['A habitat.'],
+    note:[{eng:'environment',kor:'환경'}],wrong:i<267,mastered:i<3}));
+  const raw=JSON.stringify([{id:'a',name:'A',words,stats:{},dupes:[]},{id:'b',name:'B',words:[],stats:{}}]);
+  const s=setup({decks:raw,activeDeckId:'a'},'write');
+  assert.equal(s.run('storageWarningShown'),false);
+  assert.equal(s.run('blockedStorageKeys.has("decks")'),false);
+  assert.equal(s.data.get('decks'),raw);
+  s.context.saveOnly=()=>s.run('saveDeckData()');
+  s.context.localStorage.setItem=(key,value)=>{
+    assert.notEqual(key,'decks.recovery');
+    s.data.set(key,value);
+  };
+  assert.equal(s.run('commitLearningChange(words.slice(3,5),{mastered:true})'),true);
+  const again=setup(Object.fromEntries(s.data));
+  assert.equal(again.run('words.filter(w=>w.mastered).length'),5);
+  assert.equal(again.run('words.filter(w=>w.wrong).length'),267);
+  assert.equal(again.data.has('decks.recovery'),false);
+  assert.equal(again.run('words[4].note[0].kor'),'환경');
+  assert.equal(again.run('words[4].example[0]'),'A habitat.');
+});
+test('normalization that drops a field or a word still requires the original recovery copy',()=>{
+  for(const word of [{eng:'a',kor:'가',note:[{eng:'x',kor:'y',extra:'keep'}]},{eng:'missing'}]){
+    const raw=JSON.stringify([{id:'a',name:'A',words:[word]}]);
+    const s=setup({decks:raw},'write');
+    assert.equal(s.run('blockedStorageKeys.has("decks")'),true);
+    assert.equal(s.run('saveDeckData()'),false);
+    assert.equal(s.data.get('decks'),raw);
+  }
+});
+test('quota retry stores lossless defaults, preserves unrelated drafts, and reloads without a recovery copy',()=>{
+  const s=learningMutationSetup();
+  s.run('saveDeckData()');
+  s.data.set('workbook.unsaved.earlier','draft');
+  const limit=s.data.get('decks').length-1;
+  const write=s.context.localStorage.setItem;
+  let failed=0;
+  s.context.localStorage.setItem=(key,value)=>{
+    if(key==='decks'&&value.length>limit){
+      failed++;throw Object.assign(Error('full'),{name:'QuotaExceededError'});
+    }
+    write(key,value);
+  };
+  assert.equal(s.run('commitLearningChange([words[0]],{mastered:true,lastResult:"correct"})'),true);
+  assert.equal(failed,1);
+  assert.equal(s.run('storageWarningShown'),false);
+  assert.equal(s.data.get('workbook.unsaved.earlier'),'draft');
+  assert.equal(s.run('_diskDecks'),s.data.get('decks'));
+  assert.equal(s.run('_savedModel===JSON.stringify(decks)'),true);
+  const again=setup(Object.fromEntries(s.data));
+  assert.deepEqual(JSON.parse(again.run('JSON.stringify(decks)')),JSON.parse(s.run('_savedModel')));
+  assert.equal(again.data.has('decks.recovery'),false);
+  assert.equal(again.run('flushDecks()'),true);
+  assert.equal(again.writes.length,0);
+});
+test('a retry cannot overwrite an intervening update from another window',()=>{
+  const s=learningMutationSetup();
+  const newer=JSON.parse(s.data.get('decks'));
+  newer[0].words[0].kor='새 뜻';
+  const latest=JSON.stringify(newer);
+  const write=s.context.localStorage.setItem;
+  let attempts=0;
+  s.context.localStorage.setItem=(key,value)=>{
+    if(key==='decks'&&!attempts++){
+      s.data.set(key,latest);
+      throw Error('transient failure');
+    }
+    write(key,value);
+  };
+  assert.equal(s.run('commitLearningChange([words[0]],{mastered:true})'),false);
+  assert.equal(attempts,1);
+  assert.equal(s.data.get('decks'),latest);
+  assert.equal(s.run('storageDeckConflict'),true);
+  assert.equal(s.run('words[0].mastered'),false);
+});
 test('learning actions roll back exact fields and references on quota and conflicting-window failures',()=>{
   for(const action of ['markCorrect(0)','markWrong(0)','toggleWrongFlag(0)','removeWrongFlag(0)','removeMasteredFlag(0)','wrongNoteCorrect(0)','wrongNoteAgain(0)','toggleMaster(0)','lsWrongCorrect(0)'])for(const failure of ['quota','conflict']){
     const s=learningMutationSetup();s.run('var originalWords=words,originalWord=words[0],originalDecks=decks;var originalModel=JSON.stringify(decks)');
