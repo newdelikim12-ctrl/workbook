@@ -5,6 +5,7 @@ const root=document.getElementById('captureView');
 if(!root) return;
 const state={mounted:false,visible:false,loadFailed:false,groups:[],items:[],groupId:null,mode:'feed',query:'',loadSeq:0,renderSeq:0,handles:new Set(),mediaHandles:new Map(),revealed:new Set(),revealTokens:new Map(),observer:null,busy:0,uploadTarget:null,replaceTarget:null,viewerHandle:null,viewerZoom:null,viewerSeq:0,viewerItem:null,viewerHost:null,viewerScroll:null,viewerAngle:0,editorBusy:false,imageEditorOpening:false,imageEditorSeq:0};
 const ui={};
+const tables=window.CaptureTables;
 // Keep unsaved text across filtering, layout changes and temporary storage errors.
 const sentenceDrafts=new Map();
 // A page reload can interrupt IndexedDB before the last focusout write commits.
@@ -41,7 +42,7 @@ function saved(text,sound='memoSave',anchor=ui.status){
  cue(sound);
  window.WorkbookEffects?.play('save',anchor);
 }
-function hasOpenDialog(){return !!(document.getElementById('cnPresetSettings')?.open||ui.editor?.open||ui.viewer?.open||state.imageEditorOpening||window.CaptureEditor?.hasOpenDialog?.());}
+function hasOpenDialog(){return !!(document.getElementById('cnTableEditor')?.open||document.getElementById('cnPresetSettings')?.open||ui.editor?.open||ui.viewer?.open||state.imageEditorOpening||window.CaptureEditor?.hasOpenDialog?.());}
 function disposeMedia(){state.renderSeq++;state.observer?.disconnect();state.observer=null;for(const h of state.handles){try{h.destroy();}catch(e){}}state.handles.clear();state.mediaHandles.clear();}
 function lock(){root.classList.toggle('cn-busy',state.busy>0);root.setAttribute('aria-busy',String(state.busy>0));root.querySelectorAll('[data-cn-lock]').forEach(b=>{b.disabled=state.busy>0||!state.groups.length;});if(ui.deleteGroup)ui.reorderGroups.disabled=ui.deleteGroup.disabled=state.busy>0||state.groups.length<=1;}
 async function busy(fn,success,sound){state.busy++;lock();try{const out=await fn();if(success&&out!==false)saved(success,sound);return out;}catch(err){status(errorText(err),true);cue('error');throw err;}finally{state.busy--;lock();}}
@@ -55,7 +56,11 @@ function mount(){
  const groupInfo=node('div','cn-group-info');ui.groupTitle=node('span','cn-group-title');ui.count=node('span','cn-count');const groupTools=node('div','cn-group-tools');const ren=action('이름 변경','rename-group','cn-text-button');ren.dataset.cnLock='';ui.deleteGroup=action('목록 삭제','delete-group','cn-text-button');ui.deleteGroup.dataset.cnLock='';ui.reorderGroups=action('순서 변경','reorder-groups','cn-text-button');
  groupTools.append(ui.reorderGroups,ren,ui.deleteGroup);groupInfo.append(ui.groupTitle,ui.count,groupTools);groups.append(groupInfo);
  const tools=node('div','cn-toolbar');const searchBox=node('div','cn-search');ui.search=node('input');ui.search.id='cnSearch';ui.search.type='search';ui.search.placeholder='제목·문장·메모 검색';ui.search.setAttribute('aria-label','캡처 제목과 문장, 메모 검색');searchBox.append(node('span','cn-search-symbol','⌕'),ui.search);
- const modes=node('div','cn-view-modes');modes.setAttribute('role','group');modes.setAttribute('aria-label','캡처 보기 방식');ui.feed=action('이어 보기','mode-feed','cn-button');ui.list=action('목록','mode-list','cn-button');modes.append(ui.feed,ui.list);tools.append(searchBox,modes);
+ const modes=node('div','cn-view-modes');modes.setAttribute('role','group');modes.setAttribute('aria-label','캡처 보기 방식');ui.feed=action('이어 보기','mode-feed','cn-button');ui.list=action('목록','mode-list','cn-button');modes.append(ui.feed,ui.list);
+ ui.touchFormat=action('터치 서식','touch-format','cn-button cn-outline cn-small cn-touch-format');
+ ui.touchFormat.setAttribute('aria-pressed','false');
+ ui.touchFormat.title='키패드를 열지 않고 글자를 눌러 선택';
+ tools.append(searchBox,ui.touchFormat,modes);
  ui.status=node('p','cn-status');ui.status.id='cnStatus';ui.status.setAttribute('role','status');ui.status.setAttribute('aria-live','polite');ui.items=node('div','cn-items');ui.items.id='cnItems';
  ui.bottomActions=node('div','cn-bottom-actions');
  const addBottom=action('＋','upload-bottom','cn-button cn-outline cn-add-bottom');
@@ -165,7 +170,7 @@ function mountWritingViewport(){
  let frame=0;
  function activeField(){
   const el=document.activeElement;
-  if(state.visible&&root.contains(el)&&el.matches('.cn-inline-input,.cn-sentence-text,.cn-field input,.cn-field textarea,#cneText'))return el;
+  if(state.visible&&root.contains(el)&&el.matches('.cn-inline-input,.cn-sentence-text,.cn-field input,.cn-field textarea,.cn-cell,#cneText'))return el;
  }
  function reveal(){
   frame=0;
@@ -209,7 +214,7 @@ function mountWritingViewport(){
  view?.addEventListener('scroll',schedule);
 }
 async function open(){mount();state.visible=true;await refresh();}
-function close(){document.getElementById('cnPresetSettings')?.close();ui.hideMemoBar();ui.items.querySelector('.cn-sentence-text:focus')?.blur();state.revealed.clear();state.revealTokens.clear();state.replaceTarget=null;state.visible=false;state.loadSeq++;state.imageEditorSeq++;state.imageEditorOpening=false;disposeMedia();if(ui.editor?.open&&!state.editorBusy)ui.editor.close();if(ui.viewer?.open)ui.viewer.close();window.CaptureEditor?.close?.();}
+function close(){ui.touch?.disable();document.getElementById('cnTableEditor')?.close();document.getElementById('cnPresetSettings')?.close();ui.hideMemoBar();ui.items.querySelector('.cn-sentence-text:focus')?.blur();state.revealed.clear();state.revealTokens.clear();state.replaceTarget=null;state.visible=false;state.loadSeq++;state.imageEditorSeq++;state.imageEditorOpening=false;disposeMedia();if(ui.editor?.open&&!state.editorBusy)ui.editor.close();if(ui.viewer?.open)ui.viewer.close();window.CaptureEditor?.close?.();}
 async function refresh(){
  const seq=++state.loadSeq;status('자료를 불러오는 중…');
  try{
@@ -253,7 +258,7 @@ function renderItem(item){
    titleButton.setAttribute('aria-label',titleText+' 제목 편집');title.append(titleButton);info.append(title);
   }
   const value=note?item.text:item.caption;
-  if(value?.trim()){
+  if(value?.trim()||item.memoTables?.length){
    const memo=selectableText(item,value,note?'cn-memo-button cn-note-text':'cn-memo-button cn-caption',
     'edit-memo',note?'제목 편집':'메모 편집');
    const area=node('div','cn-item-memo');area.append(memo);
@@ -269,6 +274,7 @@ function renderItem(item){
    if(menu.open)fitItemMenu(menu,menuPanel);
    cue(menu.open?'expand':'collapse');
   });
+  if(sentence||value||titleText)menuPanel.append(action('터치 서식','touch-format','cn-menu-button',item.id));
   if(item.sentence)menuPanel.append(action(sentence?'문장·글자 크기 수정':'텍스트로 복사','edit-sentence','cn-menu-button',item.id));
   menuPanel.append(action(note?'제목 편집':'제목·메모','edit-item','cn-menu-button',item.id));
   if(item.kind==='image'&&!item.sentence){
@@ -287,7 +293,7 @@ function renderItem(item){
   return {card,media};
 }
 function renderItems(){
- ui.hideMemoBar();
+ ui.touch?.clear();ui.hideMemoBar();
  disposeMedia();const seq=state.renderSeq;ui.items.replaceChildren();ui.items.dataset.mode=state.mode;ui.feed.setAttribute('aria-pressed',String(state.mode==='feed'));ui.list.setAttribute('aria-pressed',String(state.mode==='list'));pref.set('mode',state.mode);
  const items=state.items.filter(itemMatches);if(!items.length){ui.items.append(emptyMessage(state.query?'검색 결과가 없어요':'첫 캡처를 모아 보세요',state.query?'제목, 문장 또는 메모의 다른 단어로 검색해 보세요.':'아래 ＋로 사진이나 PDF를 추가하거나 문장과 제목을 입력해 보세요.'));return;}
  const cards=document.createDocumentFragment(),pending=new Map();
@@ -379,7 +385,7 @@ function editItemInline(item,trigger,key){
      renderMemo(trigger,item[key],window.CaptureStore.memoStyle(item));
      if(key==='text')form.closest('.cn-item').querySelector('.cn-menu-trigger').setAttribute('aria-label',item.text.slice(0,40)+' 관리');
     }
-    finish(isTitle?!window.CaptureStore.itemTitle(item):!item[key].trim());
+    finish(isTitle?!window.CaptureStore.itemTitle(item):!item[key].trim()&&!item.memoTables?.length);
    }else{
     renderItems();ui.search.focus({preventScroll:true});
    }
@@ -505,6 +511,11 @@ async function onClick(e){
   if(b.classList.contains('cn-selectable')&&selectedMemo()?.element===b)return;
   const pending=[sentenceDrafts.get(id)?.pending,memoWrites.get(item)?.pending,titleWrites.get(item)?.pending].filter(Boolean);
   if(pending.length)await Promise.all(pending);
+  if(name==='touch-format'){
+   if(ui.touch.active&&!id)ui.touch.disable();
+   else ui.touch.enable();
+   return;
+  }
   if(name==='group'){
    if(state.groupId!==id||state.loadFailed){
     state.groupId=id;
@@ -623,10 +634,10 @@ function setSentenceSize(element,size){
 // The sentence body and the optional memo beneath it have independent styles.
 const sentenceEditors=new WeakMap();
 function sentenceStyle(item){
- return {memoSize:item?.sentenceSize??(item?100:40),memoBold:item?.sentenceBold??false,memoRuns:item?.sentenceRuns??[]};
+ return {memoSize:item?.sentenceSize??(item?100:40),memoBold:item?.sentenceBold??false,memoRuns:item?.sentenceRuns??[],memoTables:item?.sentenceTables??[]};
 }
 function sentencePatch(text,style){
- return {text,sentenceSize:style.memoSize,sentenceBold:style.memoBold,sentenceRuns:style.memoRuns};
+ return {text,sentenceSize:style.memoSize,sentenceBold:style.memoBold,sentenceRuns:style.memoRuns,sentenceTables:style.memoTables};
 }
 function sameSentence(draft,item){
  return draft.text===item.text&&JSON.stringify(draft.style??sentenceStyle(draft.expected))===JSON.stringify(sentenceStyle(item));
@@ -637,7 +648,7 @@ function paintSentence(element,text,style){
 }
 // Pasting multi-line text can create a DIV for each line even in plaintext-only
 // hosts. A single BR in such a block is the browser's empty-line placeholder.
-function readSentenceBlocks(parent){
+function readSentenceBlocks(parent,grids,base=0){
  let value='',previousBlock=false;
  for(const child of parent.childNodes){
   if(child.nodeType===Node.TEXT_NODE){
@@ -650,7 +661,12 @@ function readSentenceBlocks(parent){
   }
   const block=child.nodeName==='DIV'||child.nodeName==='P';
   if(child.previousSibling&&(block||previousBlock))value+='\n';
-  value+=readSentenceBlocks(child);previousBlock=block;
+  if(child.classList?.contains('cn-table-wrap')){
+   const start=base+value.length;
+   value+=child.textContent;
+   grids.push({wrap:child,start,end:base+value.length});
+  }else value+=readSentenceBlocks(child,grids,base+value.length);
+  previousBlock=block;
  }
  return value;
 }
@@ -774,7 +790,7 @@ function sentenceBody(item){
   const saved=autoSave&&!sentenceDrafts.has(item.id);
   beforeEdit=null;
   text=entry.text;style={...entry.style};
-  input.focus({preventScroll:true});
+  if(!ui.touch.active)input.focus({preventScroll:true});
   paint();reselectMemo(input,entry.start,entry.end);change();
   if(saved)return commit(false);
  },()=>{
@@ -783,7 +799,14 @@ function sentenceBody(item){
  });
  sentenceEditors.set(input,{
   move:history.move,
+  get text(){return text;},
   get style(){return style;},
+  table(before,next){
+   if(!history.push(before,next))return;
+   text=next.text;style={...next.style};beforeEdit=null;
+   paint();change();
+   return commit();
+  },
   get length(){return text.length;},
   format(start,end,command){
    const onlyFormatting=text===item.text&&start!==end;
@@ -800,7 +823,13 @@ function sentenceBody(item){
   if(range)sentenceEditors.get(input).format(range.start,range.end,command);
  }
  input.addEventListener('focus',()=>{
-  if(!actions.querySelector('.cn-prefix-tools'))actions.prepend(outlineButtons(applyLine));
+  if(!actions.querySelector('.cn-prefix-tools')){
+   const tool=tableButton(()=>{
+    const range=sentenceRange(input,text.length)||{start:text.length,end:text.length};
+    ui.cardTable({element:input,item,...range});
+   });
+   actions.prepend(outlineButtons(applyLine),tool);
+  }
  });
  function sync(){
   const draft=sentenceDrafts.get(item.id);
@@ -818,10 +847,17 @@ function sentenceBody(item){
  });
  input.addEventListener('input',event=>{
   const blocks=input.querySelector('div,p,br');
-  const next=blocks?readSentenceBlocks(input):input.textContent.replace(/\n$/,'');
+  const grids=[];
+  const raw=blocks||style.memoTables?.length?readSentenceBlocks(input,grids):input.textContent;
+  const value=blocks?raw:raw.replace(/\n$/,'');
+  const next=tables.readLines(value,grids);
   const caret=next.length-text.length+(beforeEdit?.end??text.length);
   const prior=snapshot(text,style,beforeEdit?.start??text.length,beforeEdit?.end);
+  // The rendered grids provide exact offsets, even across several lines.
+  // Only the font runs need the ordinary text-edit adjustment here.
+  style.memoTables=[];
   rebaseMemo(style,text,next,beforeEdit);
+  style.memoTables=grids.map(({start,end})=>({start,end}));
   beforeEdit=null;text=next;change();
   if(blocks&&!event.isComposing){
    paint();
@@ -858,6 +894,7 @@ function sentenceBody(item){
      Object.assign(live,updated);
      if(!updated.sentenceBold)delete live.sentenceBold;
      if(!updated.sentenceRuns)delete live.sentenceRuns;
+     if(!updated.sentenceTables)delete live.sentenceTables;
     }
    }
    sentenceDrafts.delete(item.id);
@@ -889,7 +926,7 @@ function sentenceBody(item){
   input.focus();
   const range=sentenceRange(input,text.length);
   const prior=snapshot(text,style,range?.start??text.length,range?.end);
-  text='';style.memoRuns=[];paint();change();
+  text='';style.memoRuns=[];style.memoTables=[];paint();change();
   if(history.push(prior,snapshot(text,style,0)))cue('delete',.7);
  });
  cancel.addEventListener('click',revert);
@@ -994,7 +1031,7 @@ function formatMemo(style,text,start,end,command){
 }
 // Preserve formatting on both sides of a typed, pasted, or deleted range.
 function rebaseMemo(style,before,after,selection){
- if(!style.memoRuns.length||before===after)return;
+ if(before===after||!style.memoRuns.length&&!style.memoTables?.length)return;
  let start=0,oldEnd=before.length,newEnd=after.length;
  const limit=selection?.start??Math.min(oldEnd,newEnd);
  while(start<limit&&start<newEnd&&before[start]===after[start])start++;
@@ -1003,6 +1040,7 @@ function rebaseMemo(style,before,after,selection){
  if(start&&(lowSurrogate(before[start])||lowSurrogate(after[start])))start--;
  if(lowSurrogate(before[oldEnd])||lowSurrogate(after[newEnd])){oldEnd++;newEnd++;}
  const delta=after.length-before.length,rebased=[];
+ tables.rebase(style,after,start,oldEnd,delta);
  for(const run of style.memoRuns){
   if(run.start<start)rebased.push({...run,end:Math.min(start,run.end)});
   if(run.start<=start&&run.end>=oldEnd&&(start>run.start||oldEnd>start)&&start<run.end)
@@ -1039,16 +1077,26 @@ function renderMemo(element,text,style){
   }
   parent.append(part.slice(at));
  }
- let at=0;
- for(const {start,end,size,bold} of style.memoRuns){
-  if(start>at)appendText(fragment,at,start);
-  const span=node('span','cn-memo-run');
-  appendText(span,start,end);
-  span.style.fontSize=size/style.memoSize+'em';
-  span.style.fontWeight=weight(bold);
-  fragment.append(span);at=end;
+ let index=0;
+ function paint(parent,from,to){
+  let at=from;
+  while(index<style.memoRuns.length){
+   const {start,end,size,bold}=style.memoRuns[index];
+   if(start>=to)break;
+   if(end<=from){index++;continue;}
+   if(start>at)appendText(parent,at,start);
+   const span=node('span','cn-memo-run');
+   appendText(span,Math.max(start,at),Math.min(to,end));
+   span.style.fontSize=size/style.memoSize+'em';
+   span.style.fontWeight=weight(bold);
+   parent.append(span);at=end;
+   if(end>to)break;
+   index++;
+  }
+  if(at<to)appendText(parent,at,to);
  }
- appendText(fragment,at,text.length);
+ if(style.memoTables?.length)tables.render(fragment,text,style.memoTables,paint);
+ else paint(fragment,0,text.length);
  element.replaceChildren(fragment);
 }
 // Presets change complete lines. The marker is editable text, and the size
@@ -1066,7 +1114,7 @@ function lineMarker(line){
 // Enter at the end of a numbered item continues the list. Enter on an
 // empty item removes its prefix. Keep both edits atomic for Ctrl+Z.
 function numberedBreak({text,style,start,end}){
- if(start!==end||!start||end<text.length&&text[end]!=='\n')return;
+ if(start!==end||!start||end<text.length&&text[end]!=='\n'||tables.at(style,start))return;
  const first=text.lastIndexOf('\n',start-1)+1;
  const line=text.slice(first,start);
  const marker=window.CapturePresets.markerInfo(line);
@@ -1088,6 +1136,7 @@ function numberedBreak({text,style,start,end}){
   if(run.end>end)runs.push({...run,start:Math.max(run.start,end)+shift,end:run.end+shift});
  }
  const next=snapshot(text.slice(0,from)+addition+text.slice(end),style,caret);
+ tables.rebase(next.style,next.text,from,end,shift);
  compactRuns(next.style,runs);
  return next;
 }
@@ -1101,6 +1150,7 @@ function outlineLines(text,style,start,end,slot,maxLength,initialSize){
  const size=reset?initialSize:Math.min(max,Math.max(min,style.memoSize+(preset?.delta||0)));
  const first=start?text.lastIndexOf('\n',start-1)+1:0;
  const numbered=preset?.marker===window.CapturePresets.numbered;
+ const shifts=[];
  const indent=preset?' '.repeat(preset.indent):'';
  let number=1;
  if(numbered&&first){
@@ -1127,7 +1177,7 @@ function outlineLines(text,style,start,end,slot,maxLength,initialSize){
  while(at<=stop){
   const newline=text.indexOf('\n',at),to=newline<0?text.length:newline;
   const line=text.slice(at,to),old=lineMarker(line);
-  if(preset?(reset||start===end||line.trim()):old){
+  if(!tables.at(style,at)&&(preset?(reset||start===end||line.trim()):old)){
    const marker=numbered?number+'.':preset?.marker;
    const prefix=indent+(marker?marker+' ':'');
    if(numbered)number++;
@@ -1141,6 +1191,7 @@ function outlineLines(text,style,start,end,slot,maxLength,initialSize){
     if(pos>to)positions[i]+=delta;
     else if(pos>=at)positions[i]=at+offset+prefix.length+Math.max(0,pos-at-cut);
    }
+   if(delta)shifts.push({at,delta});
    from=to;offset+=delta;
   }
   at=to+1;
@@ -1153,7 +1204,14 @@ function outlineLines(text,style,start,end,slot,maxLength,initialSize){
  }
  // Reset the base for a whole field (including an empty one) so subsequent
  // typing stays plain. A partial reset must leave the other lines intact.
- if(reset&&first===0&&from===text.length){
+ if(style.memoTables?.length){
+  let shift=0,index=0;
+  style.memoTables=style.memoTables.map(({start,end})=>{
+   while(index<shifts.length&&shifts[index].at<start)shift+=shifts[index++].delta;
+   return {start:start+shift,end:end+shift};
+  });
+ }
+ if(reset&&first===0&&from===text.length&&!style.memoTables?.length){
   style.memoSize=initialSize;style.memoBold=false;
  }
  compactRuns(style,runs);
@@ -1204,10 +1262,33 @@ function memoShortcut(event){
  if(event.code==='BracketLeft'||event.key==='[')return 'smaller';
  if(event.code==='BracketRight'||event.key===']')return 'larger';
 }
+function tableButton(open){
+ const button=node('button','cn-button cn-small cn-outline cn-table-tool','표 삽입');
+ button.type='button';
+ button.title='빈 표를 만들거나 선택한 글을 표로 바꾸기';
+ button.addEventListener('mousedown',e=>e.preventDefault());
+ button.addEventListener('click',open);
+ return button;
+}
+function listenForTable(container,open){
+ function activate(e){
+  if(ui.touch.active&&container===ui.items)return;
+  const wrap=e.target.closest('.cn-table-wrap');
+  if(!wrap)return;
+  const cell=e.target.closest('td');
+  e.preventDefault();e.stopPropagation();
+  open({element:wrap.parentElement,start:Number(wrap.dataset.start),end:Number(wrap.dataset.end),
+    row:cell?.parentElement.rowIndex??0,col:cell?.cellIndex??0});
+ }
+ container.addEventListener('mousedown',e=>{if(e.target.closest('.cn-table-wrap'))e.preventDefault();});
+ container.addEventListener('click',activate);
+ container.addEventListener('keydown',e=>{if(['Enter',' '].includes(e.key))activate(e);},true);
+}
 // Each form gets its own draft. Cancel simply discards it, without changing the card.
 function memoControls(input,style,error,kind='text'){
  const title=kind==='title',sentence=kind==='sentence';
  const group=node('div','cn-memo-style');
+ const tool=title?null:tableButton(()=>editTable(current()));
  const preview=node('div',title?'cn-title-preview':sentence?'cn-sentence-preview':'cn-memo-preview'+(kind==='caption'?'':' cn-note-preview'));
  if(sentence){
   preview.id='cnSentencePreview';
@@ -1240,13 +1321,17 @@ function memoControls(input,style,error,kind='text'){
  }
  function refreshStyle(){
   const {start,end,line}=styleRange();
+  if(tool){
+   const a=input.selectionStart,b=input.selectionEnd;
+   tool.textContent=tables.at(style,a,b)?'표 편집':a===b?'표 삽입':'표로 변환';
+  }
   const current=selectionStyle(style,input.value,start,end);
   label.textContent=line?'현재 줄 크기':start!==end?'선택 크기':title?'제목 크기':kind==='caption'?'메모 크기':'글자 크기';
   slider.value=current.size;sync();
   bold.setAttribute('aria-pressed',String(current.bold));
  }
  function paint(){
-  const empty=!input.value.trim();
+  const empty=!input.value.trim()&&!style.memoTables?.length;
   preview.classList.toggle('cn-preview-empty',empty);
   const render=sentence?paintSentence:renderMemo;
   render(preview,empty?'이 크기와 굵기로 표시돼요.':input.value,empty?{...style,memoRuns:[]}:style);
@@ -1295,6 +1380,18 @@ function memoControls(input,style,error,kind='text'){
   e.preventDefault();apply(command);
  });
  bold.addEventListener('click',()=>apply('bold'));
+ if(tool){
+  header.append(tool);
+  listenForTable(preview,({start,end,row,col})=>editTable(snapshot(input.value,style,start,end),row,col));
+ }
+ function editTable(before,row,col){
+  tables.open({root,cue,before,row,col,submitLabel:'적용',report:message=>{error.textContent=message;cue('error');},
+   onApply:next=>{
+    if(history.push(before,next))cue('format');
+    restore({...next,start:next.end});
+   }
+  });
+ }
  header.append(bold);
  group.append(outlineButtons(apply),header,row,node('div','cn-field-label','미리보기'),preview,
   node('p','cn-format-hint','글자를 선택하면 그 부분만 바뀝니다. Ctrl+B 굵게 · Ctrl+[ 축소 · Ctrl+] 확대 · Ctrl+Z 되돌리기 · Ctrl+Y 다시 실행'));
@@ -1321,8 +1418,14 @@ const memoWrites=new WeakMap(),titleWrites=new WeakMap(),directHistories=new Wea
 function expectedTitle(item){return {title:item.title,titleStyle:item.titleStyle||{}};}
 function writesFor(element){return element.dataset.action==='edit-title'?titleWrites:memoWrites;}
 function selectedMemo(){
+ if(!state.visible||hasOpenDialog())return;
+ if(ui.touch?.active){
+  const selection=ui.touch.read(),item=selection&&getItem(selection.element.dataset.id);
+  if(item)return {...selection,item};
+  return;
+ }
  const sel=window.getSelection();
- if(!state.visible||!sel?.rangeCount||sel.isCollapsed||hasOpenDialog())return;
+ if(!sel?.rangeCount||sel.isCollapsed)return;
  const range=sel.getRangeAt(0);
  const parent=range.commonAncestorContainer;
  const element=(parent.nodeType===1?parent:parent.parentElement)?.closest('.cn-selectable,.cn-sentence-text');
@@ -1337,6 +1440,7 @@ function selectedMemo(){
  return {element,item,start,end,range};
 }
 function dismissFormatSelection(element,original){
+ if(ui.touch.active)return;
  const current=selectedMemo();
  if(!current){ui.hideMemoBar();return;}
  // A slow save must never clear a newer selection or move another caret.
@@ -1349,6 +1453,7 @@ function dismissFormatSelection(element,original){
  if(original&&document.activeElement===element&&element.isContentEditable)element.blur();
 }
 function reselectMemo(element,start,end){
+ if(ui.touch.active)return ui.touch.select(element,start,end);
  if(!element.textContent){window.getSelection().collapse(element,0);return;}
  const walker=document.createTreeWalker(element,NodeFilter.SHOW_TEXT);
  const range=document.createRange();
@@ -1365,7 +1470,7 @@ function reselectMemo(element,start,end){
  }
 }
 function syncMemoFields(item,updated,title=false){
- for(const key of title?['titleStyle','titleSet']:['memoSize','memoBold','memoRuns']){
+ for(const key of title?['titleStyle','titleSet']:['memoSize','memoBold','memoRuns','memoTables']){
   if(key in updated)item[key]=updated[key];else delete item[key];
  }
  item.updatedAt=updated.updatedAt;
@@ -1416,7 +1521,7 @@ function enableMemoHold(items){
  items.addEventListener('touchstart',event=>{
   const element=event.target.closest('.cn-selectable,.cn-sentence-text');
   press=null;
-  if(!element||event.touches.length!==1)return;
+  if(!element||ui.touch.active||event.touches.length!==1||event.target.closest('.cn-table-wrap'))return;
   const {clientX:x,clientY:y}=event.touches[0];
   press={element,x,y,time:event.timeStamp};
  },{passive:true});
@@ -1470,7 +1575,9 @@ function mountMemoToolbar(){
   const selected=selectedMemo();
   if(!selected){hide();return;}
   const {element,item,start,end,range}=selected;
-  const field=element.closest('.cn-writing');
+  table.hidden=element.dataset.action==='edit-title';
+  touch.hidden=ui.touch.active;
+  const field=ui.touch.active?null:element.closest('.cn-writing');
   if(field!==spacedField)reserve(null);
   const rect=range.getBoundingClientRect();
   const view=window.visualViewport;
@@ -1482,6 +1589,12 @@ function mountMemoToolbar(){
   if(bar.hidden)layoutObserver?.observe(root);
   bar.hidden=false;
   const width=bar.offsetWidth,height=bar.offsetHeight;
+  if(ui.touch.active){
+   const hint=root.querySelector('.cn-touch-hint')?.getBoundingClientRect();
+   bar.style.left=Math.max(4,(innerWidth-width)/2)+'px';
+   bar.style.top=Math.max(minY+4,Math.min(bottom,hint?.top||bottom)-height-6)+'px';
+   return;
+  }
   const left=Math.max(6,Math.min(innerWidth-width-6,(rect.left+rect.right-width)/2));
   // Anchor to the selected lines, not the card edge. Flip above only when
   // the keyboard or the tab bar leaves too little room underneath.
@@ -1495,11 +1608,17 @@ function mountMemoToolbar(){
   const {element,item,start,end}=selected;
   const editor=sentenceEditors.get(element);
   lastFormatted=element;
-  if(editor)return command.direction?editor.move(command.direction):editor.format(start,end,command);
+  if(editor){
+   if(command.table)return editor.table(command.before,command.table);
+   return command.direction?editor.move(command.direction):editor.format(start,end,command);
+  }
   let history=directHistories.get(element);
   if(!history){history=editHistory();directHistories.set(element,history);}
   let next;
-  if(command.direction){
+  if(command.table){
+   next=command.table;
+   if(!history.push(command.before,next))return;
+  }else if(command.direction){
    next=history.step(command.direction);
    if(!next)return;
   }else{
@@ -1513,7 +1632,7 @@ function mountMemoToolbar(){
   }
   const style={...next.style};
   renderMemo(element,next.text,style);
-  reselectMemo(element,next.start,next.end);
+  if(!command.table)reselectMemo(element,next.start,next.end);
   const writes=writesFor(element);
   let entry=writes.get(item);
   if(entry)Object.assign(entry,{style,text:next.text});
@@ -1532,9 +1651,31 @@ function mountMemoToolbar(){
   const pending=applyToCard(selected,command);
   const range=selectedMemo();
   update();
-  if(!range||!await pending||current!==revision)return;
+  if(!range||!await pending||current!==revision||ui.touch.active)return;
   closeTimer=setTimeout(()=>dismissFormatSelection(selected.element,range),1200);
  }
+ ui.cardTable=selected=>{
+  const {element,item,start,end,row,col}=selected;
+  const editor=sentenceEditors.get(element);
+  const before=snapshot(editor?.text??element.textContent,editor?.style||styleOf(item,element),start,end);
+  clearTimeout(closeTimer);
+  tables.open({root,cue,before,row,col,submitLabel:'저장',
+   report:message=>{window.showToast?.(message);cue('error');},
+   onApply:async table=>{
+    if(!element.isConnected)return;
+    if(await applyToCard(selected,{before,table})&&!editor)saved('표를 저장했어요.','memoSave',element);
+   }
+  });
+  if(document.getElementById('cnTableEditor')?.open){
+   if(ui.touch.active)ui.touch.clear();
+   else window.getSelection()?.removeAllRanges();
+   hide();
+  }
+ };
+ listenForTable(ui.items,selected=>{
+  const item=getItem(selected.element.dataset.id);
+  if(item)ui.cardTable({...selected,item});
+ });
  function button(text,command,label){
   const b=node('button','cn-format-'+command,text);
   b.type='button';b.title=label;b.setAttribute('aria-label',label);
@@ -1545,16 +1686,29 @@ function mountMemoToolbar(){
   function activate(event){
    event.preventDefault();
    const selected=selectedMemo();
-   if(selected)apply(selected,command);
+   if(selected){
+    if(command==='touch'){
+     ui.touch.enable();
+     ui.touch.select(selected.element,selected.start,selected.end);
+    }else if(command==='table')ui.cardTable(selected);
+    else apply(selected,command);
+   }
   }
   b.addEventListener('touchend',activate,{passive:false});
   b.addEventListener('click',activate);
   return b;
  }
  const bold=button('굵게','bold','선택한 글자 굵게 (Ctrl+B)');
+ const table=button('표','table','선택한 글을 표로 변환하거나 기존 표 편집');
+ const touch=button('터치','touch','선택한 범위를 유지하고 터치 서식으로 전환');
  bar.append(button('가−','smaller','선택한 글자 작게 (Ctrl+[)'),amount,
-  button('가＋','larger','선택한 글자 크게 (Ctrl+])'),bold);
+  button('가＋','larger','선택한 글자 크게 (Ctrl+])'),bold,table,touch);
  root.append(bar);
+ ui.touch=window.CaptureTouch.mount({root,items:ui.items,cue,onChange:update,onToggle:active=>{
+  ui.touchFormat.setAttribute('aria-pressed',String(active));
+  clearTimeout(closeTimer);
+  hide();
+ }});
  document.addEventListener('selectionchange',update);
  const reposition=()=>{if(!bar.hidden)update();};
  window.addEventListener('resize',reposition);

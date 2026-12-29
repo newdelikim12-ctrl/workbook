@@ -296,3 +296,31 @@ body.capture-open #captureView{padding-bottom:max(0px,100dvh - var(--phone-vv-he
  #captureView .cn-prefix-tools>span{display:none}
  #captureView .cn-prefix-tools button{min-width:38px;padding-inline:6px}
 }
+
+#captureView .cn-touch-format[aria-pressed=true]{color:var(--accent);background:var(--accent-tint);border-color:var(--accent)}
+#captureView .cn-table-tool{color:var(--accent);padding-inline:10px}
+#captureView .cn-table-wrap{
+ display:inline-block;vertical-align:middle;width:100%;max-width:100%;overflow-x:auto;
+ border:1px solid var(--field-border);border-radius:var(--radius-control,10px);background:var(--input-bg);
+ cursor:pointer;overscroll-behavior-x:contain;line-height:1.5;color:var(--text-title)
+}
+#captureView .cn-table-wrap:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+#captureView .cn-table-wrap table{width:100%;min-width:calc(var(--cn-columns)*78px);border-spacing:0;table-layout:fixed;font:inherit;color:inherit}
+#captureView .cn-table-wrap td{padding:8px 10px;text-align:start;vertical-align:top;white-space:pre-wrap;overflow-wrap:anywhere}
+#captureView .cn-table-wrap td::before{content:'';display:inline-block;vertical-align:middle;min-height:1.3em}
+#captureView .cn-table-wrap tr:nth-child(even){background:var(--surface-raised)}
+#captureView .cn-table-wrap td+td{border-inline-start:1px solid var(--input-border)}
+#captureView .cn-table-wrap tr+tr td{border-top:1px solid var(--input-border)}
+#captureView .cn-table-wrap td:hover{background:var(--accent-tint)}
+#captureView .cn-table-wrap td [hidden]{display:none}
+#captureView .cn-table-wrap td *{cursor:inherit}
+#captureView :is(.cn-inline-controls,.cn-editor-form) .cn-memo-style:has(.cn-table-wrap){touch-action:manipulation}
+#captureView .cn-format-bar .cn-format-touch{color:var(--accent);border-color:var(--accent-soft)}
+#captureView .cn-format-bar [hidden]{display:none}
+@media(max-width:380px){
+ #captureView .cn-format-bar{gap:2px}
+ #captureView .cn-format-bar button{min-width:40px;padding-inline:7px}
+ #captureView .cn-format-size{width:3.4em}
+ #captureView .cn-size-header .cn-table-tool{padding-inline:7px}
+ #captureView .cn-size-header .cn-memo-bold{padding-inline:8px}
+}

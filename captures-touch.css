@@ -1,0 +1,22 @@
+/* Scope Android menu suppression to the saved fields in touch-format mode. */
+#captureView.cn-touch-active :is(.cn-selectable,.cn-sentence-text),
+#captureView.cn-touch-active :is(.cn-selectable,.cn-sentence-text) *{
+ -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation;cursor:pointer
+}
+body.capture-open #captureView.cn-touch-active{padding-bottom:calc(126px + max(0px,100dvh - var(--phone-vv-height,100dvh)))}
+#captureView ::highlight(cn-touch-range){background-color:color-mix(in srgb,var(--accent) 34%,transparent)}
+#captureView .cn-touch-marks{position:fixed;inset:0;pointer-events:none;z-index:52;opacity:.32}
+#captureView .cn-touch-marks i{position:absolute;background:var(--accent)}
+#captureView .cn-touch-hint,#captureView .cn-touch-handle{position:fixed;z-index:64;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#captureView .cn-touch-hint{display:none;transform:translate(-50%,-100%);width:max-content;align-items:center;gap:6px;padding:5px 5px 5px 13px;border:1px solid var(--accent-soft);border-radius:16px;box-shadow:0 5px 18px var(--shadow-strong);background:var(--surface-raised);color:var(--text-main);font-size:var(--text-xs,12px);line-height:1.45;word-break:keep-all}
+#captureView.cn-touch-active .cn-touch-hint{display:flex}
+#captureView .cn-touch-hint button{min-height:36px;white-space:nowrap;padding:6px 10px;border:0;border-radius:11px;background:var(--accent-tint);color:var(--accent);font-size:var(--text-sm,13px);font-weight:650;touch-action:manipulation}
+#captureView .cn-touch-hint .cn-touch-clear{background:var(--h3-bg);color:var(--text-main)}
+#captureView .cn-touch-handle{width:30px;height:30px;transform:translate(-50%,-50%);touch-action:none;cursor:grab}
+#captureView.cn-touch-dragging .cn-touch-handle{pointer-events:none}
+#captureView .cn-touch-handle::before,#captureView .cn-touch-handle::after{content:"";position:absolute;left:50%;background:var(--accent)}
+#captureView .cn-touch-handle::before{top:50%;width:2px;height:var(--line-height);transform:translate(-50%,-50%)}
+#captureView .cn-touch-handle::after{width:14px;height:14px;box-shadow:0 0 0 1px var(--container-bg),0 2px 4px var(--shadow-strong)}
+#captureView .cn-touch-start::after{bottom:calc(50% + var(--line-height)/2);margin-left:-13px;border-radius:50% 50% 0 50%}
+#captureView .cn-touch-end::after{top:calc(50% + var(--line-height)/2);margin-left:-1px;border-radius:0 50% 50% 50%}
+#captureView .cn-touch-handle:focus-visible{outline:2px solid var(--accent);border-radius:8px}

@@ -1,0 +1,37 @@
+#captureView #cnTableEditor{
+ max-width:42rem;padding:clamp(12px,4vw,22px);overscroll-behavior:contain;
+ max-height:calc(var(--phone-vv-height,100dvh) - 20px);
+ inset-block:var(--phone-vv-top,0px) calc(100% - var(--phone-vv-height,100dvh) - var(--phone-vv-top,0px));
+}
+#cnTableEditor .cn-grid-heading,#cnTableEditor .cn-grid-split:not([hidden]),#cnTableEditor .cn-grid-confirm:not([hidden]){
+ display:flex;align-items:center;justify-content:space-between;gap:6px;
+}
+#cnTableEditor #cnTableHeading{margin:0}
+#cnTableEditor output{font-variant-numeric:tabular-nums;color:var(--accent);font-size:var(--text-sm);font-weight:650}
+#cnTableEditor .cn-grid-split{margin-top:8px;font-size:var(--text-sm);color:var(--muted)}
+#cnTableEditor .cn-grid-split select{
+ min-width:0;max-width:72%;padding:6px 9px;min-height:38px;border:1px solid var(--field-border);border-radius:10px;
+ background:var(--input-bg);color:var(--text-title);
+}
+#cnTableEditor .cn-grid-tools:not([hidden]){display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+#cnTableEditor .cn-grid-tools,#cnTableEditor .cn-grid-confirm{margin:12px 0}
+#cnTableEditor .cn-grid-tools button{padding:5px 0;min-height:40px;font-size:var(--text-sm);border-radius:10px}
+#cnTableEditor .cn-grid-confirm span{flex:1;font-size:var(--text-sm);word-break:keep-all}
+#cnTableEditor .cn-dialog-error:empty{display:none}
+#cnTableEditor .cn-grid-scroll{
+ overflow-x:auto;overscroll-behavior-x:contain;scroll-padding-inline:4px;
+ border-radius:var(--radius-control);border:1px solid var(--field-border);background:var(--input-bg);
+}
+#cnTableEditor table{table-layout:fixed;width:100%;border-collapse:separate;border-spacing:0}
+#cnTableEditor td{padding:0;vertical-align:top}
+#cnTableEditor tr+tr td{border-top:1px solid var(--field-border)}
+#cnTableEditor td+td{border-inline-start:1px solid var(--field-border)}
+#cnTableEditor td:focus-within{background:var(--accent-tint);box-shadow:inset 0 0 0 2px var(--accent);border-radius:6px}
+#captureView #cnTableEditor textarea.cn-cell{
+ display:block;width:100%;min-width:0;height:auto;min-height:46px;max-height:148px;field-sizing:content;resize:none;
+ padding:11px 10px;border:0;border-radius:0;box-shadow:none;background:transparent;font-size:16px;line-height:1.5;
+ color:var(--text-title);overflow-wrap:anywhere;white-space:pre-wrap;
+}
+#cnTableEditor .cn-grid-hint{margin:9px 0 0;color:var(--muted);font-size:var(--text-xs);word-break:keep-all}
+#cnTableEditor .cn-dialog-actions{margin-top:12px}
+#cnTableEditor .cn-dialog-actions .cn-ungrid{flex:none;padding:4px 6px;min-height:40px}

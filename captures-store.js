@@ -7,6 +7,7 @@
   const ROTATIONS=new Set([0,90,180,270]);
   const sentenceSizes=Object.freeze({min:40,max:200,step:5,normal:100,initial:40});
   const memoSizes=Object.freeze({...sentenceSizes,initial:100});
+  const tableLimits=Object.freeze({rows:100,cols:12});
   function validTextSize(size){
     const {min,max,step}=sentenceSizes;
     return Number.isInteger(size)&&size>=min&&size<=max&&(size-min)%step===0;
@@ -14,13 +15,18 @@
   // Memo styling belongs to the caption, or to the text of a standalone
   // memo. Old entries should keep their original size and normal weight.
   function memoStyle(item){
-    const {memoSize=memoSizes.initial,memoBold=false,memoRuns=[]}=item||{};
-    return {memoSize,memoBold,memoRuns};
+    const {memoSize=memoSizes.initial,memoBold=false,memoRuns=[],memoTables=[]}=item||{};
+    return {memoSize,memoBold,memoRuns,memoTables};
   }
   // Use the same UTF-16 offsets as textarea.selectionStart and DOM ranges.
   // Keep formatting separate from the plain text used by search and backups.
   function memoText(item){
     return item.kind==='note'&&!item.sentence?item.text:item.caption;
+  }
+  // Even a completely empty grid has structure. A caption's table does
+  // not make an otherwise empty sentence valid.
+  function hasBody(item){
+    return item.text.trim()||(item.sentence?item.sentenceTables:item.memoTables)?.length;
   }
   function validRuns(runs,content){
     if(!Array.isArray(runs))return false;
@@ -38,12 +44,40 @@
   function splitsPair(value,index){
     return /[\uD800-\uDBFF]/.test(value.charAt(index-1))&&/[\uDC00-\uDFFF]/.test(value.charAt(index));
   }
+  // Each table occupies complete lines. Cells live in the searchable text
+  // itself, so only the ranges need to be saved next to the font styles.
+  function validTables(tables,content){
+    if(!Array.isArray(tables)||(content!==undefined&&typeof content!=='string'))return false;
+    let previous=-1;
+    for(const range of tables){
+      if(!range||typeof range!=='object'||Array.isArray(range)||Object.keys(range).length!==2)return false;
+      const {start,end}=range;
+      if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<=previous||end<=start)return false;
+      if(content!==undefined){
+        if(end>content.length||(start&&content[start-1]!=='\n')||(end<content.length&&content[end]!=='\n'))return false;
+        const block=content.slice(start,end);
+        if(block.includes('\r'))return false;
+        const rows=block.split('\n',tableLimits.rows+1);
+        if(rows.length>tableLimits.rows)return false;
+        let width;
+        for(const row of rows){
+          const cols=row.split('\t',tableLimits.cols+1).length;
+          if(cols>tableLimits.cols||(width!==undefined&&cols!==width))return false;
+          width=cols;
+        }
+      }
+      previous=end;
+    }
+    return true;
+  }
   function memoFields(value,content){
     if(!value||typeof value!=='object'||Array.isArray(value))throw error('메모 서식을 확인해 주세요.');
-    const {memoSize,memoBold,memoRuns}=memoStyle(value);
+    const {memoSize,memoBold,memoRuns,memoTables}=memoStyle(value);
     if(!validRuns(memoRuns,content))throw error('선택한 글자 범위를 확인해 주세요.');
+    if(!validTables(memoTables,content))throw error('메모의 표 범위와 행·열을 확인해 주세요.');
     if(!validTextSize(memoSize)||typeof memoBold!=='boolean')throw error('메모 글자 크기와 굵기를 확인해 주세요.');
-    return {...(memoSize!==memoSizes.initial?{memoSize}:{}),...(memoBold?{memoBold}:{}),...(memoRuns.length?{memoRuns}:{})};
+    return {...(memoSize!==memoSizes.initial?{memoSize}:{}),...(memoBold?{memoBold}:{}),
+      ...(memoRuns.length?{memoRuns}:{}),...(memoTables.length?{memoTables}:{})};
   }
   // Titles have their own formatting, independent of the caption on the same card.
   // Keep the indentation of a list item while trimming ordinary title whitespace.
@@ -54,7 +88,7 @@
   function titleFields(style,rawTitle){
     if(style===undefined)return {};
     const fields=memoFields(style,rawTitle);
-    if(Object.keys(style).some(key=>!['memoSize','memoBold','memoRuns'].includes(key)))
+    if(fields.memoTables||Object.keys(style).some(key=>!['memoSize','memoBold','memoRuns','memoTables'].includes(key)))
       throw error('제목 서식을 확인해 주세요.');
     const title=cleanTitle(rawTitle);
     if(!title)return {};
@@ -426,19 +460,23 @@
   }
   async function addNote(groupId,value,afterId=null,style={}){
     const content=text(value,'제목');
-    if(!content.trim()) throw error('제목을 입력해 주세요.');
-    return addTextItem(groupId,{title:'메모',caption:'',text:content,...memoFields(style,content)},afterId);
+    const fields={title:'메모',caption:'',text:content,...memoFields(style,content)};
+    if(!hasBody(fields)) throw error('제목을 입력해 주세요.');
+    return addTextItem(groupId,fields,afterId);
   }
-  function sentenceFields(value,sentenceSize=sentenceSizes.initial,sentenceBold=false,sentenceRuns=[]){
+  function sentenceFields(value,sentenceSize=sentenceSizes.initial,sentenceBold=false,sentenceRuns=[],sentenceTables=[]){
     const content=text(value,'문장');
-    if(!content.trim()) throw error('문장을 입력해 주세요.');
     if(!validTextSize(sentenceSize)) throw error('문장 글자 크기를 확인해 주세요.');
     if(typeof sentenceBold!=='boolean'||!validRuns(sentenceRuns,content))throw error('문장의 글자 서식을 확인해 주세요.');
-    return {text:content,sentence:true,sentenceSize,...(sentenceBold?{sentenceBold}:{}),...(sentenceRuns.length?{sentenceRuns}:{})};
+    if(!validTables(sentenceTables,content))throw error('문장의 표 범위와 행·열을 확인해 주세요.');
+    const fields={text:content,sentence:true,sentenceSize,...(sentenceBold?{sentenceBold}:{}),
+      ...(sentenceRuns.length?{sentenceRuns}:{}),...(sentenceTables.length?{sentenceTables}:{})};
+    if(!hasBody(fields)) throw error('문장을 입력해 주세요.');
+    return fields;
   }
   async function addSentence(groupId,value={},afterId=null){
     const {text:content,sentenceSize,title='',caption=''}=value;
-    const fields=sentenceFields(content,sentenceSize,value.sentenceBold,value.sentenceRuns);
+    const fields=sentenceFields(content,sentenceSize,value.sentenceBold,value.sentenceRuns,value.sentenceTables);
     const label=cleanTitle(text(title,'제목'));
     return addTextItem(groupId,{
       title:label||fallbackTitle(fields),caption:text(caption,'메모'),...fields,...memoFields(value,caption),...titleFields(value.titleStyle,title),...(label?{titleSet:true}:{})
@@ -448,9 +486,11 @@
     const expected={...options?.expected};
     const previousSize=expected.sentenceSize??sentenceSizes.normal;
     const {text:content,sentenceSize=previousSize}=patch||{};
-    const {sentenceBold=expected.sentenceBold,sentenceRuns=content===expected.text?expected.sentenceRuns:[]}=patch||{};
-    const fields=sentenceFields(content,sentenceSize,sentenceBold,sentenceRuns);
-    const sameStyle=(a,b)=>!!a.sentenceBold===!!b.sentenceBold&&JSON.stringify(a.sentenceRuns||[])===JSON.stringify(b.sentenceRuns||[]);
+    const {sentenceBold=expected.sentenceBold,sentenceRuns=content===expected.text?expected.sentenceRuns:[],
+      sentenceTables=content===expected.text?expected.sentenceTables:[]}=patch||{};
+    const fields=sentenceFields(content,sentenceSize,sentenceBold,sentenceRuns,sentenceTables);
+    const sameStyle=(a,b)=>!!a.sentenceBold===!!b.sentenceBold&&['sentenceRuns','sentenceTables'].every(key=>
+      JSON.stringify(a[key]||[])===JSON.stringify(b[key]||[]));
     return transaction(expected.fileId?STORE_NAMES:['groups','items'],'readwrite',async stores=>{
       const item=await request(stores.items.get(itemId));
       // Keep independent title, caption and order changes, but never overwrite
@@ -468,6 +508,7 @@
       const updated={...item,kind:'note',...noFile,...fields,updatedAt:now};
       if(!fields.sentenceBold)delete updated.sentenceBold;
       if(!fields.sentenceRuns)delete updated.sentenceRuns;
+      if(!fields.sentenceTables)delete updated.sentenceTables;
       // The first edit retires the old generated PNG in this same transaction.
       if(item.fileId)stores.files.delete(item.fileId);
       stores.items.put(updated);touchGroup(stores,group,now);
@@ -476,11 +517,12 @@
   }
   async function updateItem(itemId,patch,options){
     if(!patch||typeof patch!=='object'||Array.isArray(patch)) throw error('수정 내용이 올바르지 않아요.');
-    const allowed=new Set(['title','titleStyle','caption','text','rotation','memoSize','memoBold','memoRuns']);
+    const allowed=new Set(['title','titleStyle','caption','text','rotation','memoSize','memoBold','memoRuns','memoTables']);
     function validField(key,value){
       if(key==='rotation')return ROTATIONS.has(value);
       if(key==='titleStyle')return !!value&&typeof value==='object'&&!Array.isArray(value);
       if(key==='memoRuns')return validRuns(value);
+      if(key==='memoTables')return validTables(value);
       if(key==='memoSize')return validTextSize(value);
       if(key==='memoBold')return typeof value==='boolean';
       return typeof value==='string';
@@ -505,17 +547,24 @@
     return transaction(['groups','items'],'readwrite',async stores=>{
       const item=await requireItem(stores,itemId),group=await requireGroup(stores,item.groupId),now=Date.now();
       const current={titleStyle:{},...item,...memoStyle(item)};
-      if(Object.keys(expected).some(key=>key==='memoRuns'||key==='titleStyle'
+      if(Object.keys(expected).some(key=>key==='memoRuns'||key==='memoTables'||key==='titleStyle'
         ?JSON.stringify(current[key])!==JSON.stringify(expected[key]):current[key]!==expected[key])) throw error('다른 창에서 내용이 변경되었어요. 입력을 복사한 뒤 다시 확인해 주세요.');
       // Preserve missing style fields on records that still use the defaults.
       for(const [key,value] of Object.entries(memoStyle()))if(item[key]===undefined&&values[key]===value)delete values[key];
       if(item.sentence&&'text' in values)throw error('문장 수정 메뉴에서 내용을 변경해 주세요.');
       if(item.sentence&&item.kind==='note'&&values.rotation)throw error('문장은 회전할 수 없어요.');
       const updated={...item,...values,updatedAt:now};
-      if(!('memoRuns' in values)&&memoText(item)!==memoText(updated))delete updated.memoRuns;
+      if(memoText(item)!==memoText(updated)){
+        if(!('memoRuns' in values))delete updated.memoRuns;
+        if(!('memoTables' in values))delete updated.memoTables;
+      }
       if(updated.memoRuns){
         if(!validRuns(updated.memoRuns,memoText(updated)))throw error('선택한 글자 범위를 확인해 주세요.');
         if(!updated.memoRuns.length)delete updated.memoRuns;
+      }
+      if(updated.memoTables){
+        if(!validTables(updated.memoTables,memoText(updated)))throw error('메모의 표 범위와 행·열을 확인해 주세요.');
+        if(!updated.memoTables.length)delete updated.memoTables;
       }
       if('title' in values){
         if('titleStyle' in values||values.title!==item.title||!values.title){
@@ -525,7 +574,7 @@
         if(values.title)updated.titleSet=true;
         else{updated.title=fallbackTitle(item);delete updated.titleSet;}
       }
-      if(updated.kind==='note'&&!updated.text.trim()) throw error('제목을 입력해 주세요.');
+      if(updated.kind==='note'&&!hasBody(updated)) throw error('제목을 입력해 주세요.');
       stores.items.put(updated);touchGroup(stores,group,now);
       return updated;
     });
@@ -604,6 +653,8 @@
       if(item.kind!=='image') throw error('사진 자료만 교체할 수 있어요.');
       const group=await requireGroup(stores,item.groupId),now=Date.now();
       const updated={...item,fileId:id('file'),mime:file.mime,fileName:file.fileName,size:file.blob.size,rotation:0,updatedAt:now};
+      // Replacing a legacy sentence PNG retires its text, not the caption.
+      if(item.sentence){delete updated.sentenceBold;delete updated.sentenceRuns;delete updated.sentenceTables;}
       if(file.sentence){updated.sentence=true;updated.sentenceSize=file.sentenceSize;updated.text=file.sentence;}
       else if(item.sentence){delete updated.sentence;delete updated.sentenceSize;updated.text='';}
       if(!itemTitle(item))updated.title=fallbackTitle(updated);
@@ -717,15 +768,17 @@
       if(item.titleSet!==undefined&&(item.titleSet!==true||!item.title.trim()))bad();
       if(item.sentenceBold!==undefined&&(!item.sentence||typeof item.sentenceBold!=='boolean'))bad();
       if(item.sentenceRuns!==undefined&&(!item.sentence||!validRuns(item.sentenceRuns,item.text)))bad();
+      if(item.sentenceTables!==undefined&&(!item.sentence||!validTables(item.sentenceTables,item.text)))bad();
       if(item.titleStyle!==undefined){
         if(!itemTitle(item)||!item.titleStyle)bad();
         try{titleFields(item.titleStyle,item.title);}catch(_){bad();}
       }
       if(item.memoRuns!==undefined&&!validRuns(item.memoRuns,memoText(item)))bad();
+      if(item.memoTables!==undefined&&!validTables(item.memoTables,memoText(item)))bad();
       if(item.memoSize!==undefined&&!validTextSize(item.memoSize))bad();
       if(item.memoBold!==undefined&&typeof item.memoBold!=='boolean')bad();
       if(item.sentence!==undefined){
-        if(item.sentence!==true||!item.text.trim())bad();
+        if(item.sentence!==true||!hasBody(item))bad();
         if(item.kind==='note'){
           if(item.sentenceSize===undefined||item.mime||item.fileName||item.rotation)bad();
         }else if(item.kind!=='image'||item.mime!=='image/png')bad();
@@ -736,7 +789,7 @@
       if(hasClean&&(!hasEdited||item.kind!=='image')) bad();
       if(hasProject&&(!hasEdited||item.kind!=='image'))bad();
       if(item.kind==='note'){
-        if(!item.text.trim()||item.fileId!==null||item.size!==0) bad();
+        if(!hasBody(item)||item.fileId!==null||item.size!==0) bad();
       }else{
         if(!item.title.trim()||!validId(item.fileId)||!files.has(item.fileId)||usedFiles.has(item.fileId)) bad();
         if(!Number.isSafeInteger(item.size)||item.size!==files.get(item.fileId).blob.size) bad();
@@ -766,6 +819,8 @@
       }
       items.set(item.id,{id:item.id,groupId:item.groupId,kind:item.kind,order:item.order,title:item.title,caption:item.caption,text:item.text,fileId:item.fileId,mime:item.mime,fileName:item.fileName,size:item.size,rotation:item.rotation,createdAt:item.createdAt,updatedAt:item.updatedAt,
         ...(item.sentenceBold?{sentenceBold:true}:{}),...(item.sentenceRuns?.length?{sentenceRuns:item.sentenceRuns}:{}),
+        ...(item.sentenceTables?.length?{sentenceTables:item.sentenceTables}:{}),
+        ...(item.memoTables?.length?{memoTables:item.memoTables}:{}),
         ...(item.memoRuns?.length?{memoRuns:item.memoRuns}:{}),
         ...(item.memoSize!==undefined?{memoSize:item.memoSize}:{}),...(item.memoBold!==undefined?{memoBold:item.memoBold}:{}),
         ...titleFields(item.titleStyle,item.title),...(item.titleSet?{titleSet:true}:{}),...(item.sentence?{sentence:true}:{}),...(item.sentenceSize!==undefined?{sentenceSize:item.sentenceSize}:{}),
@@ -820,5 +875,5 @@
     });
   }
 
-  global.CaptureStore=Object.freeze({sentenceSizes,memoSizes,memoStyle,itemTitle,ready,listGroups,listItems,getFile,getImageProject,createGroup,renameGroup,reorderGroups,deleteGroup,addFiles,addNote,addSentence,updateSentence,updateItem,saveImage,replaceImage,moveItem,reorderItem,reorderItems,removeItem,exportArchive,exportArchiveData,importArchive,prepareArchiveRestore,replaceArchive});
+  global.CaptureStore=Object.freeze({sentenceSizes,memoSizes,tableLimits,validTables,memoStyle,itemTitle,ready,listGroups,listItems,getFile,getImageProject,createGroup,renameGroup,reorderGroups,deleteGroup,addFiles,addNote,addSentence,updateSentence,updateItem,saveImage,replaceImage,moveItem,reorderItem,reorderItems,removeItem,exportArchive,exportArchiveData,importArchive,prepareArchiveRestore,replaceArchive});
 })(window);
