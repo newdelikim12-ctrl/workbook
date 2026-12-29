@@ -44,28 +44,54 @@
   function splitsPair(value,index){
     return /[\uD800-\uDBFF]/.test(value.charAt(index-1))&&/[\uDC00-\uDFFF]/.test(value.charAt(index));
   }
-  // Each table occupies complete lines. Cells live in the searchable text
-  // itself, so only the ranges need to be saved next to the font styles.
+  // Keep the original rectangular TSV. Merged cells occupy an empty set
+  // of covered slots, with all visible text at the top-left anchor.
+  const tableKeys=new Set(['start','end','widths','heights','align','merges']);
+  const mergeKeys=new Set(['row','col','rows','cols','parts']);
+  function validLayout(range,lines){
+    const height=lines?.length??tableLimits.rows,width=lines?.[0].length??tableLimits.cols;
+    function dimensions(values,count,min,max){
+      return values===undefined||(Array.isArray(values)&&(lines?values.length===count:values.length<=count)
+        &&values.every(v=>Number.isInteger(v)&&(v===0||v>=min&&v<=max)));
+    }
+    if(!dimensions(range.widths,width,48,480)||!dimensions(range.heights,height,32,320))return false;
+    if(range.align!==undefined&&!['left','center','right'].includes(range.align))return false;
+    if(range.merges===undefined)return true;
+    if(!Array.isArray(range.merges)||range.merges.length>height*width/2)return false;
+    const occupied=new Set();
+    for(const merge of range.merges){
+      if(!merge||typeof merge!=='object'||Object.keys(merge).some(k=>!mergeKeys.has(k)))return false;
+      const {row,col,rows,cols,parts}=merge;
+      if(![row,col,rows,cols].every(Number.isSafeInteger)||row<0||col<0||rows<1||cols<1
+         ||rows*cols<2||row+rows>height||col+cols>width)return false;
+      if(parts!==undefined&&(!Array.isArray(parts)||parts.length!==rows*cols
+        ||!parts.every(n=>Number.isSafeInteger(n)&&n>=0)))return false;
+      for(let r=row;r<row+rows;r++)for(let c=col;c<col+cols;c++){
+        const index=r*width+c;
+        if(occupied.has(index)||lines&&(r!==row||c!==col)&&lines[r][c])return false;
+        occupied.add(index);
+      }
+    }
+    return true;
+  }
   function validTables(tables,content){
     if(!Array.isArray(tables)||(content!==undefined&&typeof content!=='string'))return false;
     let previous=-1;
     for(const range of tables){
-      if(!range||typeof range!=='object'||Array.isArray(range)||Object.keys(range).length!==2)return false;
+      if(!range||typeof range!=='object'||Array.isArray(range)||Object.keys(range).some(k=>!tableKeys.has(k)))return false;
       const {start,end}=range;
       if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<=previous||end<=start)return false;
+      let lines;
       if(content!==undefined){
         if(end>content.length||(start&&content[start-1]!=='\n')||(end<content.length&&content[end]!=='\n'))return false;
         const block=content.slice(start,end);
         if(block.includes('\r'))return false;
         const rows=block.split('\n',tableLimits.rows+1);
         if(rows.length>tableLimits.rows)return false;
-        let width;
-        for(const row of rows){
-          const cols=row.split('\t',tableLimits.cols+1).length;
-          if(cols>tableLimits.cols||(width!==undefined&&cols!==width))return false;
-          width=cols;
-        }
+        lines=rows.map(row=>row.split('\t',tableLimits.cols+1));
+        if(lines[0].length>tableLimits.cols||lines.some(line=>line.length!==lines[0].length))return false;
       }
+      if(!validLayout(range,lines))return false;
       previous=end;
     }
     return true;

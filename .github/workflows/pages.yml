@@ -31,6 +31,8 @@ jobs:
           node --check captures.js
           node --check captures-table-editor.js
           node --check captures-tables.js
+          node --check captures-grid.js
+          node --check captures-table-move.js
           node --check captures-touch.js
           node --check captures-presets.js
           node --check captures-image.js
@@ -73,7 +75,7 @@ jobs:
           echo "name=github-pages-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
           mkdir -p _site
           cp index.html sw.js manifest.json icon-192.png icon-512.png captures-store.js captures-media.js captures.js captures.css captures-presets.js captures-presets.css _site/
-          cp captures-table-editor.css captures-table-editor.js captures-tables.js captures-touch.css captures-touch.js _site/
+          cp captures-grid.js captures-table-move.js captures-table-editor.css captures-table-editor.js captures-tables.js captures-touch.css captures-touch.js _site/
           cp captures-image.js captures-editor.js captures-editor.css _site/
           cp word-audit.js word-audit.css word-spelling.js word-examples.js _site/
           cp wrong-archive.js wrong-archive.css _site/

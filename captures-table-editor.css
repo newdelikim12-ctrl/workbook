@@ -3,33 +3,65 @@
  max-height:calc(var(--phone-vv-height,100dvh) - 20px);
  inset-block:var(--phone-vv-top,0px) calc(100% - var(--phone-vv-height,100dvh) - var(--phone-vv-top,0px));
 }
-#cnTableEditor .cn-grid-heading,#cnTableEditor .cn-grid-split:not([hidden]),#cnTableEditor .cn-grid-confirm:not([hidden]){
+#cnTableEditor .cn-grid-heading{
+ display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:8px;
+}
+#cnTableEditor .cn-grid-move{display:contents}
+#cnTableEditor .cn-grid-move>:not(:first-child){grid-column:1/-1;min-width:0}
+#cnTableEditor #cnTableHeading{margin:0}
+#cnTableEditor .cn-grid-heading>output,#cnGridStyle output{
+ font-variant-numeric:tabular-nums;color:var(--accent);font-size:var(--text-sm);font-weight:650;
+}
+#cnTableEditor :is(.cn-grid-split,.cn-grid-confirm,.cn-grid-merge,.cn-grid-divide):not([hidden]){
  display:flex;align-items:center;justify-content:space-between;gap:6px;
 }
-#cnTableEditor #cnTableHeading{margin:0}
-#cnTableEditor output{font-variant-numeric:tabular-nums;color:var(--accent);font-size:var(--text-sm);font-weight:650}
 #cnTableEditor .cn-grid-split{margin-top:8px;font-size:var(--text-sm);color:var(--muted)}
 #cnTableEditor .cn-grid-split select{
  min-width:0;max-width:72%;padding:6px 9px;min-height:38px;border:1px solid var(--field-border);border-radius:10px;
  background:var(--input-bg);color:var(--text-title);
 }
-#cnTableEditor .cn-grid-tools:not([hidden]){display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
-#cnTableEditor .cn-grid-tools,#cnTableEditor .cn-grid-confirm{margin:12px 0}
-#cnTableEditor .cn-grid-tools button{padding:5px 0;min-height:40px;font-size:var(--text-sm);border-radius:10px}
-#cnTableEditor .cn-grid-confirm span{flex:1;font-size:var(--text-sm);word-break:keep-all}
+#cnTableEditor :is(.cn-grid-tools,.cn-grid-merge,.cn-grid-confirm,.cn-grid-divide){margin:12px 0}
+#cnTableEditor .cn-grid-structure,#cnTableEditor .cn-grid-format{
+ display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;
+}
+#cnTableEditor .cn-grid-format{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:5px}
+#cnTableEditor .cn-grid-divide button{flex:1}
+#cnTableEditor :is(.cn-grid-tools,.cn-grid-divide) button{
+ padding:5px 0;min-height:38px;font-size:var(--text-sm);border-radius:10px;
+}
+#cnTableEditor .cn-grid-tools button:is([aria-pressed=true],[aria-expanded=true]){
+ background:var(--accent-tint);border-color:var(--accent-soft);color:var(--accent);
+}
+#cnTableEditor :is(.cn-grid-merge,.cn-grid-confirm) span{flex:1;font-size:var(--text-sm);word-break:keep-all}
+#cnGridStyle{
+ margin-top:6px;padding:7px 9px;font-size:var(--text-xs);border-radius:12px;
+ background:var(--input-bg);color:var(--text-main);
+}
+#cnGridStyle .cn-grid-line,#cnGridStyle .cn-grid-align{display:flex;align-items:center;gap:7px}
+#cnGridStyle :is(label,span){flex:none;min-width:4.8em;white-space:nowrap}
+#cnGridStyle .cn-grid-line input{width:0;min-height:38px;touch-action:pan-y;margin:0}
+#cnGridStyle .cn-grid-line input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#cnGridStyle .cn-grid-line output{min-width:3.3em;text-align:right;font-size:inherit}
+#cnGridStyle .cn-grid-line button{min-width:36px;color:var(--accent);font-size:inherit}
+#cnGridStyle .cn-grid-align{margin-top:4px}
+#cnGridStyle .cn-grid-align button{min-width:0;flex:1;min-height:34px;font-size:inherit}
 #cnTableEditor .cn-dialog-error:empty{display:none}
 #cnTableEditor .cn-grid-scroll{
  overflow-x:auto;overscroll-behavior-x:contain;scroll-padding-inline:4px;
  border-radius:var(--radius-control);border:1px solid var(--field-border);background:var(--input-bg);
 }
-#cnTableEditor table{table-layout:fixed;width:100%;border-collapse:separate;border-spacing:0}
-#cnTableEditor td{padding:0;vertical-align:top}
-#cnTableEditor tr+tr td{border-top:1px solid var(--field-border)}
-#cnTableEditor td+td{border-inline-start:1px solid var(--field-border)}
-#cnTableEditor td:focus-within{background:var(--accent-tint);box-shadow:inset 0 0 0 2px var(--accent);border-radius:6px}
+#cnTableEditor .cn-grid-scroll table{table-layout:fixed;width:100%;border-collapse:separate;border-spacing:0}
+#cnTableEditor .cn-grid-scroll td{padding:0;vertical-align:middle}
+#cnTableEditor .cn-grid-scroll td:not([data-row="0"]){border-top:1px solid var(--field-border)}
+#cnTableEditor .cn-grid-scroll td:not([data-col="0"]){border-inline-start:1px solid var(--field-border)}
+#cnTableEditor .cn-grid-scroll td:is(.cn-current,:focus-within){
+ background:var(--accent-tint);box-shadow:inset 0 0 0 2px var(--accent);border-radius:6px;
+}
+#cnTableEditor .cn-grid-scroll td.cn-in-range{background:color-mix(in srgb,var(--accent) 24%,var(--input-bg))}
+#cnTableEditor .cn-grid-scroll table.cn-choosing :is(td,textarea){cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 #captureView #cnTableEditor textarea.cn-cell{
- display:block;width:100%;min-width:0;height:auto;min-height:46px;max-height:148px;field-sizing:content;resize:none;
- padding:11px 10px;border:0;border-radius:0;box-shadow:none;background:transparent;font-size:16px;line-height:1.5;
+ display:block;width:100%;min-width:0;height:auto;min-height:30px;max-height:148px;field-sizing:content;resize:none;
+ padding:3px 7px;border:0;border-radius:0;box-shadow:none;background:transparent;font-size:16px;line-height:1.5;
  color:var(--text-title);overflow-wrap:anywhere;white-space:pre-wrap;
 }
 #cnTableEditor .cn-grid-hint{margin:9px 0 0;color:var(--muted);font-size:var(--text-xs);word-break:keep-all}

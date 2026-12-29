@@ -48,7 +48,7 @@ function conversion(text,start){
 function at(style,start,end=start){
  return style.memoTables?.find(t=>t.start<=start&&t.end>=end);
 }
-function open({root,cue,before,row=0,col=0,submitLabel,onApply,report}){
+function open({root,cue,before,row=0,col=0,submitLabel,onApply,report,position=false,drop}){
  let {start,end,text,style}=before;
  const existing=at(style,start,end);
  if(!existing&&end>start&&text[end-1]==='\n')end--;
@@ -69,28 +69,53 @@ function open({root,cue,before,row=0,col=0,submitLabel,onApply,report}){
   if(!convert){report(error.message);return;}
   convert.selected='line';rows=convert.split('line');
  }
+ const layout=target?structuredClone(target):{};
+ delete layout.start;delete layout.end;
+ const move=target&&global.CaptureTableMove.create(before,target,cue);
+ if(drop){
+  if(move)onApply(move.drop(drop));
+  return;
+ }
  global.CaptureTableEditor.open({
-  root,rows,row,col,convert,editing:!!target,submitLabel,cue,
-  onApply:(cells,plain)=>onApply(replace(before,start,end,cells,plain))
+  root,rows,row,col,convert,editing:!!target,submitLabel,cue,layout,position,
+  mountMove:move?host=>move.mount(host,position):undefined,
+  onApply:(cells,plain)=>{
+   const next=replace(before,start,end,cells,layout);
+   const result=move?move.apply(next):next;
+   if(plain)result.style.memoTables=result.style.memoTables.filter(t=>t.start!==result.start);
+   onApply(result);
+  }
  });
 }
-// Copy runs by source cell. Keeping original offsets on the draft cells
-// lets styles follow the text even as rows and columns move.
-function replace(before,start,end,rows,plain){
+// Merging down a column and moving a table can both reorder source slices.
+// Each slice must be located independently in the sorted list of runs.
+function copyRuns(out,runs,from,to,pos,changedLength){
+ if(to<=from)return;
+ let lo=0,hi=runs.length;
+ while(lo<hi){
+  const mid=(lo+hi)>>>1;
+  if(runs[mid].end<=from)lo=mid+1;else hi=mid;
+ }
+ for(let i=lo;i<runs.length&&runs[i].start<to;i++){
+  const run=runs[i];
+  if(changedLength===undefined)out.push({...run,start:pos+Math.max(0,run.start-from),end:pos+Math.min(to,run.end)-from});
+  else if(run.start<=from&&run.end>=to&&changedLength)out.push({...run,start:pos,end:pos+changedLength});
+ }
+}
+function replace(before,start,end,rows,layout){
  const {text,style}=before;
  const runs=[],pieces=[];
- let pos=0,runIndex=0;
+ let pos=0;
  function append(value){pieces.push(value);pos+=value.length;}
  function copy(from,to,value){
-  const unchanged=value===text.slice(from,to);
-  const original=style.memoRuns;
-  while(runIndex<original.length&&original[runIndex].end<=from)runIndex++;
-  for(let i=runIndex;i<original.length&&original[i].start<to;i++){
-   const run=original[i];
-   if(unchanged)runs.push({...run,start:pos+Math.max(0,run.start-from),end:pos+Math.min(to,run.end)-from});
-   else if(run.start<=from&&run.end>=to&&value)runs.push({...run,start:pos,end:pos+value.length});
-  }
+  copyRuns(runs,style.memoRuns,from,to,pos,value===text.slice(from,to)?undefined:value.length);
   append(value);
+ }
+ function copyCell(cell){
+  if(cell.sources&&cell.sources.map(part=>part.value).join(' ')===cell.value){
+   cell.sources.forEach((part,i)=>{if(i)append(' ');copyCell(part);});
+  }else if(cell.start<cell.end)copy(cell.start,cell.end,cell.value);
+  else append(cell.value);
  }
  copy(0,start,text.slice(0,start));
  if(start&&text[start-1]!=='\n')append('\n');
@@ -99,8 +124,7 @@ function replace(before,start,end,rows,plain){
   if(i)append('\n');
   row.forEach((cell,j)=>{
    if(j)append('\t');
-   if(cell.start<cell.end)copy(cell.start,cell.end,cell.value);
-   else append(cell.value);
+   copyCell(cell);
   });
  });
  const last=pos;
@@ -110,8 +134,8 @@ function replace(before,start,end,rows,plain){
  const tables=style.memoTables||[];
  const memoTables=[
   ...tables.filter(t=>t.end<=start),
-  ...(plain?[]:[{start:first,end:last}]),
-  ...tables.filter(t=>t.start>=end).map(t=>({start:t.start+delta,end:t.end+delta}))
+  {start:first,end:last,...layout},
+  ...tables.filter(t=>t.start>=end).map(t=>({...t,start:t.start+delta,end:t.end+delta}))
  ];
  return {text:pieces.join(''),style:{...style,memoRuns:runs,memoTables},start:first,end:last};
 }
@@ -150,41 +174,65 @@ function rebase(style,after,start,oldEnd,delta){
    if(start<a)a=start;
    b=oldEnd>b?oldEnd+delta:b+delta;
   }
-  const range={start:a,end:b};
-  if((!tables.length||tables.at(-1).end<a)&&global.CaptureStore.validTables([range],after))tables.push(range);
+  if(tables.length&&tables.at(-1).end>=a)continue;
+  const range={...t,start:a,end:b};
+  if(global.CaptureStore.validTables([range],after))tables.push(range);
+  else{
+   // Raw edits can add a column or write into a covered slot. Expose
+   // all of the text instead of hiding a newly entered value in a span.
+   const simple={start:a,end:b};
+   if(global.CaptureStore.validTables([simple],after))tables.push(simple);
+  }
  }
  style.memoTables=tables;
 }
+// The range object is immutable. Look it up by the surviving DOM node
+// rather than by table number, which changes when deleting a preceding grid.
+const rendered=new WeakMap();
+function rangeOf(wrap){
+ return rendered.get(wrap);
+}
 function render(fragment,text,tables,paint){
  let cursor=0;
- for(const {start,end} of tables){
+ for(const range of tables){
+  const {start,end}=range;
   paint(fragment,cursor,start);
   const wrap=document.createElement('span'),table=document.createElement('table');
   wrap.className='cn-table-wrap';wrap.contentEditable='false';
   wrap.dataset.start=start;wrap.dataset.end=end;
+  rendered.set(wrap,range);
   wrap.tabIndex=0;wrap.title='표 편집';
   table.setAttribute('aria-label','표 편집');
   const rows=text.slice(start,end).split('\n');
-  let offset=start;
+  const spans=global.CaptureGrid.map(range);
+  let offset=start,cell;
   for(const row of rows){
    const tr=table.insertRow();
-   for(const value of row.split('\t')){
-    const cell=tr.insertCell();
-    paint(cell,offset,offset+value.length);
-    offset+=value.length;
-    // Range.toString(), textContent and UTF-16 formatting offsets must
-    // agree, without showing the cell separators in the rendered table.
-    if(offset<end){
-     const sep=document.createElement('span');
-     sep.hidden=true;sep.textContent=text[offset++];cell.append(sep);
+   row.split('\t').forEach((value,col)=>{
+    const r=tr.rowIndex,span=spans.get(r+','+col);
+    if(!span||span.row===r&&span.col===col){
+     cell=tr.insertCell();
+     cell.dataset.row=r;cell.dataset.col=col;
+     if(span){cell.rowSpan=span.rows;cell.colSpan=span.cols;}
+     paint(cell,offset,offset+value.length);
     }
-   }
+    offset+=value.length;
+    // Covered slots are empty but their separators still count towards
+    // range offsets. Preserve the exact order even across an empty row.
+    if(offset<end){
+     let sep=cell.lastElementChild;
+     if(!sep?.hidden){sep=document.createElement('span');sep.hidden=true;cell.append(sep);}
+     sep.append(text[offset++]);
+    }
+   });
   }
-  table.style.setProperty('--cn-columns',table.rows[0].cells.length);
-  wrap.append(table);fragment.append(wrap);
+  global.CaptureGrid.size(table,range,rows[0].split('\t').length);
+  if(start||end<text.length)wrap.append(global.CaptureTableMove.grip());
+  const scroll=document.createElement('span');
+  scroll.className='cn-table-scroll';scroll.append(table);wrap.append(scroll);fragment.append(wrap);
   cursor=end;
  }
  paint(fragment,cursor,text.length);
 }
-global.CaptureTables=Object.freeze({at,open,readLines,rebase,render});
+global.CaptureTables=Object.freeze({at,open,readLines,rebase,render,rangeOf,copyRuns});
 })(window);

@@ -240,7 +240,7 @@ function selectableText(item,value,cls,actionName,label){
  element.dataset.action=actionName;element.dataset.id=item.id;
  element.tabIndex=0;element.setAttribute('role','button');element.title=label;
  element.addEventListener('keydown',e=>{
-  if((e.key==='Enter'||e.key===' ')&&!e.ctrlKey&&!e.metaKey){e.preventDefault();element.click();}
+  if(e.target===element&&(e.key==='Enter'||e.key===' ')&&!e.ctrlKey&&!e.metaKey){e.preventDefault();element.click();}
  });
  renderMemo(element,value,window.CaptureStore.memoStyle(isTitle?item.titleStyle:item));
  return element;
@@ -857,7 +857,7 @@ function sentenceBody(item){
   // Only the font runs need the ordinary text-edit adjustment here.
   style.memoTables=[];
   rebaseMemo(style,text,next,beforeEdit);
-  style.memoTables=grids.map(({start,end})=>({start,end}));
+  style.memoTables=grids.map(({wrap,start,end})=>({...tables.rangeOf(wrap),start,end}));
   beforeEdit=null;text=next;change();
   if(blocks&&!event.isComposing){
    paint();
@@ -867,7 +867,9 @@ function sentenceBody(item){
   const range=sentenceRange(input,text.length);
   history.typed(prior,snapshot(text,style,range?.start??text.length,range?.end),event);
  });
- input.addEventListener('blur',()=>{if(!selectedMemo()||selectedMemo().element!==input)paint();});
+ input.addEventListener('blur',e=>{
+  if(!input.contains(e.relatedTarget)&&selectedMemo()?.element!==input)paint();
+ });
  function revert(){
   dismissFormatSelection(input);
   const draft=sentenceDrafts.get(item.id);
@@ -1206,9 +1208,10 @@ function outlineLines(text,style,start,end,slot,maxLength,initialSize){
  // typing stays plain. A partial reset must leave the other lines intact.
  if(style.memoTables?.length){
   let shift=0,index=0;
-  style.memoTables=style.memoTables.map(({start,end})=>{
+  style.memoTables=style.memoTables.map(table=>{
+   const {start,end}=table;
    while(index<shifts.length&&shifts[index].at<start)shift+=shifts[index++].delta;
-   return {start:start+shift,end:end+shift};
+   return {...table,start:start+shift,end:end+shift};
   });
  }
  if(reset&&first===0&&from===text.length&&!style.memoTables?.length){
@@ -1270,15 +1273,23 @@ function tableButton(open){
  button.addEventListener('click',open);
  return button;
 }
+function focusTableGrip(element,start){
+ const grip=element.querySelector('.cn-table-wrap[data-start="'+start+'"] .cn-table-grip');
+ grip?.focus({preventScroll:true});
+ grip?.scrollIntoView({block:'nearest',inline:'nearest'});
+}
 function listenForTable(container,open){
+ window.CaptureTableMove.listen(container,(wrap,drop)=>{
+  open({element:wrap.parentElement,start:Number(wrap.dataset.start),end:Number(wrap.dataset.end),drop});
+ },()=>ui.touch.active&&container===ui.items);
  function activate(e){
   if(ui.touch.active&&container===ui.items)return;
   const wrap=e.target.closest('.cn-table-wrap');
-  if(!wrap)return;
+  if(!wrap||container!==wrap.parentElement&&!wrap.parentElement.dataset.id)return;
   const cell=e.target.closest('td');
   e.preventDefault();e.stopPropagation();
   open({element:wrap.parentElement,start:Number(wrap.dataset.start),end:Number(wrap.dataset.end),
-    row:cell?.parentElement.rowIndex??0,col:cell?.cellIndex??0});
+    row:Number(cell?.dataset.row||0),col:Number(cell?.dataset.col||0),position:!!e.target.closest('.cn-table-grip')});
  }
  container.addEventListener('mousedown',e=>{if(e.target.closest('.cn-table-wrap'))e.preventDefault();});
  container.addEventListener('click',activate);
@@ -1382,13 +1393,14 @@ function memoControls(input,style,error,kind='text'){
  bold.addEventListener('click',()=>apply('bold'));
  if(tool){
   header.append(tool);
-  listenForTable(preview,({start,end,row,col})=>editTable(snapshot(input.value,style,start,end),row,col));
+  listenForTable(preview,({start,end,...options})=>editTable(snapshot(input.value,style,start,end),options));
  }
- function editTable(before,row,col){
-  tables.open({root,cue,before,row,col,submitLabel:'적용',report:message=>{error.textContent=message;cue('error');},
+ function editTable(before,options){
+  tables.open({root,cue,before,...options,submitLabel:'적용',report:message=>{error.textContent=message;cue('error');},
    onApply:next=>{
     if(history.push(before,next))cue('format');
     restore({...next,start:next.end});
+    if(options?.drop?.step)focusTableGrip(preview,next.start);
    }
   });
  }
@@ -1655,15 +1667,17 @@ function mountMemoToolbar(){
   closeTimer=setTimeout(()=>dismissFormatSelection(selected.element,range),1200);
  }
  ui.cardTable=selected=>{
-  const {element,item,start,end,row,col}=selected;
+  const {element,item,start,end,row,col,position,drop}=selected;
   const editor=sentenceEditors.get(element);
   const before=snapshot(editor?.text??element.textContent,editor?.style||styleOf(item,element),start,end);
   clearTimeout(closeTimer);
-  tables.open({root,cue,before,row,col,submitLabel:'저장',
+  tables.open({root,cue,before,row,col,position,drop,submitLabel:'저장',
    report:message=>{window.showToast?.(message);cue('error');},
    onApply:async table=>{
     if(!element.isConnected)return;
-    if(await applyToCard(selected,{before,table})&&!editor)saved('표를 저장했어요.','memoSave',element);
+    const pending=applyToCard(selected,{before,table});
+    if(drop?.step)focusTableGrip(element,table.start);
+    if(await pending&&!editor)saved('표를 저장했어요.','memoSave',element);
    }
   });
   if(document.getElementById('cnTableEditor')?.open){
