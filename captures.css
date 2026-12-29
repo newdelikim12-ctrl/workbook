@@ -1,4 +1,6 @@
 #captureView{max-width:var(--app-width,860px);margin:0 auto;color:var(--text-main);font-family:var(--font-ui,inherit);font-size:var(--text-md,14px);line-height:1.6;min-height:60vh}
+/* The last card still needs room to scroll when only the visual viewport shrinks. */
+body.capture-open #captureView{padding-bottom:max(0px,100dvh - var(--phone-vv-height,100dvh))}
 #captureView *{box-sizing:border-box}
 #captureView button,#captureView input,#captureView textarea,#captureView select{font-family:inherit;font-size:var(--text-md,14px)}
 #captureView .clear-x{font-size:12px}
@@ -192,10 +194,10 @@
  #captureView :is(.cn-inline-controls,.cn-editor-form) .cn-memo-style{touch-action:pan-y}
  #captureView .cn-memo-field textarea,#captureView .cn-editor-form:has(.cn-memo-style) .cn-field textarea{height:auto;field-sizing:content}
  #captureView :is(.cn-title-preview,.cn-memo-preview,.cn-sentence-preview){height:auto;max-height:none;overflow:visible}
- #captureView .cn-dialog:has(.cn-memo-style){
-  max-height:calc(var(--phone-vv-height,100dvh) - 24px);
-  inset-block:var(--phone-vv-top,0px) calc(100% - var(--phone-vv-height,100dvh) - var(--phone-vv-top,0px));
- }
+}
+#captureView #cnEditor{
+ max-height:calc(var(--phone-vv-height,100dvh) - 24px);
+ inset-block:var(--phone-vv-top,0px) calc(100% - var(--phone-vv-height,100dvh) - var(--phone-vv-top,0px));
 }
 #captureView .cn-viewer{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:var(--page-bg,var(--container-bg));color:var(--text-main);overflow:hidden}
 #captureView .cn-viewer[open]{display:flex;flex-direction:column}

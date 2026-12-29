@@ -74,6 +74,7 @@ function mount(){
  ui.viewer.addEventListener('close',()=>{if(!ui.viewer.open)disposeViewer();});
  root.append(head,groups,tools,ui.status,ui.items,ui.bottomActions,local,ui.file,ui.replaceFile,ui.restore,ui.editor,ui.viewer);
  ui.hideMemoBar=mountMemoToolbar();
+ mountWritingViewport();
  root.addEventListener('click',onClick);
  root.addEventListener('keydown',e=>{const typing=e.target.matches?.('input,textarea,select')||e.target.isContentEditable;if(e.shiftKey&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&(e.key==='ArrowLeft'||e.key==='ArrowRight')&&!typing&&!hasOpenDialog())return;if(e.key==='Escape'){const menu=e.target.closest('.cn-item-menu[open]');if(menu){e.preventDefault();closeItemMenu(menu);cue('collapse');}}e.stopPropagation();});
  document.addEventListener('visibilitychange',()=>{
@@ -113,6 +114,99 @@ function mount(){
   if(!hasOpenDialog())uploadFiles([...e.dataTransfer.files],{groupId:state.groupId,afterId:null}).catch(()=>{});
  });
  document.addEventListener('paste',e=>{if(!state.visible||hasOpenDialog()||e.target.matches?.('input,textarea,select')||e.target.isContentEditable)return;const files=[...(e.clipboardData?.files||[])];if(files.length){e.preventDefault();uploadFiles(files,{groupId:state.groupId,afterId:null}).catch(()=>{});}});
+}
+function caretBox(range){
+ const box=range.getBoundingClientRect();
+ if(box.height)return box;
+ // An empty line after Enter may only contain a newline. Measure that
+ // character on a copy so the selection and the next key stay untouched.
+ const {startContainer:text,startOffset:offset}=range;
+ if(text.nodeType!==Node.TEXT_NODE||!text.length)return box;
+ const probe=range.cloneRange();
+ if(offset<text.length)probe.setEnd(text,offset+1);
+ else probe.setStart(text,offset-1);
+ return probe.getBoundingClientRect();
+}
+// Auto-growing textareas don't expose a DOM range. Measure the wrapped line
+// in a separate, non-interactive box without disturbing Korean IME composition.
+function textareaLine(field,box){
+ const css=getComputedStyle(field),mirror=document.createElement('div');
+ mirror.style.cssText='position:fixed;top:0;left:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none;white-space:pre-wrap;overflow-wrap:break-word';
+ for(const key of ['fontFamily','fontSize','fontWeight','fontStyle','lineHeight','letterSpacing','wordSpacing','wordBreak','tabSize','textIndent','direction']){
+  mirror.style[key]=css[key];
+ }
+ mirror.style.width=(field.clientWidth-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight))+'px';
+ // A trailing empty line must have a line box, too.
+ mirror.textContent=field.value+'\u200b';
+ document.body.append(mirror);
+ try{
+  const range=document.createRange();
+  range.setStart(mirror.firstChild,field.selectionDirection==='backward'?field.selectionStart:field.selectionEnd);
+  range.collapse(true);
+  const line=caretBox(range);
+  if(!line.height)return box;
+  const top=box.top+field.clientTop+parseFloat(css.paddingTop)-field.scrollTop+line.top;
+  return {top,bottom:top+line.height,height:line.height};
+ }finally{mirror.remove();}
+}
+function writingLine(field,space){
+ const box=field.getBoundingClientRect();
+ if(box.height<=space)return box;
+ if(field.tagName==='TEXTAREA')return textareaLine(field,box);
+ const selection=window.getSelection();
+ if(field.isContentEditable&&selection?.rangeCount&&field.contains(selection.focusNode)){
+  const line=caretBox(selection.getRangeAt(0));
+  if(line.height)return line;
+ }
+ return null;
+}
+function mountWritingViewport(){
+ const view=window.visualViewport;
+ let frame=0;
+ function activeField(){
+  const el=document.activeElement;
+  if(state.visible&&root.contains(el)&&el.matches('.cn-inline-input,.cn-sentence-text,.cn-field input,.cn-field textarea,#cneText'))return el;
+ }
+ function reveal(){
+  frame=0;
+  const field=activeField();
+  if(!field||document.hidden||view?.scale>1.05)return;
+  // Let selection handles and the floating formatting bar stay under the finger.
+  if(field.isContentEditable&&!window.getSelection()?.isCollapsed)return;
+  const panel=field.closest('.cn-dialog,.cne-controls');
+  let top=view?.offsetTop||0,bottom=Math.min(innerHeight,top+(view?.height||innerHeight));
+  if(panel){
+   const box=panel.getBoundingClientRect();
+   top=Math.max(top,box.top);
+   bottom=Math.min(bottom,box.bottom);
+  }else{
+   const nav=document.getElementById('tabBar')?.getBoundingClientRect();
+   if(nav?.height)bottom=Math.min(bottom,nav.top);
+  }
+  const height=bottom-top;
+  if(height<40)return;
+  const gap=Math.min(24,height*0.1);
+  const line=writingLine(field,height-2*gap);
+  if(!line?.height||line.top>=top+gap&&line.bottom<=bottom-gap)return;
+  // Leave room for the next few lines instead of nudging on each Enter.
+  const target=top+Math.max(gap,(height-line.height)*0.42);
+  const scroller=panel||document.scrollingElement;
+  scroller.scrollTop+=Math.round(line.top-target);
+ }
+ function schedule(){
+  if(!frame&&activeField())frame=requestAnimationFrame(reveal);
+ }
+ // Do not follow document/panel scrolling. The user must be able to drag
+ // down to the Save button while the field still has keyboard focus.
+ // Touching the font-size slider can leave the text field focused.
+ function onEdit(event){
+  if(event.target===document.activeElement)schedule();
+ }
+ for(const type of ['focusin','input','compositionend','keyup'])root.addEventListener(type,onEdit);
+ document.addEventListener('selectionchange',schedule);
+ window.addEventListener('resize',schedule);
+ view?.addEventListener('resize',schedule);
+ view?.addEventListener('scroll',schedule);
 }
 async function open(){mount();state.visible=true;await refresh();}
 function close(){document.getElementById('cnPresetSettings')?.close();ui.hideMemoBar();ui.items.querySelector('.cn-sentence-text:focus')?.blur();state.revealed.clear();state.revealTokens.clear();state.replaceTarget=null;state.visible=false;state.loadSeq++;state.imageEditorSeq++;state.imageEditorOpening=false;disposeMedia();if(ui.editor?.open&&!state.editorBusy)ui.editor.close();if(ui.viewer?.open)ui.viewer.close();window.CaptureEditor?.close?.();}
