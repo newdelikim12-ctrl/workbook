@@ -43,8 +43,9 @@ def expect_native(item, text, size):
 
 
 def text_field(card):
-    field = card.locator('.cn-sentence-text[contenteditable="plaintext-only"]')
-    expect(field).to_be_editable()
+    field = card.locator('.cn-sentence-text')
+    expect(field).to_have_attribute('contenteditable', 'false')
+    expect(field).to_have_attribute('aria-readonly', 'true')
     expect(card.locator('canvas,img,.cn-media-host,[data-action=edit-image],'
                         '[data-action=reveal-image],[data-action=replace-image],'
                         '[data-action=view],[data-action=download]')).to_have_count(0)
@@ -116,6 +117,7 @@ def check_legacy(page, cards, archive):
     # The first direct edit converts the record and removes its PNG atomically.
     draft = 'Typed again.\n바로 고친 문장'
     fail_next_write(page)
+    sentence.press('F2')
     sentence.fill(draft)
     sentence.press('Control+Enter')
     expect(cards.first.locator('.cn-inline-error')).to_contain_text('저장 공간')
@@ -205,9 +207,29 @@ def run(page, base):
     sentence = text_field(card)
     expect(sentence).to_have_text(source)
 
-    # Tap the actual text, erase, type, cancel, and save without opening a dialog.
-    sentence.tap()
+    # The first tap must keep the sentence in reading mode. Double tapping
+    # enters inline editing without selecting or replacing an entire word.
+    sentence.scroll_into_view_if_needed()
+    x, y = sentence.evaluate('''e => {
+        const r = new Range();
+        r.setStart(e.firstChild, 2);
+        r.collapse(true);
+        const rect = r.getBoundingClientRect();
+        return [rect.left+1, rect.top+rect.height/2];
+    }''')
+    page.touchscreen.tap(x, y)
+    expect(sentence).to_have_attribute('contenteditable', 'false')
+    expect(card.locator('.cn-inline-actions')).to_be_hidden()
+    page.wait_for_timeout(550)
+    page.touchscreen.tap(x, y)
+    expect(sentence).to_have_attribute('contenteditable', 'false')
+    page.touchscreen.tap(x, y)
+    expect(sentence).to_have_attribute('contenteditable', 'plaintext-only')
+    expect(sentence).to_have_attribute('aria-readonly', 'false')
     expect(sentence).to_be_focused()
+    assert page.evaluate('getSelection().isCollapsed')
+    page.keyboard.insert_text('★')
+    expect(sentence).to_have_text(source[:2] + '★' + source[2:])
     expect(page.locator('#cnEditor')).to_be_hidden()
     card.get_by_role('button', name='비우기', exact=True).tap()
     expect(sentence).to_be_focused()
@@ -220,27 +242,34 @@ def run(page, base):
     expect(page.locator('.cn-format-bar')).to_be_hidden()
     expect(sentence).to_have_text(source)
     # A tap on Cancel can otherwise fire blur first and save the discarded edit.
+    expect(sentence).to_have_attribute('contenteditable', 'false')
+    sentence.dblclick()
     sentence.fill('취소할 문장')
     card.get_by_role('button', name='취소', exact=True).tap()
     expect(sentence).to_have_text(source)
     assert page.evaluate('CaptureStore.listItems()')[0] == original
+    sentence.press('F2')
     sentence.fill('')
     sentence.blur()
     expect(card.locator('.cn-inline-error:not(:empty)')).to_be_visible()
     expect(sentence).to_have_text('')
     assert page.evaluate('CaptureStore.listItems()')[0] == original
     updated = source + '\nBring an umbrella.'
+    sentence.press('F2')
     sentence.fill(updated)
     sentence.blur()
     wait_saved(page, original['id'], updated)
     expect_native(page.evaluate('CaptureStore.listItems()')[0], updated, 85)
     updated += '\n손으로 저장'
+    sentence.press('F2')
     sentence.fill(updated)
     card.get_by_role('button', name='저장', exact=True).tap()
     wait_saved(page, original['id'], updated)
+    expect(sentence).to_have_attribute('contenteditable', 'false')
 
     # Tab can traverse Cancel and Save before leaving the editor on desktop.
     draft = updated + '\nKeyboard edit.'
+    sentence.press('F2')
     sentence.fill(draft)
     for _ in range(3):
         page.keyboard.press('Tab')
@@ -252,11 +281,12 @@ def run(page, base):
 
     # An immediate reload may interrupt IndexedDB before the blur write finishes.
     updated += '\n새로고침해도 남는 입력'
+    sentence.press('F2')
     sentence.fill(updated)
     page.reload(wait_until='domcontentloaded')
     page.locator('#tabCapture').click()
     expect(sentence).to_have_text(updated)
-    sentence.focus()
+    sentence.press('Enter')
     sentence.press('Control+Enter')
     wait_saved(page, original['id'], updated)
 
@@ -323,6 +353,7 @@ def run(page, base):
     expect(card.locator('.cn-item-title')).to_have_text('산책 연습')
     expect(card.locator('.cn-caption')).to_have_text('조건절\n복습')
     updated += '\n비가 온다.'
+    sentence.press('F2')
     sentence.fill(updated)
     sentence.press('Control+Enter')
     wait_saved(page, original['id'], updated)
@@ -344,6 +375,7 @@ def run(page, base):
 
     # A concurrent edit wins, leaving the stale draft available to copy.
     other = text_field(cards.last)
+    other.press('F2')
     other.fill('Keep this draft.')
     peer = page.evaluate("""async () => {
       const store = CaptureStore, old = (await store.listItems()).at(-1);

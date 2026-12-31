@@ -75,7 +75,7 @@ def run(page):
     expect(note).to_have_text('■ 단어 목록')
 
     # A new edit after undo discards the redo branch.
-    note.tap()
+    note.dblclick()
     inline = page.locator('.cn-memo-form textarea')
     inline.press('Control+End')
     insert('🌱')
@@ -117,6 +117,7 @@ def run(page):
     field.fill('문장')
     field.press('Control+Enter')
     sentence = page.locator('.cn-sentence-text')
+    sentence.press('F2')
     sentence.press('Control+End')
     insert(' 수정')
     press('Alt+Digit1')

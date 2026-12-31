@@ -288,6 +288,7 @@ def run(page):
     submit(page)
     body = page.locator('.cn-sentence-text')
     expect(body).to_have_text('1. Opening')
+    body.press('F2')
     body.press('Control+End')
     body.press('Enter')
     assert body.text_content() == '1. Opening\n2. '
@@ -344,7 +345,7 @@ def run(page):
     check_style(image, '설명', 105, True, 'caption')
 
     # A markerless photo title must also survive trimming and reload.
-    photo.locator('.cn-title-button').tap()
+    photo.locator('.cn-title-button').dblclick()
     inline_title = photo.locator('.cn-title-field input')
     inline_title.press('Alt+Digit4')
     assert inline_title.input_value() == '    표제'
@@ -396,6 +397,7 @@ def run(page):
     # Previously saved numbers stay intact when restoring defaults. Change
     # just the middle line to a star using the editable sentence surface.
     assert body.text_content() == sentence
+    body.press('F2')
     body.evaluate("e => { e.focus(); getSelection().collapse(e.querySelector('.cn-memo-run').firstChild, 2); }")
     body.press('Alt+Digit2')
     body.press('Control+Enter')
@@ -406,6 +408,7 @@ def run(page):
 
     # Reset a mixture of numbered, bold and indented lines on the saved
     # contenteditable surface, then verify plain text and runs after reload.
+    body.press('F2')
     body.press('Control+End')
     body.press('Alt+Digit1')
     body.press('Control+a')

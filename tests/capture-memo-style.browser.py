@@ -110,8 +110,10 @@ def run(page, url):
         return a && b && parseFloat(a.fontSize)>parseFloat(b.fontSize) && +a.fontWeight>+b.fontWeight;
     }""", timeout=5000)
     assert font(memo)[0] > font(other)[0] and font(memo)[1] > font(other)[1]
-    memo.tap()
     inline = cards.first.locator('.cn-memo-form')
+    memo.tap()
+    expect(inline).to_have_count(0)
+    memo.tap()
     controls(inline, 140, True)
     set_style(inline, 200, False)
     inline.locator('textarea').fill('취소할 내용')
@@ -132,7 +134,7 @@ def run(page, url):
 
     # Save a style-only edit inline, then reopen via the menu and turn bold back on.
     page.locator('[data-action=mode-feed]').tap()
-    memo.tap()
+    memo.dblclick()
     controls(inline, 140, True)
     set_style(inline, 80, False)
     inline.locator('textarea').press('Control+Enter')
@@ -168,8 +170,10 @@ def run(page, url):
     assert font(caption)[0] > font(cards.last.locator('.cn-caption'))[0]
     assert font(caption)[1] > font(cards.last.locator('.cn-caption'))[1]
     assert font(sentence) == initial_font
-    caption.tap()
     inline = cards.nth(2).locator('.cn-memo-form')
+    caption.tap()
+    expect(inline).to_have_count(0)
+    caption.tap()
     controls(inline, 130, True)
     set_style(inline, 40, False)
     inline.get_by_role('button', name='저장', exact=True).tap()

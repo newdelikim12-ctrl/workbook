@@ -80,8 +80,11 @@ def run(page, url):
     height = screen['height']
     # The keyboard arrives after focus. Use real key actions without letting
     # Playwright scroll a locator into view between keystrokes.
-    page.locator('.cn-note-text').tap()
+    note = page.locator('.cn-note-text')
     memo = page.locator('.cn-memo-form textarea')
+    note.tap()
+    expect(memo).to_have_count(0)
+    note.tap()
     expect(memo).to_be_focused()
     keyboard(page, 310, 24)
     visible_line(page, memo)
@@ -93,13 +96,13 @@ def run(page, url):
     page.keyboard.press('Control+Enter')
     expect(memo).to_have_count(0)
     keyboard(page, height)
-    note = page.locator('.cn-note-text')
     assert note.text_content() == '첫 메모' + '\n추가 줄' * 18
 
     # The last card is taller than the screen. Scrolling the whole field
     # into view cannot put both the first and the last line above the IME.
     sentence = page.locator('.cn-sentence-text')
-    sentence.focus()
+    sentence.press('Enter')
+    expect(sentence).to_have_attribute('contenteditable', 'plaintext-only')
     page.keyboard.press('Control+End')
     keyboard(page, 300, 32)
     visible_line(page, sentence)

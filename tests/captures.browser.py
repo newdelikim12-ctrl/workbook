@@ -196,7 +196,7 @@ def dialog_regressions(browser,base,image_path):
         page.wait_for_function('!document.querySelector("#cnEditor").open')
         expect(page.locator('#cnStatus')).to_contain_text('제목을 추가했어요')
         assert page.evaluate('captureCues.splice(0)')==['add']
-        page.locator('.cn-note-text').filter(has_text='Pending save draft').click()
+        page.locator('.cn-note-text').filter(has_text='Pending save draft').dblclick()
         field=page.locator('.cn-memo-form textarea')
         field.fill('Updated saved note')
         field.press('Control+Enter')
@@ -418,7 +418,7 @@ def run():
                     page.locator('#cnEditor button[type=submit]').click()
                     expect(first.locator('.cn-item-title')).to_have_text(one.name)
                     expect(first.locator('.cn-caption')).to_have_count(0)
-                    first.locator('[data-action=edit-title]').click()
+                    first.locator('[data-action=edit-title]').dblclick()
                     first.locator('.cn-title-field input').fill('')
                     first.locator('.cn-title-field input').press('Enter')
                     expect(first.locator('.cn-item-title, .cn-caption, .cn-title-form')).to_have_count(0)
@@ -433,13 +433,13 @@ def run():
                 page.locator('#cnEditor button[type=submit]').click();page.wait_for_function("document.querySelectorAll('#cnItems .cn-item').length===4")
                 note=cards.nth(1)
                 assert note.locator('.cn-note-text').inner_text()=='핵심 첫 줄\n둘째 줄 with W and P'
-                note.locator('[data-action=edit-memo]').click()
+                note.locator('[data-action=edit-memo]').dblclick()
                 note_memo=note.get_by_role('textbox',name='제목',exact=True)
                 assert note_memo.input_value()=='핵심 첫 줄\n둘째 줄 with W and P' and page.locator('#cnEditor').is_hidden()
                 note_memo.fill('저장하지 않을 초안');note_memo.press('Escape')
                 assert note.locator('.cn-note-text').inner_text()=='핵심 첫 줄\n둘째 줄 with W and P'
                 updated_note='핵심 첫 줄\n바로 수정한 둘째 줄'
-                note.locator('[data-action=edit-memo]').click();note_memo.fill(updated_note)
+                note.locator('[data-action=edit-memo]').dblclick();note_memo.fill(updated_note)
                 note_memo.press('Control+Enter');note_memo.wait_for(state='hidden')
                 assert note.locator('.cn-note-text').inner_text()==updated_note
                 click_menu(first, 'edit-item')
@@ -448,7 +448,7 @@ def run():
                 page.locator('#cnField-title').fill('첫 캡처');page.locator('#cnField-caption').fill('자료 메모\n보존할 줄바꿈');page.locator('#cnEditor button[type=submit]').click()
                 page.wait_for_function("document.querySelector('#cnItems .cn-item-title')?.textContent==='첫 캡처'")
                 page.locator('[data-action=mode-list]').click();assert page.locator('#cnItems').get_attribute('data-mode')=='list'
-                first.locator('[data-action=edit-title]').click()
+                first.locator('[data-action=edit-title]').dblclick()
                 title=first.get_by_role('textbox',name='자료 제목')
                 expect(first.locator('.cn-title-form > label')).to_be_visible()
                 assert title.input_value()=='첫 캡처' and page.locator('#cnEditor').is_hidden()
@@ -456,19 +456,19 @@ def run():
                 assert title.input_value()==''
                 title.press('Escape')
                 assert first.locator('.cn-item-title').inner_text()=='첫 캡처'
-                first.locator('[data-action=edit-title]').click()
+                first.locator('[data-action=edit-title]').dblclick()
                 title.fill('바로 수정한 제목');title.press('Enter')
                 page.wait_for_function("document.querySelector('#cnItems .cn-item-title')?.textContent==='바로 수정한 제목'")
                 assert first.locator('.cn-caption').inner_text()=='자료 메모\n보존할 줄바꿈'
                 memo_button=first.locator('[data-action=edit-memo]')
                 memo_form=first.locator('.cn-memo-form')
                 memo=first.get_by_role('textbox',name='자료 메모',exact=True)
-                memo_button.click()
+                memo_button.dblclick()
                 expect(memo_form.locator(':scope > label')).to_be_visible()
                 assert memo.input_value()=='자료 메모\n보존할 줄바꿈' and page.locator('#cnEditor').is_hidden()
                 memo.fill('저장하지 않을 자료 메모');memo_form.get_by_role('button',name='취소',exact=True).click()
                 assert first.locator('.cn-caption').inner_text()=='자료 메모\n보존할 줄바꿈'
-                memo_button.click();memo.fill('');memo_form.get_by_role('button',name='저장',exact=True).click()
+                memo_button.dblclick();memo.fill('');memo_form.get_by_role('button',name='저장',exact=True).click()
                 memo_form.wait_for(state='hidden')
                 expect(memo_button).to_have_count(0)
                 expect(first.locator('.cn-item-title')).to_have_text('바로 수정한 제목')

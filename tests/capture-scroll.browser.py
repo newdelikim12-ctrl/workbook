@@ -59,6 +59,10 @@ def run(page):
         await CaptureStore.addNote(group,'다음 항목');
         await CaptureNotebook.open();
     }""")
+    # Adjacent fields of one photo must not share a double-tap.
+    page.locator('.cn-caption').tap()
+    page.locator('.cn-title-button').tap()
+    expect(page.locator('.cn-title-form, .cn-memo-form')).to_have_count(0)
     page.locator('.cn-title-button').tap()
     form = page.locator('.cn-title-form')
     field = form.locator('.cn-inline-input')
@@ -81,6 +85,8 @@ def run(page):
     save.tap()
     expect(form).to_have_count(0)
 
+    page.locator('.cn-caption').tap()
+    expect(page.locator('.cn-memo-form')).to_have_count(0)
     page.locator('.cn-caption').tap()
     memo = page.locator('.cn-memo-form')
     long_text = '첫 줄' + '\n다음 줄' * 13

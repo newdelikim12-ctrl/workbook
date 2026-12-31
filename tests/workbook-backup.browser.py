@@ -294,6 +294,9 @@ def restore_between_phones(browser, base, pdf):
         target.locator('#tabCapture').click()
         field = target.locator(f'#cnItems [data-item-id="{native["id"]}"] .cn-sentence-text')
         changed = 'Edited on my new phone.\n새 기기에서 수정했어요.'
+        expect(field).to_have_attribute('contenteditable', 'false')
+        field.dblclick()
+        expect(field).to_be_editable()
         field.fill(changed)
         field.blur()
         target.wait_for_function("""async ([id,text])=>

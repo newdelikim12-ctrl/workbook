@@ -113,6 +113,11 @@ def run(page):
     note.press('Enter')
     inline = page.locator('.cn-memo-form')
     field = inline.locator('textarea.cn-inline-input')
+    # A preview is already inside an edit session. One tap still edits a cell.
+    inline.locator('.cn-memo-preview td').first.tap()
+    expect(dialog.locator('textarea.cn-cell').first).to_have_value('X')
+    page.keyboard.press('Escape')
+    expect(dialog).to_be_hidden()
     inline.locator('.cn-memo-preview .cn-table-grip').press('Enter')
     dialog.locator('[data-move=first]').tap()
     submit()

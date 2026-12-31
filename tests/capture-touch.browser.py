@@ -87,15 +87,20 @@ def run(page, url):
     dialog.locator('button[type=submit]').tap()
     expect(note.locator('td')).to_have_text(['기한', '날짜', '공고', '오늘'])
     page.locator('.cn-touch-done').tap()
-    expect(sentence).to_have_attribute('contenteditable', 'plaintext-only')
+    expect(sentence).to_have_attribute('contenteditable', 'false')
     assert sentence.evaluate("""e=>e.dispatchEvent(new MouseEvent('contextmenu',
         {bubbles:true,cancelable:true}))""")
+    note.locator('td').first.tap()
+    expect(dialog).to_be_hidden()
     note.locator('td').first.tap()
     dialog.locator('.cn-ungrid').tap()
     expect(note.locator('table')).to_have_count(0)
     page.wait_for_function("""async () => !(await CaptureStore.listItems())[1].memoTables""")
     assert note.text_content() == '기한\t날짜\n공고\t오늘'
     sentence.tap()
+    expect(sentence).to_have_attribute('contenteditable', 'false')
+    sentence.tap()
+    expect(sentence).to_have_attribute('contenteditable', 'plaintext-only')
     expect(sentence).to_be_focused()
     # The native selection toolbar also offers the switch, even deep in a note.
     sentence.evaluate('e => getSelection().selectAllChildren(e)')

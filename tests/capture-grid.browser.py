@@ -29,6 +29,11 @@ def run(page):
     editor = page.locator('#cnTableEditor')
     fields = editor.locator('textarea.cn-cell')
 
+    def edit_first_cell():
+        cells.first.tap()
+        expect(editor).to_be_hidden()
+        cells.first.tap()
+
     def submit():
         editor.locator('button[type=submit]').tap()
         expect(editor).to_be_hidden()
@@ -36,7 +41,12 @@ def run(page):
     expect(cells).to_have_text(values)
     expect(cells.first).to_have_css('text-align', 'center')
     expect(cells.first).to_have_css('vertical-align', 'middle')
-    cells.first.tap()
+    # A tap in another cell cannot count towards the double tap on this one.
+    cells.nth(1).tap()
+    expect(editor).to_be_hidden()
+    expect(sentence).to_have_attribute('contenteditable', 'false')
+    edit_first_cell()
+    expect(fields.first).to_be_focused()
     expect(fields.first).to_have_css('text-align', 'center')
     editor.locator('.cn-grid-style').tap()
     editor.locator('.cn-row-height').fill('96')
@@ -55,7 +65,7 @@ def run(page):
     }""")
 
     # Span a rectangle with text in every cell, including spaces and a surrogate pair.
-    cells.first.tap()
+    edit_first_cell()
     fields.first.tap()
     editor.locator('.cn-merge').tap()
     editor.locator('td[data-row="1"][data-col="1"]').tap()
@@ -90,13 +100,13 @@ def run(page):
     page.reload(wait_until='domcontentloaded')
     page.locator('#tabCapture').tap()
     expect(cells).to_have_count(1)
-    cells.first.tap()
+    edit_first_cell()
     editor.locator('.cn-split').tap()
     assert fields.evaluate_all('fields=>fields.map(f=>f.value)') == values
     page.keyboard.press('Escape')
     expect(editor).to_be_hidden()
     expect(cells).to_have_count(1)
-    cells.first.tap()
+    edit_first_cell()
     editor.locator('.cn-split').tap()
     editor.locator('.cn-grid-style').tap()
     editor.locator('[data-align=center]').tap()
@@ -106,7 +116,7 @@ def run(page):
     assert sentence.text_content() == source
 
     # Split one ordinary cell. The cell beneath it must keep its full width.
-    cells.first.tap()
+    edit_first_cell()
     editor.locator('.cn-split').tap()
     editor.locator('.cn-split-col').tap()
     expect(fields).to_have_count(5)

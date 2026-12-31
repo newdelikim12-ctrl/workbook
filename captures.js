@@ -79,7 +79,13 @@ function mount(){
  ui.viewer.addEventListener('close',()=>{if(!ui.viewer.open)disposeViewer();});
  root.append(head,groups,tools,ui.status,ui.items,ui.bottomActions,local,ui.file,ui.replaceFile,ui.restore,ui.editor,ui.viewer);
  ui.hideMemoBar=mountMemoToolbar();
+ mountEditGestures();
  mountWritingViewport();
+ // A tap outside an open menu also closes it when it is the first tap
+ // of a possible edit gesture.
+ root.addEventListener('click',event=>{
+  for(const menu of root.querySelectorAll('.cn-item-menu[open]'))if(!menu.contains(event.target))menu.open=false;
+ },true);
  root.addEventListener('click',onClick);
  root.addEventListener('keydown',e=>{const typing=e.target.matches?.('input,textarea,select')||e.target.isContentEditable;if(e.shiftKey&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&(e.key==='ArrowLeft'||e.key==='ArrowRight')&&!typing&&!hasOpenDialog())return;if(e.key==='Escape'){const menu=e.target.closest('.cn-item-menu[open]');if(menu){e.preventDefault();closeItemMenu(menu);cue('collapse');}}e.stopPropagation();});
  document.addEventListener('visibilitychange',()=>{
@@ -170,7 +176,7 @@ function mountWritingViewport(){
  let frame=0;
  function activeField(){
   const el=document.activeElement;
-  if(state.visible&&root.contains(el)&&el.matches('.cn-inline-input,.cn-sentence-text,.cn-field input,.cn-field textarea,.cn-cell,#cneText'))return el;
+  if(state.visible&&root.contains(el)&&el.matches('.cn-inline-input,.cn-sentence-text[contenteditable=plaintext-only],.cn-field input,.cn-field textarea,.cn-cell,#cneText'))return el;
  }
  function reveal(){
   frame=0;
@@ -234,13 +240,66 @@ function renderGroups(){
  }
 }
 function itemMatches(item){if(!state.query)return true;return [window.CaptureStore.itemTitle(item),item.caption,item.text,item.fileName].some(v=>String(v||'').toLowerCase().includes(state.query));}
+function offsetAt(element,x,y){
+ const point=document.caretPositionFromPoint?.(x,y);
+ const caret=point?null:document.caretRangeFromPoint?.(x,y);
+ const text=point?.offsetNode||caret?.startContainer;
+ if(!text||!element.contains(text))return null;
+ const range=document.createRange();
+ range.selectNodeContents(element);range.setEnd(text,point?.offset??caret.startOffset);
+ return range.toString().length;
+}
+// Mobile clicks do not consistently carry a double-click count. Pair only
+// consecutive taps on the same saved field (or the same logical table cell).
+function mountEditGestures(){
+ let first=null;
+ function targetOf(event){
+  const el=event.target;
+  const field=el.closest('.cn-selectable,.cn-sentence-text');
+  if(!field||ui.touch.active||el.closest('.cn-table-grip'))return null;
+  const cell=el.closest('td,.cn-table-wrap');
+  return cell||(field.isContentEditable?null:field);
+ }
+ function matches(event,target){
+  return first&&first.target===target&&event.timeStamp-first.time<=450
+    &&Math.hypot(event.clientX-first.x,event.clientY-first.y)<=28;
+ }
+ document.addEventListener('pointerdown',event=>{
+  if(first&&(!event.isPrimary||event.button!==0||targetOf(event)!==first.target))first=null;
+ },true);
+ ui.items.addEventListener('pointercancel',()=>{first=null;},true);
+ // Suppress native word selection on the second mouse press only. Long
+ // presses, ordinary selection drags, and the touch format mode stay intact.
+ ui.items.addEventListener('mousedown',event=>{
+  if(matches(event,targetOf(event)))event.preventDefault();
+ },true);
+ ui.items.addEventListener('click',event=>{
+  const target=targetOf(event);
+  if(!target){first=null;return;}
+  const explicit=event.detail===0&&!event.pointerType;
+  const activate=explicit||matches(event,target);
+  first=null;
+  if(!activate){
+   if(!selectedMemo())first={target,time:event.timeStamp,x:event.clientX,y:event.clientY};
+   event.stopPropagation();
+   return;
+  }
+  // Title, caption, and table actions already have their own click handlers.
+  const editor=sentenceEditors.get(target);
+  if(editor){
+   event.preventDefault();
+   editor.edit(explicit?null:offsetAt(target,event.clientX,event.clientY));
+  }
+ },true);
+}
 function selectableText(item,value,cls,actionName,label){
  const isTitle=actionName==='edit-title';
  const element=node(isTitle?'span':'div',cls+' cn-selectable');
  element.dataset.action=actionName;element.dataset.id=item.id;
- element.tabIndex=0;element.setAttribute('role','button');element.title=label;
+ element.tabIndex=0;element.setAttribute('role','button');element.title=label+' · 두 번 눌러 수정';
+ element.setAttribute('aria-description','두 번 누르거나 Enter 또는 F2로 편집합니다.');
  element.addEventListener('keydown',e=>{
-  if(e.target===element&&(e.key==='Enter'||e.key===' ')&&!e.ctrlKey&&!e.metaKey){e.preventDefault();element.click();}
+  if(e.target===element&&['Enter',' ','F2'].includes(e.key)&&!e.ctrlKey&&!e.metaKey){e.preventDefault();element.click();}
  });
  renderMemo(element,value,window.CaptureStore.memoStyle(isTitle?item.titleStyle:item));
  return element;
@@ -503,7 +562,6 @@ async function replaceImage(file,{itemId,expectedFileId}){
  }catch(err){if(state.visible)window.showToast?.(errorText(err));}
 }
 async function onClick(e){
- for(const menu of root.querySelectorAll('.cn-item-menu[open]'))if(!menu.contains(e.target))menu.open=false;
  const b=e.target.closest('button[data-action],.cn-selectable');if(!b||b.disabled)return;const name=b.dataset.action,id=b.dataset.id,item=id?(getItem(id)||(state.viewerItem?.id===id?state.viewerItem:null)):null;
  const menu=b.closest('.cn-item-menu');if(menu)closeItemMenu(menu);
  try{
@@ -536,7 +594,7 @@ async function onClick(e){
   if(name==='new-group'){groupDialog();return;}if(name==='rename-group'){groupDialog(state.groups.find(g=>g.id===state.groupId));return;}if(name==='delete-group'){deleteGroupDialog();return;}
   if(name==='sentence-bottom'||name==='insert-sentence'){sentenceDialog(null,name==='insert-sentence'?id:null);return;}
   if(name==='edit-sentence'&&item?.sentence){
-   if(sentenceDrafts.has(id)){b.closest('.cn-item').querySelector('.cn-sentence-text')?.focus();return;}
+   if(sentenceDrafts.has(id)){sentenceEditors.get(b.closest('.cn-item').querySelector('.cn-sentence-text'))?.edit();return;}
    sentenceDialog(item);return;
   }
   if(name==='new-note'||name==='insert-note'){noteDialog(null,name==='insert-note'?id:null);return;}
@@ -758,7 +816,7 @@ function sentenceBody(item){
  if(recovered?.recovered&&sameSentence(recovered,item))sentenceDrafts.delete(item.id);
  const body=node('div','cn-sentence-body'),field=node('div','cn-writing');
  const input=node('div','cn-sentence-text');
- input.contentEditable='plaintext-only';input.tabIndex=0;
+ input.tabIndex=0;
  input.setAttribute('role','textbox');input.setAttribute('aria-multiline','true');
  input.dataset.id=item.id;
  const prior=sentenceDrafts.get(item.id);
@@ -769,7 +827,7 @@ function sentenceBody(item){
  const save=node('button','cn-button cn-small cn-primary','저장');
  input.enterKeyHint='enter';input.setAttribute('aria-placeholder','문장을 입력하세요.');
  input.setAttribute('aria-label','문장 바로 편집');
- input.setAttribute('aria-description','다른 곳을 누르면 저장됩니다. Esc로 취소할 수 있어요.');
+ input.setAttribute('aria-description','두 번 누르거나 Enter 또는 F2로 편집합니다. 다른 곳을 누르면 저장되고 Esc로 취소합니다.');
  input.setAttribute('data-no-clear','');
  error.setAttribute('role','alert');
  save.type=cancel.type=clear.type='button';
@@ -798,7 +856,7 @@ function sentenceBody(item){
   if(range)return snapshot(text,style,range.start,range.end);
  });
  sentenceEditors.set(input,{
-  move:history.move,
+  edit,move:history.move,
   get text(){return text;},
   get style(){return style;},
   table(before,next){
@@ -822,7 +880,20 @@ function sentenceBody(item){
   const range=sentenceRange(input,text.length);
   if(range)sentenceEditors.get(input).format(range.start,range.end,command);
  }
- input.addEventListener('focus',()=>{
+ function setEditing(active){
+  input.contentEditable=active?'plaintext-only':'false';
+  input.setAttribute('aria-readonly',String(!active));
+  input.title=active?'':'두 번 눌러 문장 수정';
+  body.classList.toggle('cn-editing',active);
+ }
+ setEditing(false);
+ function edit(offset){
+  if(ui.touch.active)return;
+  if(input.isContentEditable){input.focus();return;}
+  // Re-focus inside the tap so WebKit can open its keyboard even when
+  // the read-only element already held focus from the first tap.
+  if(document.activeElement===input)input.blur();
+  setEditing(true);
   if(!actions.querySelector('.cn-prefix-tools')){
    const tool=tableButton(()=>{
     const range=sentenceRange(input,text.length)||{start:text.length,end:text.length};
@@ -830,7 +901,10 @@ function sentenceBody(item){
    });
    actions.prepend(outlineButtons(applyLine),tool);
   }
- });
+  input.focus({preventScroll:true});
+  const pos=Math.min(offset??text.length,text.length);
+  reselectMemo(input,pos,pos);
+ }
  function sync(){
   const draft=sentenceDrafts.get(item.id);
   error.textContent=draft?.error||(draft?.recovered?'저장 전 문장을 불러왔어요. 확인 후 저장해 주세요.':'');
@@ -868,7 +942,7 @@ function sentenceBody(item){
   history.typed(prior,snapshot(text,style,range?.start??text.length,range?.end),event);
  });
  input.addEventListener('blur',e=>{
-  if(!input.contains(e.relatedTarget)&&selectedMemo()?.element!==input)paint();
+  if(input.isContentEditable&&!input.contains(e.relatedTarget)&&selectedMemo()?.element!==input)paint();
  });
  function revert(){
   dismissFormatSelection(input);
@@ -925,7 +999,7 @@ function sentenceBody(item){
  // would also suppress the click generated by a tap in mobile WebKit.
  actions.addEventListener('mousedown',event=>event.preventDefault());
  clear.addEventListener('click',()=>{
-  input.focus();
+  edit();
   const range=sentenceRange(input,text.length);
   const prior=snapshot(text,style,range?.start??text.length,range?.end);
   text='';style.memoRuns=[];style.memoTables=[];paint();change();
@@ -935,16 +1009,28 @@ function sentenceBody(item){
  async function finishEditing(){
   // A format-only change may already have completed its automatic write.
   const selection=selectedMemo();
-  if(await commit())dismissFormatSelection(input,selection);
+  setEditing(false);
+  if(await commit()&&!input.isContentEditable)dismissFormatSelection(input,selection);
  }
  function saveAndBlur(){
-  if(body.contains(document.activeElement))document.activeElement.blur();
+  if(input.isContentEditable&&body.contains(document.activeElement))document.activeElement.blur();
   else finishEditing();
  }
  save.addEventListener('click',saveAndBlur);
- body.addEventListener('focusout',e=>{if(!body.contains(e.relatedTarget))finishEditing();});
+ body.addEventListener('focusout',e=>{
+  if(input.isContentEditable&&!body.contains(e.relatedTarget))finishEditing();
+ });
  input.addEventListener('keydown',e=>{
-  if(e.isComposing||e.keyCode===229)return;
+  if(e.target!==input||e.isComposing||e.keyCode===229)return;
+  if(!input.isContentEditable){
+   if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&(e.key==='Enter'||e.key==='F2')){
+    e.preventDefault();edit();
+   }else if(sentenceDrafts.has(item.id)){
+    if(e.key==='Escape'){e.preventDefault();revert();}
+    if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();finishEditing();}
+   }
+   return;
+  }
   const command=outlineShortcut(e);
   if(command){e.preventDefault();applyLine(command);return;}
   if(e.key==='Escape'){e.preventDefault();revert();}
@@ -1462,7 +1548,7 @@ function dismissFormatSelection(element,original){
  window.getSelection().removeAllRanges();
  // Finish the saved selection before the next tap. Otherwise the sentence
  // actions collapse on pointer-down and move the button under the finger.
- if(original&&document.activeElement===element&&element.isContentEditable)element.blur();
+ if(original&&document.activeElement===element&&sentenceEditors.has(element))element.blur();
 }
 function reselectMemo(element,start,end){
  if(ui.touch.active)return ui.touch.select(element,start,end);
@@ -1521,15 +1607,6 @@ async function saveMemoFormats(item,element,entry){
 // selection and scrolling alone, but select the touched word if neither started.
 function enableMemoHold(items){
  let press=null;
- function offsetAt(element,x,y){
-  const point=document.caretPositionFromPoint?.(x,y);
-  const caret=point?null:document.caretRangeFromPoint?.(x,y);
-  const text=point?.offsetNode||caret?.startContainer;
-  if(!text||!element.contains(text))return null;
-  const range=document.createRange();
-  range.selectNodeContents(element);range.setEnd(text,point?.offset??caret.startOffset);
-  return range.toString().length;
- }
  items.addEventListener('touchstart',event=>{
   const element=event.target.closest('.cn-selectable,.cn-sentence-text');
   press=null;
