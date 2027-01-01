@@ -108,7 +108,18 @@ def check_photo_fields(page, url):
     card = page.locator('#cnItems .cn-item')
     expect(card.locator('.cn-capture-image')).to_be_visible()
     dots = card.locator('.cn-menu-trigger')
-    assert float(dots.evaluate("e=>getComputedStyle(e).opacity")) >= .85
+    # The dots should be faint over a photo, with no pill hiding the image.
+    assert 0 < float(dots.evaluate("e=>getComputedStyle(e).opacity")) <= .2
+    assert dots.evaluate('''e => {
+        const bg = getComputedStyle(e, '::before');
+        return (bg.content === 'none' || bg.backgroundColor === 'rgba(0, 0, 0, 0)')
+          && e.offsetWidth >= 36 && e.offsetHeight >= 36;
+    }''')
+    dots.tap()
+    expect(dots).to_have_css('opacity', '1')
+    expect(card.locator('.cn-menu-panel')).to_have_css('opacity', '1')
+    dots.tap()
+    expect(dots).to_have_css('opacity', '0.18')
     menu(card)
     editor = page.locator('#cnEditor')
     name = editor.locator('#cnField-title')
@@ -209,6 +220,7 @@ def run(page, url):
     run = memo.locator('.cn-memo-run')
     bar = page.locator('.cn-format-bar')
     expect(memo).to_have_text(TEXT)
+    expect(card.locator('.cn-menu-trigger')).to_have_css('opacity', '0.18')
     base, plain = font(memo)
     if page.context.browser.browser_type.name == 'chromium':
         hold_word(page, memo, 6, 14)
