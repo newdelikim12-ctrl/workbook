@@ -60,27 +60,38 @@ function createUI(s){
   b.setAttribute('aria-label',name+' 형광펜');ui.palette.append(b);
  }
  ui.textSizeWrap=node('label','cne-option');ui.textSizeWrap.append(node('span','','글자 크기'));ui.textSize=node('select');ui.textSize.id='cneTextSize';ui.textSize.setAttribute('aria-label','글자 크기');ui.textSizeWrap.append(ui.textSize);ui.maskHint=node('span','cne-mask-hint','100% 불투명');ui.options.append(ui.palette,ui.colorWrap,ui.widthWrap,ui.lockWrap,ui.markerLockWrap,ui.textSizeWrap,ui.maskHint);
- ui.cropPanel=node('div','cne-crop-panel');ui.cropHint=node('span','cne-panel-hint','사진 위에서 남길 영역을 드래그하세요.');ui.cropApply=button('자르기 적용','crop-apply','cne-button cne-primary cne-compact');ui.cropCancel=button('선택 취소','crop-cancel','cne-button cne-compact');ui.cropPanel.append(ui.cropHint,ui.cropApply,ui.cropCancel);
+ ui.cropPanel=node('div','cne-crop-panel');ui.cropHint=node('span','cne-panel-hint');ui.cropApply=button('자르기 적용','crop-apply','cne-button cne-primary cne-compact');ui.cropCancel=button('선택 취소','crop-cancel','cne-button cne-compact');ui.cropPanel.append(ui.cropHint,ui.cropApply,ui.cropCancel);
  ui.textPanel=node('div','cne-text-panel');ui.text=node('textarea');ui.text.id='cneText';ui.text.rows=2;ui.text.placeholder='사진에 넣을 글자 (Enter로 줄바꿈)';ui.text.setAttribute('aria-label','사진에 넣을 글자');ui.text.enterKeyHint='enter';const textActions=node('div','cne-text-actions');ui.textHint=node('span','cne-panel-hint','사진에서 글자를 넣을 위치를 눌러 주세요.');ui.textApply=button('글자 넣기','text-apply','cne-button cne-primary cne-compact');ui.textCancel=button('입력 취소','text-cancel','cne-button cne-compact');textActions.append(ui.textHint,ui.textApply,ui.textCancel);ui.textPanel.append(ui.text,textActions);
  ui.selectionPanel=node('div','cne-selection-panel');ui.objectSelect=node('select');ui.objectSelect.id='cneObjectSelect';ui.objectSelect.setAttribute('aria-label','편집 요소 선택');ui.deleteObject=button('요소 삭제','delete-object','cne-button cne-compact');ui.objectHint=node('span','cne-panel-hint','요소를 끌어 이동하고 모서리로 크기를 바꿔 보세요.');ui.selectionPanel.append(ui.objectSelect,ui.deleteObject,ui.objectHint);
  controls.append(tools,history,ui.options,ui.cropPanel,ui.textPanel,ui.selectionPanel,ui.imageInput);
  ui.viewport=node('div','cne-viewport');ui.viewport.id='cneViewport';ui.viewport.tabIndex=0;ui.viewport.setAttribute('aria-label','사진 편집 영역');ui.plane=node('div','cne-plane');ui.stage=node('div','cne-stage');ui.canvas=node('canvas','cne-canvas');ui.canvas.id='cneCanvas';ui.canvas.setAttribute('aria-label','편집 중인 사진');ui.overlay=node('canvas','cne-overlay');ui.overlay.id='cneOverlay';ui.overlay.setAttribute('aria-label','사진 편집 입력 영역');ui.pointer=node('div','cne-pointer');ui.pointer.id='cnePointer';ui.pointer.hidden=true;ui.pointer.setAttribute('aria-hidden','true');ui.guide=node('div','cne-guide');ui.guide.hidden=true;ui.guide.setAttribute('aria-hidden','true');
  ui.stage.append(ui.canvas,ui.guide,ui.overlay,ui.pointer);ui.plane.append(ui.stage);ui.viewport.append(ui.plane);
  ui.selection=node('div','cne-selection');ui.selection.id='cneSelection';ui.selection.hidden=true;const move=button('','move-object','cne-selection-body');move.setAttribute('aria-label','선택한 요소 이동');ui.selection.append(move);for(const [corner,label]of[['nw','왼쪽 위'],['ne','오른쪽 위'],['sw','왼쪽 아래'],['se','오른쪽 아래']]){const handle=node('button','cne-selection-handle');handle.type='button';handle.dataset.cneHandle=corner;handle.setAttribute('aria-label',label+' 모서리 크기 조절');ui.selection.append(handle);}ui.stage.append(ui.selection);
+ ui.cropLayer=node('div','cne-crop-layer');ui.cropLayer.hidden=true;
+ ui.cropFrame=node('div','cne-crop-frame');
+ ui.cropFrame.setAttribute('role','group');ui.cropFrame.setAttribute('aria-label','자를 범위');
+ for(const [direction,label] of [['n','위'],['e','오른쪽'],['s','아래'],['w','왼쪽'],['nw','왼쪽 위'],['ne','오른쪽 위'],['se','오른쪽 아래'],['sw','왼쪽 아래']]){
+  const handle=node('button',direction.length===2?'cne-corner':'cne-edge');
+  handle.type='button';handle.dataset.cropHandle=direction;
+  handle.setAttribute('aria-label',label+(direction.length===2?' 모서리':' 가장자리')+' 조절');
+  handle.title='방향키로 1픽셀씩 조절 · Shift를 누르면 10픽셀씩 조절';
+  ui.cropFrame.append(handle);
+ }
+ ui.cropLayer.append(ui.cropFrame);ui.stage.append(ui.cropLayer);
  const footer=node('footer','cne-footer');ui.hint=node('span','cne-hint','사진을 준비하는 중…');ui.dimensions=node('span','cne-dimensions');
  ui.position=node('div','cne-position');
  ui.confirm=button('위치 확정','position-confirm','cne-button cne-primary cne-compact');
  ui.discard=button('위치 취소','position-cancel','cne-button cne-compact');
  ui.position.append(ui.discard,ui.confirm);
  s.zoom=window.CaptureMedia.zoom({
-  dialog,viewport:ui.viewport,surface:ui.stage,ready:()=>ready(s),canPan:()=>s.tool==='pan',
+  dialog,viewport:ui.viewport,surface:ui.stage,ready:()=>ready(s),canPan:e=>s.tool==='pan'||(s.tool==='crop'&&!e.target.closest('.cne-crop-frame')),
   onPinch:()=>cancelGesture(s),
   focusPoint:()=>{
    if(!s.inkStart||ui.pointer.hidden)return;
    const r=ui.pointer.getBoundingClientRect();
    return {x:r.left+r.width/2,y:r.top+r.height/2};
   },
-  resize:()=>{sizeStage(s);selection(s);if(s.crop||s.textAnchor)schedulePreview(s);scheduleAim(s);}
+  resize:()=>{sizeStage(s);selection(s);if(s.textAnchor)schedulePreview(s);scheduleAim(s);}
  });
  ui.hint.setAttribute('role','status');
  footer.append(ui.hint,ui.dimensions,ui.position,s.zoom.controls);
@@ -106,10 +117,14 @@ function update(s){
  if(marker)for(const b of ui.palette.children)b.setAttribute('aria-pressed',String(b.dataset.color===ui.color.value));
  ui.widthWrap.hidden=!brush;ui.lockWrap.hidden=s.tool!=='line';ui.textSizeWrap.hidden=s.tool!=='text';ui.maskHint.hidden=s.tool!=='mask';
  ui.color.setAttribute('aria-label',marker?'형광펜 직접 색상 선택':s.tool==='mask'?'가리기 색상 (완전 불투명)':'선과 글자 색상');
- ui.cropPanel.hidden=s.tool!=='crop';ui.textPanel.hidden=s.tool!=='text';ui.cropApply.disabled=!enabled||!s.crop;ui.cropCancel.disabled=!enabled||!s.crop;ui.textApply.disabled=!enabled||!s.textAnchor||!ui.text.value.trim();
- ui.overlay.style.cursor=s.tool==='pan'?'grab':s.tool==='select'?'default':s.tool==='text'?'text':brush&&!s.inkStart?'none':'crosshair';ui.selectionPanel.hidden=s.tool!=='select';syncObjects(s);ui.deleteObject.disabled=!enabled||!s.selectedId;selection(s);
+ ui.cropPanel.hidden=s.tool!=='crop';ui.cropLayer.hidden=s.tool!=='crop'||!enabled;
+ ui.viewport.classList.toggle('cne-cropping',s.tool==='crop');
+ if(!ui.cropLayer.hidden)renderCrop(s);
+ ui.cropApply.disabled=!enabled||!s.crop||!!s.gesture;
+ ui.textPanel.hidden=s.tool!=='text';ui.textApply.disabled=!enabled||!s.textAnchor||!ui.text.value.trim();
+ ui.overlay.style.cursor=s.tool==='pan'||s.tool==='crop'?'grab':s.tool==='select'?'default':s.tool==='text'?'text':brush&&!s.inkStart?'none':'crosshair';ui.selectionPanel.hidden=s.tool!=='select';syncObjects(s);ui.deleteObject.disabled=!enabled||!s.selectedId;selection(s);
  if(enabled){
-  const hints={pan:'두 손가락으로 확대·축소하고, 끌어서 이동하세요.',select:'사진·글자·선을 선택해 옮기거나 크기를 바꿀 수 있어요.',crop:'남길 영역을 선택한 뒤 자르기 적용을 누르세요.',text:'사진에서 위치를 선택하고 글자를 입력하세요.',mask:'드래그한 사각형을 완전히 가립니다. 실행 취소할 수 있어요.'};
+  const hints={pan:'두 손가락으로 확대·축소하고, 끌어서 이동하세요.',select:'사진·글자·선을 선택해 옮기거나 크기를 바꿀 수 있어요.',crop:s.crop?'안쪽을 끌어 위치를 옮길 수 있어요.':'모서리나 변을 끌어 범위를 조절하세요.',text:'사진에서 위치를 선택하고 글자를 입력하세요.',mask:'드래그한 사각형을 완전히 가립니다. 실행 취소할 수 있어요.'};
   ui.hint.textContent=!brush?hints[s.tool]:!s.inkStart?'사진을 눌러 시작점을 정하세요.':!s.inkStart.confirmed?'시작점을 끌어 조정한 뒤 확정하세요.':
    isHorizontal(s)?'끝점을 누르거나 가로로 그으세요.':s.tool==='line'?'밑줄의 끝점을 누르세요.':'확정한 위치에서부터 드래그하세요.';
   ui.dimensions.textContent=s.engine.width+' × '+s.engine.height+(s.engine.scaled?' · 편집 크기 조정됨':'');scheduleAim(s);}else{if(s.importing)ui.hint.textContent='사진을 추가하는 중…';hideAim(s,true);}
@@ -148,7 +163,7 @@ function preview(s){
  if(s.previewFrame){cancelAnimationFrame(s.previewFrame);s.previewFrame=0;}
  if(current!==s||!s.engine)return;const canvas=s.ui.overlay,ctx=canvas.getContext('2d');ctx.clearRect(0,0,canvas.width,canvas.height);const g=s.gesture,pixel=1/Math.max(.001,s.scale||1);
  if(g?.type==='object'){try{s.engine.previewObject(g.objectId,g.draft);s.engine.render(s.ui.canvas);selection(s);}catch(err){error(s,friendly(err));}return;}
- if(s.tool==='crop'&&(s.crop||g?.type==='crop')){const rect=g?.type==='crop'?rectFrom(g.start,g.last):s.crop;ctx.fillStyle='rgba(0,0,0,.45)';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.clearRect(rect.x,rect.y,rect.width,rect.height);ctx.strokeStyle='#ffffff';ctx.lineWidth=2*pixel;ctx.setLineDash([7*pixel,4*pixel]);ctx.strokeRect(rect.x,rect.y,rect.width,rect.height);ctx.setLineDash([]);ctx.fillStyle='#ffffff';for(const [x,y]of[[rect.x,rect.y],[rect.x+rect.width,rect.y],[rect.x,rect.y+rect.height],[rect.x+rect.width,rect.y+rect.height]])ctx.fillRect(x-3*pixel,y-3*pixel,6*pixel,6*pixel);s.ui.cropHint.textContent=Math.round(rect.width)+' × '+Math.round(rect.height)+' · 영역을 다시 드래그해 바꿀 수 있어요.';}
+
  if(g&&brushes.includes(g.type)){
   const path=strokePath(g);
   ctx.save();ctx.strokeStyle=ctx.fillStyle=g.color;ctx.lineWidth=g.width;ctx.lineCap=ctx.lineJoin='round';
@@ -231,7 +246,7 @@ function showLoupe(s,p,x,y){
  ctx.strokeStyle='#131826';ctx.lineWidth=1.4;ctx.stroke();
 }
 function aim(s){
- if(!ready(s)||s.tool==='pan'||(!s.pointer&&!s.inkStart)){hideAim(s);return;}
+ if(!ready(s)||s.tool==='pan'||s.tool==='crop'||(!s.pointer&&!s.inkStart)){hideAim(s);return;}
  const ui=s.ui,pointer=s.pointer,r=ui.overlay.getBoundingClientRect(),v=ui.viewport.getBoundingClientRect();
  const brush=brushes.includes(s.tool),g=s.gesture?.type==='position'?null:s.gesture;
  const horizontal=g?g.horizontal:isHorizontal(s);
@@ -265,6 +280,50 @@ function aim(s){
 function point(s,event){const r=s.ui.overlay.getBoundingClientRect();return {x:clamp((event.clientX-r.left)/Math.max(.001,r.width)*s.engine.width,0,s.engine.width),y:clamp((event.clientY-r.top)/Math.max(.001,r.height)*s.engine.height,0,s.engine.height)};}
 function rectFrom(a,b){return {x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),width:Math.abs(a.x-b.x),height:Math.abs(a.y-b.y)};}
 function maskRect(s,a,b){const r=rectFrom(a,b),x=clamp(Math.floor(r.x),0,s.engine.width),y=clamp(Math.floor(r.y),0,s.engine.height),right=clamp(Math.ceil(r.x+r.width),0,s.engine.width),bottom=clamp(Math.ceil(r.y+r.height),0,s.engine.height);return {x,y,width:right-x,height:bottom-y};}
+// Keep the proposed crop in image pixels. Only the frame and shade move until Apply.
+function cropBounds(s){
+ return s.crop||{x:0,y:0,width:s.engine.width,height:s.engine.height};
+}
+function renderCrop(s){
+ const ui=s.ui,g=s.gesture,dragging=g?.type==='crop';
+ const r=dragging?g.draft:cropBounds(s),{width,height}=s.engine;
+ const style=ui.cropLayer.style;
+ style.setProperty('--left',100*r.x/width+'%');
+ style.setProperty('--top',100*r.y/height+'%');
+ style.setProperty('--right',100*(r.x+r.width)/width+'%');
+ style.setProperty('--bottom',100*(r.y+r.height)/height+'%');
+ ui.cropFrame.classList.toggle('cne-adjusting',dragging);
+ ui.cropFrame.classList.toggle('cne-movable',!!s.crop);
+ ui.cropHint.textContent=r.width+' × '+r.height+' px';
+}
+function adjustCrop(s,b,handle,dx,dy,minSize=2){
+ const {width,height}=s.engine;
+ if(!handle)return {...b,x:clamp(b.x+dx,0,width-b.width),y:clamp(b.y+dy,0,height-b.height)};
+ // Keep the opposite edge fixed, even when the finger crosses it.
+ let {x,y}=b,right=x+b.width,bottom=y+b.height;
+ // Keep a dragged frame easy to pick up again. Zoom or use arrow keys for finer crops.
+ const minW=Math.min(b.width,minSize,Math.max(2,Math.floor(width/3)));
+ const minH=Math.min(b.height,minSize,Math.max(2,Math.floor(height/3)));
+ if(handle.includes('w'))x=clamp(x+dx,0,right-minW);
+ if(handle.includes('e'))right=clamp(right+dx,x+minW,width);
+ if(handle.includes('n'))y=clamp(y+dy,0,bottom-minH);
+ if(handle.includes('s'))bottom=clamp(bottom+dy,y+minH,height);
+ return {x,y,width:right-x,height:bottom-y};
+}
+function settleCrop(s,rect){
+ s.crop=rect.width===s.engine.width&&rect.height===s.engine.height?null:rect;
+ error(s,'');update(s);
+}
+function cropPointerDown(s,e){
+ if(!ready(s)||s.tool!=='crop'||s.gesture||!e.isPrimary||e.button!==0)return;
+ const handle=e.target.closest('[data-crop-handle]')?.dataset.cropHandle;
+ if(!handle&&!s.crop)return;
+ e.preventDefault();error(s,'');
+ const bounds=cropBounds(s);
+ s.gesture={id:e.pointerId,type:'crop',bounds,draft:bounds,handle,x:e.clientX,y:e.clientY,scale:s.scale};
+ s.ui.overlay.setPointerCapture(e.pointerId);
+ update(s);
+}
 function syncObjects(s){const objects=s.engine?.getObjects?.()||[];if(s.selectedId&&!objects.some(object=>object.id===s.selectedId))s.selectedId=null;const names={image:'사진',mask:'가리기',text:'글자',stroke:'펜',line:'밑줄',legacy:'이전 주석'};const options=[["",'요소 선택 ('+objects.length+')'],...objects.map((object,index)=>[object.id,(index+1)+'. '+(object.label||names[object.kind]||'편집 요소')])],key=JSON.stringify(options);if(s.objectOptions!==key){selectOptions(s.ui.objectSelect,options,s.selectedId||'');s.objectOptions=key;}s.ui.objectSelect.value=s.selectedId||'';if(!s.selectedId)s.ui.objectHint.textContent=s.engine?.legacyFlattened?'이전 편집은 사진에 합쳐져 있어요. 새 요소부터 개별 편집할 수 있어요.':'요소를 끌어 이동하고 모서리로 크기를 바꿔 보세요.';}
 function selectedObject(s){return s.selectedId?s.engine?.getObject?.(s.selectedId):null;}
 function selection(s){const object=selectedObject(s),bounds=s.gesture?.type==='object'?s.gesture.draft:object,visible=!!bounds&&s.tool==='select'&&ready(s);s.ui.selection.hidden=!visible;if(!visible)return;s.ui.selection.dataset.objectId=s.selectedId;s.ui.selection.style.left=bounds.x*s.scale+'px';s.ui.selection.style.top=bounds.y*s.scale+'px';s.ui.selection.style.width=bounds.width*s.scale+'px';s.ui.selection.style.height=bounds.height*s.scale+'px';s.ui.objectHint.textContent=object.kind==='mask'?'사각형을 끌어 이동 · 모서리로 자유롭게 크기 조절':'끌어 이동 · 모서리로 비율을 유지하며 크기 조절';}
@@ -294,6 +353,11 @@ function applyHistory(s,command){
 }
 function tool(s,value){
  if(!ready(s))return;
+ if(value==='crop'){
+  if(s.tool==='crop')return;
+  s.beforeCrop=s.tool;
+  s.zoom.fit();
+ }
  clearGesture(s);hideAim(s,true);s.crop=null;s.inkStart=null;if(value!=='text')s.textAnchor=null;
  const ui=s.ui;
  if(s.tool==='highlight'){s.markerColor=ui.color.value;s.markerSize=ui.width.selectedIndex;}
@@ -321,6 +385,11 @@ function strokePath(g){
  return g.type==='line'||g.horizontal?[g.start,g.last]:g.points;
 }
 function moveTip(s,g,e){
+ if(g.type==='crop'){
+  // Measure displacement from the press, including the part of a grip outside the photo.
+  g.draft=adjustCrop(s,g.bounds,g.handle,Math.round((e.clientX-g.x)/g.scale),Math.round((e.clientY-g.y)/g.scale),Math.max(2,Math.ceil(28/g.scale)));
+  return;
+ }
  const p=point(s,e);
  if(g.type==='position'){s.inkStart.point=p;return;}
  if(g.offset){
@@ -337,7 +406,7 @@ function moveTip(s,g,e){
 }
 function pointerDown(s,e){
  if(!ready(s)||s.gesture||!e.isPrimary||(e.button!==undefined&&e.button!==0))return;
- if(s.tool==='pan')return;
+ if(s.tool==='pan'||s.tool==='crop')return;
  if(s.tool==='select'){objectPointerDown(s,e);return;}
  e.preventDefault();const p=point(s,e);trackPointer(s,e,true);error(s,'');
  if(brushes.includes(s.tool)&&!s.inkStart?.confirmed){
@@ -357,6 +426,10 @@ function pointerDown(s,e){
 function pointerMove(s,e){
  if(!ready(s)||!e.isPrimary)return;
  const g=s.gesture;if(g&&g.id!==e.pointerId)return;
+ if(s.tool==='crop'){
+  if(g){e.preventDefault();moveTip(s,g,e);renderCrop(s);}
+  return;
+ }
  trackPointer(s,e,!!g||e.buttons>0);
  if(!g){scheduleAim(s);return;}
  e.preventDefault();
@@ -375,7 +448,7 @@ function pointerUp(s,e){
  if(g.type==='text'){s.textAnchor=g.last;preview(s);update(s);s.ui.text.focus({preventScroll:true});return;}
  if(brushes.includes(g.type)){s.inkStart=null;hideAim(s,true);}
  if(g.type==='object'){try{if(s.engine.updateObject(g.objectId,g.draft)){error(s,'');draw(s);}else{preview(s);update(s);}}catch(err){error(s,friendly(err));draw(s);}return;}
- if(g.type==='crop'){const rect=rectFrom(g.start,g.last);s.crop=rect.width>=2&&rect.height>=2?rect:null;preview(s);update(s);return;}
+ if(g.type==='crop'){settleCrop(s,g.draft);return;}
  if(g.type==='line'){mutate(s,'line',{x1:g.start.x,y1:g.start.y,x2:g.last.x,y2:g.last.y,color:g.color,width:g.width});}
  else if(g.type==='draw'||g.type==='highlight'){
   mutate(s,'stroke',{points:strokePath(g),color:g.color,width:g.width,highlight:g.type==='highlight'});
@@ -417,7 +490,11 @@ function attach(s){
  if(a==='swatch'){if(ui.color.value!==b.dataset.color)window.playSound?.('select');ui.color.value=b.dataset.color;update(s);return;}
  if(a==='add-image'){window.playSound?.('expand');ui.imageInput.click();return;}if(a==='delete-object'&&s.selectedId){clearDraft(s);mutate(s,'deleteObject',s.selectedId);return;}
  if(a==='rotate'){mutate(s,'rotate');return;}if(a==='undo'||a==='redo'){applyHistory(s,a);return;}if(a==='reset'){if(mutate(s,'reset')){ui.text.value='';configureSizes(s);update(s);}return;}
- if(a==='crop-apply'&&s.crop){mutate(s,'crop',s.crop);return;}if(a==='crop-cancel'){s.crop=null;preview(s);update(s);window.playSound?.('esc');return;}
+ if(a==='crop-apply'&&s.crop){
+  if(mutate(s,'crop',s.crop)){s.zoom.fit();tool(s,s.beforeCrop);}
+  return;
+ }
+ if(a==='crop-cancel'){tool(s,s.beforeCrop);window.playSound?.('esc');return;}
  if(a==='text-cancel'){s.textAnchor=null;ui.text.value='';preview(s);update(s);window.playSound?.('esc');return;}
  if(a==='text-apply'&&s.textAnchor&&ui.text.value.trim()){const draft=textDraft(s);if(draft.width>s.engine.width||draft.height>s.engine.height){error(s,'글자 크기를 줄이거나 줄바꿈해 이미지 안에 맞춰 주세요.');return;}if(mutate(s,'text',{x:draft.x,y:draft.y,text:draft.text,color:ui.color.value,size:draft.size})){ui.text.value='';s.textAnchor=null;preview(s);update(s);}return;}
  });
@@ -425,6 +502,21 @@ function attach(s){
   e.stopPropagation();
   if(s.saving){if(e.key==='Escape')e.preventDefault();return;}
   if(e.isComposing||e.keyCode===229)return;
+  if(s.tool==='crop'&&ready(s)){
+   if(e.key==='Escape'){
+    e.preventDefault();
+    if(s.gesture)cancelGesture(s);else tool(s,s.beforeCrop);
+    window.playSound?.('esc');return;
+   }
+   const handle=e.target.dataset?.cropHandle;
+   if(handle&&!s.gesture&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){
+    e.preventDefault();
+    const step=e.shiftKey?10:1;
+    const dx=e.key==='ArrowLeft'?-step:e.key==='ArrowRight'?step:0;
+    const dy=e.key==='ArrowUp'?-step:e.key==='ArrowDown'?step:0;
+    settleCrop(s,adjustCrop(s,cropBounds(s),handle,dx,dy));return;
+   }
+  }
   if(e.key==='Escape'&&(s.gesture||s.inkStart)){
    e.preventDefault();clearDraft(s);hideAim(s,true);preview(s);update(s);window.playSound?.('esc');return;
   }
@@ -451,6 +543,7 @@ function attach(s){
  listen(s,document,'keydown',e=>{
   if(dialog.open&&e.target===document.body)editorKey(e);
  },{capture:true});
+ listen(s,ui.cropFrame,'pointerdown',e=>cropPointerDown(s,e));
  listen(s,ui.selection,'pointerdown',e=>{const handle=e.target.closest('[data-cne-handle]'),body=e.target.closest('[data-cne-action="move-object"]');if(handle||body)objectPointerDown(s,e,handle?.dataset.cneHandle||null,!!body);});
  listen(s,ui.objectSelect,'change',()=>{if(!ready(s))return;clearDraft(s);s.selectedId=ui.objectSelect.value||null;window.playSound?.('select');error(s,'');preview(s);update(s);});listen(s,ui.imageInput,'change',()=>{const file=ui.imageInput.files?.[0];ui.imageInput.value='';importImage(s,file);});
  listen(s,ui.overlay,'pointerdown',e=>pointerDown(s,e));listen(s,ui.overlay,'pointerenter',e=>pointerMove(s,e));listen(s,ui.overlay,'pointermove',e=>pointerMove(s,e));listen(s,ui.overlay,'pointerup',e=>pointerUp(s,e));listen(s,ui.overlay,'pointerleave',()=>{if(!s.inkStart)hideAim(s,true);});

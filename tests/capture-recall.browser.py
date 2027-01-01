@@ -366,7 +366,10 @@ def run_width(browser, base, width, paths):
         page.mouse.click(*coordinate(page,.15,.3))
         position_control(page,'확정').click()
         drag(page,(.15,.3),(.85,.3));action(page,'rotate').click()
-        tool(page,'crop');drag(page,(.1,.1),(.9,.9));action(page,'crop-apply').click()
+        tool(page,'crop')
+        drag(page,(0,0),(.1,.1))
+        drag(page,(1,1),(.9,.9))
+        action(page,'crop-apply').click()
         geometry=draft(page);assert geometry['mask']>10000 and geometry['red']>0
         save(page,first);edited=image_data(page,first);clean=image_data(page,first,'clean')
         assert (edited['width'],edited['height'])==(clean['width'],clean['height'])

@@ -318,7 +318,7 @@
         take(e);
         if(contacts.size===2){onPinch?.();startPinch();}
         for(const id of contacts.keys())viewport.setPointerCapture(id);
-      }else if(canPan()&&!pinch){
+      }else if(canPan(e)&&!pinch){
         take(e);viewport.setPointerCapture(e.pointerId);
         pan={id:e.pointerId,x:e.clientX+viewport.scrollLeft,y:e.clientY+viewport.scrollTop};
         viewport.classList.add('cn-panning');
@@ -351,7 +351,7 @@
       contacts.clear();pinch=pan=null;viewport.classList.remove('cn-panning');
     },{signal:abort.signal});
     refresh();
-    return {controls,refresh,get value(){return value;},destroy:()=>abort.abort()};
+    return {controls,refresh,fit:()=>apply(1),get value(){return value;},destroy:()=>abort.abort()};
   }
   window.CaptureMedia=Object.freeze({mount,zoom});
 })();

@@ -134,6 +134,50 @@ def drag(page, positions):
     page.mouse.up()
 
 
+def check_crop_edges(page):
+    frame = page.locator(f'{EDITOR} .cne-crop-frame')
+    image = page.locator('#cneOverlay').bounding_box()
+
+    def check_frame(left, top, right, bottom, tolerance=2):
+        box = frame.bounding_box()
+        expected = {'x': image['x'] + image['width'] * left, 'y': image['y'] + image['height'] * top,
+                    'width': image['width'] * (right - left), 'height': image['height'] * (bottom - top)}
+        assert all(abs(box[k] - v) <= tolerance for k, v in expected.items()), (box, expected)
+
+    for handle in ('nw', 'n', 'ne', 'w', 'e', 'sw', 's', 'se'):
+        assert frame.locator(f'[data-crop-handle="{handle}"]').is_visible(), handle
+    check_frame(0, 0, 1, 1)
+    # Sweeping across the photo must not create a replacement selection.
+    drag(page, [(.3, .3), (.7, .7)])
+    check_frame(0, 0, 1, 1)
+    assert action(page, 'crop-apply').is_disabled()
+    # A diagonal drag on a side changes that edge alone.
+    drag(page, [(0, .5), (.2, .6)])
+    check_frame(.2, 0, 1, 1)
+    drag(page, [(1, .5), (.8, .4)])
+    check_frame(.2, 0, .8, 1)
+    drag(page, [(.5, 0), (.4, .15)])
+    check_frame(.2, .15, .8, 1)
+    drag(page, [(.5, 1), (.6, .85)])
+    check_frame(.2, .15, .8, .85)
+    # A reduced frame can move as a unit, stopping at the photo boundaries.
+    drag(page, [(.5, .5), (.05, .05)])
+    check_frame(0, 0, .6, .7)
+    assert action(page, 'crop-apply').is_enabled()
+    action(page, 'crop-cancel').click()
+    assert not frame.is_visible()
+    tool(page, 'crop')
+    check_frame(0, 0, 1, 1)
+    assert action(page, 'crop-apply').is_disabled()
+    corner = frame.locator('[data-crop-handle="ne"]')
+    corner.press('Shift+ArrowLeft')
+    corner.press('ArrowDown')
+    check_frame(0, 1/400, 290/300, 1, tolerance=.25)
+    corner.press('Shift+ArrowRight')
+    corner.press('ArrowUp')
+    assert action(page, 'crop-apply').is_disabled()
+
+
 def touch_drag(page, positions):
     page.locator('#cneOverlay').evaluate("e=>{window.editorPointerTypes=[];e.addEventListener('pointerdown',event=>editorPointerTypes.push(event.pointerType),{once:true});}")
     session = page.context.new_cdp_session(page)
@@ -320,11 +364,19 @@ def run_width(browser, base, width, image_path):
         rotated = draft(page)
         assert rotated['width'] == 300 and rotated['height'] == 400
         tool(page, 'crop')
-        drag(page, [(0.25, 0.25), (0.75, 0.75)])
+        if width == 390:
+            check_crop_edges(page)
+        drag(page, [(0, 0), (.25, .25)])
+        drag(page, [(1, 1), (.75, .75)])
+        assert draft(page) == rotated
         action(page, 'crop-apply').click()
         cropped = draft(page)
         assert abs(cropped['width'] - 150) <= 2 and abs(cropped['height'] - 200) <= 2
         assert cropped['red'] > 20
+        action(page, 'undo').click()
+        assert draft(page) == rotated
+        action(page, 'redo').click()
+        assert draft(page) == cropped
         save(page, image_id)
         crop_saved = stored_image(page, image_id)
         assert (crop_saved['width'], crop_saved['height'], crop_saved['hash']) == (cropped['width'], cropped['height'], cropped['hash'])

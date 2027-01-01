@@ -192,8 +192,13 @@ def run_width(browser,base,width,paths,overlays):
         assert r.image_data(page,first)['hash']==edited_before_save['hash']
         assert r.image_data(page,first,'clean')['hash']==original['hash']
         r.open_editor(page,first);assert len(ids(page))==6
-        r.action(page,'rotate').click();r.tool(page,'crop');r.drag(page,(.08,.08),(.92,.92));r.action(page,'crop-apply').click()
+        r.action(page,'rotate').click();r.tool(page,'crop')
+        for start,end in [((0,0),(.08,.08)),((1,1),(.92,.92))]:
+            drag_xy(page,r.coordinate(page,*start),r.coordinate(page,*end),touch=width==320)
+        r.action(page,'crop-apply').click()
         framed=r.draft(page);save_project(page,first)
+        assert abs(framed['width']-252)<=2 and abs(framed['height']-336)<=2,framed
+        assert r.image_data(page,first)['hash']==framed['hash']
         clean=r.image_data(page,first,'clean');assert (clean['width'],clean['height'])==(framed['width'],framed['height'])
         assert clean['mask']==0 and clean['red']==0
         assert r.peek(page,first,True)['hash']==clean['hash'];r.peek(page,first,False)

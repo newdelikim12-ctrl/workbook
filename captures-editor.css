@@ -77,7 +77,7 @@
 #cneDialog .cne-pointer{position:absolute;z-index:3;pointer-events:none;transform:translate(-50%,-50%);border:1.5px solid currentColor;border-radius:50%;box-shadow:0 0 0 1px #fff,0 0 0 2px rgba(0,0,0,.55)}
 #cneDialog .cne-pointer::before,#cneDialog .cne-pointer::after{content:'';position:absolute;left:50%;top:50%;width:13px;height:1px;background:currentColor;box-shadow:0 0 0 1px rgba(255,255,255,.8);transform:translate(-50%,-50%)}
 #cneDialog .cne-pointer::after{width:1px;height:13px}
-#cneDialog .cne-pointer[data-tool=mask],#cneDialog .cne-pointer[data-tool=crop]{border-radius:2px}
+#cneDialog .cne-pointer[data-tool=mask]{border-radius:2px}
 #cneDialog .cne-guide{position:absolute;inset-inline:0;height:1px;pointer-events:none;transform:translateY(-50%)}
 #cneDialog .cne-guide::before,#cneDialog .cne-guide::after{content:"";position:absolute;border-top:1px dashed #17213496;box-shadow:0 1px #ffffffab}
 #cneDialog .cne-guide::before{left:0;width:var(--before)}
@@ -162,4 +162,63 @@
 }
 @media(max-width:355px){
  #cneDialog .cne-position .cne-button{min-width:63px}
+}
+/* Keep the grip targets inside the scrollable viewport at fit zoom. */
+#cneDialog .cne-viewport.cne-cropping{padding:23px max(23px,env(safe-area-inset-right)) 23px max(23px,env(safe-area-inset-left))}
+#cneDialog .cne-crop-layer{position:absolute;inset:0;z-index:4;pointer-events:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#cneDialog .cne-crop-layer[hidden]{display:none}
+#cneDialog .cne-crop-layer::before{
+ content:'';position:absolute;inset:0;background:rgba(6,8,15,.58);
+ clip-path:polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,
+  var(--left) var(--top),var(--right) var(--top),var(--right) var(--bottom),var(--left) var(--bottom),var(--left) var(--top));
+}
+#cneDialog .cne-crop-frame{
+ position:absolute;inset:var(--top) calc(100% - var(--right)) calc(100% - var(--bottom)) var(--left);
+ outline:1px solid #fff;box-shadow:0 0 0 2px #090c166b;touch-action:none;
+}
+#cneDialog .cne-crop-frame.cne-movable{pointer-events:auto;cursor:move}
+#cneDialog .cne-crop-frame.cne-adjusting::before{
+ content:'';position:absolute;inset:0;pointer-events:none;
+ background:linear-gradient(to right,#fff9 1px,transparent 1px) 50% 0/33.333% 100%,
+            linear-gradient(to bottom,#fff9 1px,transparent 1px) 0 50%/100% 33.333%;
+}
+#cneDialog .cne-crop-frame button{
+ position:absolute;margin:0;padding:0;min-width:0;min-height:0;border:none;border-radius:0;
+ background:none;touch-action:none;pointer-events:auto;transition:none;translate:-50% -50%;color:white;
+}
+/* Extend the hit area outward as the frame shrinks, leaving the interior draggable. */
+#cneDialog .cne-crop-frame button::before{content:'';position:absolute;inset:0}
+#cneDialog .cne-crop-frame [data-crop-handle*="w"]::before{left:calc(50% - 22px)}
+#cneDialog .cne-crop-frame [data-crop-handle*="e"]::before{right:calc(50% - 22px)}
+#cneDialog .cne-crop-frame [data-crop-handle*="n"]::before{top:calc(50% - 22px)}
+#cneDialog .cne-crop-frame [data-crop-handle*="s"]::before{bottom:calc(50% - 22px)}
+#cneDialog .cne-crop-frame button::after{
+ content:'';position:absolute;box-sizing:border-box;pointer-events:none;
+ filter:drop-shadow(0 0 1px #000) drop-shadow(0 1px 2px #0007);
+}
+#cneDialog .cne-crop-frame button:focus-visible{color:#ffda8b;outline:none}
+#cneDialog .cne-crop-frame .cne-corner{width:min(44px,50%);height:min(44px,50%)}
+#cneDialog .cne-corner::after{width:min(21px,62%);height:min(21px,62%);border:solid currentColor}
+#cneDialog [data-crop-handle=nw]{left:0;top:0;cursor:nwse-resize}
+#cneDialog [data-crop-handle=ne]{left:100%;top:0;cursor:nesw-resize}
+#cneDialog [data-crop-handle=sw]{left:0;top:100%;cursor:nesw-resize}
+#cneDialog [data-crop-handle=se]{left:100%;top:100%;cursor:nwse-resize}
+#cneDialog [data-crop-handle=nw]::after{left:calc(50% - 3px);top:calc(50% - 3px);border-width:4px 0 0 4px;border-radius:3px 0 0}
+#cneDialog [data-crop-handle=ne]::after{right:calc(50% - 3px);top:calc(50% - 3px);border-width:4px 4px 0 0;border-radius:0 3px 0 0}
+#cneDialog [data-crop-handle=sw]::after{left:calc(50% - 3px);bottom:calc(50% - 3px);border-width:0 0 4px 4px;border-radius:0 0 0 3px}
+#cneDialog [data-crop-handle=se]::after{right:calc(50% - 3px);bottom:calc(50% - 3px);border-width:0 4px 4px 0;border-radius:0 0 3px}
+#cneDialog .cne-edge::after{left:50%;top:50%;translate:-50% -50%;background:currentColor;border-radius:3px}
+#cneDialog :is([data-crop-handle=n],[data-crop-handle=s]){left:50%;width:100%;height:min(44px,50%);cursor:ns-resize}
+#cneDialog :is([data-crop-handle=w],[data-crop-handle=e]){top:50%;height:100%;width:min(44px,50%);cursor:ew-resize}
+#cneDialog :is([data-crop-handle=n],[data-crop-handle=s])::after{width:min(26px,25%);height:4px}
+#cneDialog :is([data-crop-handle=w],[data-crop-handle=e])::after{height:min(26px,25%);width:4px}
+#cneDialog [data-crop-handle=n]{top:0}
+#cneDialog [data-crop-handle=s]{top:100%}
+#cneDialog [data-crop-handle=w]{left:0}
+#cneDialog [data-crop-handle=e]{left:100%}
+#cneDialog .cne-crop-panel .cne-panel-hint{font-variant-numeric:tabular-nums;white-space:nowrap}
+
+@media(min-width:540px) and (max-height:500px) and (orientation:landscape){
+ #cneDialog .cne-crop-panel .cne-panel-hint{flex-basis:100%}
+ #cneDialog .cne-crop-panel .cne-button{flex:1}
 }
