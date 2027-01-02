@@ -42,14 +42,13 @@
     if(!container||typeof container.appendChild!=='function') throw Error('자료를 표시할 영역이 없습니다.');
     let destroyed=false,rotation=angle(item&&item.rotation);
     let image=null,imageWidth=0,imageHeight=0,pdf=null,loadingTask=null,observer=null,resizeObserver=null;
-    let lastWidth=0,activeJobs=0,pageCount=0,errorText=null;
+    let lastSize={width:0,height:0},activeJobs=0,pageCount=0,errorText=null;
     const urls=new Set(),records=[],queue=[];
     const root=node('div','cn-media-surface');
     root.dataset.mediaStatus='loading';
     Object.assign(root.style,{position:'relative',maxWidth:'none',boxSizing:'border-box',margin:'0 auto',width:'100%'});
     container.replaceChildren(root);
-    // The card clips tall images. Capping the centered image surface as well
-    // would crop the first lines of a screenshot or a long sentence.
+    if(options.thumbnail&&item?.kind==='image')root.style.height='100%';
     if(options.thumbnail&&item?.kind==='pdf') Object.assign(root.style,{maxHeight:'180px',overflow:'hidden'});
     const status=node('div','cn-media-status','자료를 여는 중…');
     Object.assign(status.style,{padding:'24px 12px',textAlign:'center',fontSize:'13px',color:'var(--muted,#626262)'});
@@ -59,6 +58,13 @@
     }
     function width(){
       return Math.max(1,container.clientWidth||container.parentElement?.clientWidth||window.innerWidth-48);
+    }
+    function mediaSize(){
+      if(item?.kind!=='image')return {width:width(),height:0};
+      // Grid columns can be fractional. Measure the actual available space.
+      // Only list tiles constrain height. Feed and viewer heights follow the photo.
+      const box=root.getBoundingClientRect();
+      return {width:box.width||width(),height:options.thumbnail?box.height:0};
     }
     function fail(error){
       if(destroyed) return;
@@ -149,12 +155,14 @@
     }
     function layout(){
       if(destroyed) return;
-      const currentWidth=width();lastWidth=currentWidth;
-      root.style.width=currentWidth+'px';
+      lastSize=mediaSize();
+      const {width:currentWidth,height:tileHeight}=lastSize;
+      if(item?.kind!=='image')root.style.width=currentWidth+'px';
       if(image&&imageWidth&&imageHeight){
         const sideways=rotation===90||rotation===270;
-        const scale=currentWidth/(sideways?imageHeight:imageWidth);
-        root.style.height=((sideways?imageWidth:imageHeight)*scale)+'px';
+        const w=sideways?imageHeight:imageWidth,h=sideways?imageWidth:imageHeight;
+        const scale=Math.min(currentWidth/w,(tileHeight||Infinity)/h);
+        if(!options.thumbnail)root.style.height=h*scale+'px';
         Object.assign(image.style,{position:'absolute',left:'50%',top:'50%',width:imageWidth*scale+'px',height:imageHeight*scale+'px',maxWidth:'none',maxHeight:'none',transform:'translate(-50%,-50%) rotate('+rotation+'deg)'});
       }
       for(const record of records){
@@ -179,12 +187,16 @@
       get pageCount(){return pageCount;},
       get error(){return errorText;}
     };
-    function onResize(){if(Math.abs(width()-lastWidth)>.5) layout();}
+    function sizeChanged(){
+      const size=mediaSize();
+      return size.width!==lastSize.width||size.height!==lastSize.height;
+    }
+    function onResize(){if(sizeChanged())layout();}
     if(typeof ResizeObserver!=='undefined'){
       // Changing the image height inside the observer can re-trigger a parent
       // observer in the same frame when a phone unfolds or rotates.
       resizeObserver=new ResizeObserver(()=>{
-        if(Math.abs(width()-lastWidth)>.5)requestAnimationFrame(onResize);
+        if(sizeChanged())requestAnimationFrame(onResize);
       });
       resizeObserver.observe(container);
     }else window.addEventListener('resize',onResize);

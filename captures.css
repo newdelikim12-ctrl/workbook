@@ -51,6 +51,9 @@ body.capture-open #captureView{padding-bottom:max(0px,100dvh - var(--phone-vv-he
 #captureView .cn-status-error{color:var(--danger)}
 #captureView .cn-items{display:flex;flex-direction:column;gap:14px}
 #captureView .cn-item{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;background:var(--surface-raised,var(--container-bg));border:1px solid var(--input-border);border-radius:var(--radius-card,17px);box-shadow:var(--shadow-card,0 2px 8px var(--shadow));position:relative;scroll-margin-top:12px}
+/* The photo reaches the card edges. Round only a separate title or memo above it. */
+#captureView .cn-item[data-kind=image]{border-bottom-left-radius:0;border-bottom-right-radius:0}
+#captureView .cn-item[data-kind=image].cn-plain{border-radius:0}
 #captureView .cn-items[data-mode=feed] .cn-item[data-kind=image]+.cn-item[data-kind=image]{margin-top:-6px}
 #captureView .cn-item-head{grid-area:1/1;padding:15px 16px 12px}
 #captureView .cn-item-info{flex:1;min-width:0}
